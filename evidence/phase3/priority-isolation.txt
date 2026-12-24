@@ -1,0 +1,12 @@
+prioritySplit=true, 10 s, 64 threads on the normal listener
+  override  ok 100/100  p50 18.2 ms  p95 35.0 ms  p99 55.3 ms  max 66.9 ms
+  telemetry ok 100/100  p50 18.6 ms  p95 37.0 ms  p99 50.4 ms  max 56.7 ms
+  normal    499 commands/s executed; of 42566 attempts 0.3 % answered BUSY and 88.0 % dropped or timed out (queue and busy backlog full)
+prioritySplit=false, 5 s, 64 threads on the normal listener
+  override  ok 50/50  p50 61.1 ms  p95 65.1 ms  p99 69.6 ms  max 69.6 ms
+  telemetry ok 50/50  p50 60.7 ms  p95 64.3 ms  p99 67.0 ms  max 67.0 ms
+  normal    1093 commands/s executed; of 5467 attempts 0.0 % answered BUSY and 0.0 % dropped or timed out (queue and busy backlog full)
+prioritySplit=false, 3 s, 160 threads on the normal listener
+  override  ok 24/30  p50 98.1 ms  p95 113.6 ms  p99 131.6 ms  max 131.6 ms
+  telemetry ok 27/30  p50 94.1 ms  p95 119.0 ms  p99 120.3 ms  max 120.3 ms
+  normal    750 commands/s executed; of 10422 attempts 2.0 % answered BUSY and 76.4 % dropped or timed out (queue and busy backlog full)
