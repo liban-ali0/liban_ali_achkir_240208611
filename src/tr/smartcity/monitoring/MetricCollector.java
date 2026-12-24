@@ -26,9 +26,12 @@ import tr.smartcity.common.JsonException;
  * figures for the dashboard.
  *
  * UDP has no sender authentication, so nothing is believed before it passes,
- * in this order: a global cap of 5000 datagrams a second that bounds the
- * work done before authentication, size (at most 1024 bytes), source address
- * known, well-formed JSON, known process, source address equal to the one
+ * in this order: size (at most 1024 bytes), source address known, a cap of
+ * 2000 datagrams a second per registered source address that bounds the
+ * work done before authentication (oversize datagrams and unknown addresses
+ * are dropped before it and cost nothing, so a flood from one address cannot
+ * use up another's capacity), well-formed JSON, known process, source
+ * address equal to the one
  * registered for the claimed process, HMAC (constant-time compare), field
  * shapes, timestamp within 5 s, the {@code crypto.} name rule, the
  * per-process name limit, a strictly increasing counter, and only then the
@@ -40,8 +43,12 @@ import tr.smartcity.common.JsonException;
  *
  * The process {@code crypto} runs untrusted third-party code: it may only
  * report names starting with {@code crypto.} and whatever it reports is
- * flagged untrusted. Alerts are kept per process (the last 100 each), so a
- * noisy process can only push out its own alerts, and alert details are
+ * flagged untrusted. Alerts are kept per process and per class: the last 50
+ * genuine alerts and the last 50 coalesced rejection alerts (the ones an
+ * attacker can trigger, marked by the authenticated field
+ * {@code "coalesced":true}). A noisy process can therefore only push out its
+ * own alerts, and a flood of rejections cannot push out a genuine alert of
+ * the same process. A snapshot shows every retained alert. Alert details are
  * sanitised before they are stored for display.
  */
 public final class MetricCollector {
@@ -49,14 +56,14 @@ public final class MetricCollector {
     public static final String UNTRUSTED_PROC = "crypto";
     /** Name under which the collector reports its own counters in a snapshot. */
     public static final String SELF = "monitor";
-    /** Number of alerts a snapshot shows. */
-    public static final int MAX_ALERTS = 200;
-    /** Number of alerts kept per process. */
-    public static final int MAX_ALERTS_PER_PROC = 100;
+    /** Number of alerts kept per process in each class (genuine, coalesced). */
+    public static final int MAX_ALERTS_PER_KIND = 50;
+    /** Number of alerts kept per process; a snapshot shows at most this many times the number of processes. */
+    public static final int MAX_ALERTS_PER_PROC = 2 * MAX_ALERTS_PER_KIND;
     /** Alerts accepted per second from one process. */
     public static final int MAX_ALERTS_PER_SEC = 20;
-    /** Datagrams examined per second in total, whoever sent them. */
-    public static final int MAX_GLOBAL_PER_SEC = 5000;
+    /** Datagrams examined per second from one registered source address, before authentication. */
+    public static final int MAX_PREAUTH_PER_SOURCE = 2000;
     /** Most distinct metric names stored per process. */
     public static final int MAX_NAMES = 64;
     /** Metric (non-alert) datagrams accepted per second from one process. */
@@ -70,8 +77,12 @@ public final class MetricCollector {
     public record Timing(long count, long p50, long p95, long p99) {
     }
 
-    /** One alert as shown on the dashboard; {@code time} is when the collector received it. */
-    public record Alert(long time, String proc, String name, String detail, boolean trusted) {
+    /**
+     * One alert as shown on the dashboard; {@code time} is when the collector
+     * received it, {@code coalesced} is true for a rejection alert whose
+     * detail starts with a repeat count ({@code x37 ...}).
+     */
+    public record Alert(long time, String proc, String name, String detail, boolean trusted, boolean coalesced) {
     }
 
     /**
@@ -85,8 +96,9 @@ public final class MetricCollector {
     /**
      * Immutable view of everything the collector knows at one moment.
      * {@code procs} has an entry for every configured process plus
-     * {@link #SELF}; {@code alerts} is oldest first; {@code rejected} maps a
-     * cause (flood, oversize, source, malformed, unknown_proc, mac, stale,
+     * {@link #SELF}; {@code alerts} holds every retained alert of every
+     * process, oldest first; {@code rejected} maps a
+     * cause (oversize, source, flood, malformed, unknown_proc, mac, stale,
      * name, limit, replay, rate, alert_rate) to the number of datagrams
      * dropped for it.
      */
@@ -118,7 +130,8 @@ public final class MetricCollector {
         final Map<String, Counter> counters = new TreeMap<>();
         final Map<String, Long> gauges = new TreeMap<>();
         final Map<String, Timing> timings = new TreeMap<>();
-        final Deque<Alert> alerts = new ArrayDeque<>();
+        final Deque<Alert> genuine = new ArrayDeque<>();
+        final Deque<Alert> coalesced = new ArrayDeque<>();
         final RateCap metricCap = new RateCap(MAX_PER_SEC, MAX_PER_SEC);
         final RateCap alertCap = new RateCap(MAX_ALERTS_PER_SEC, MAX_ALERTS_PER_SEC);
     }
@@ -126,7 +139,7 @@ public final class MetricCollector {
     private final InetSocketAddress bind;
     private final Map<String, byte[]> keys = new HashMap<>();
     private final Map<String, InetAddress> sources;
-    private final RateCap globalCap = new RateCap(MAX_GLOBAL_PER_SEC, MAX_GLOBAL_PER_SEC);
+    private final Map<InetAddress, RateCap> preAuth = new HashMap<>();
     private final Map<String, ProcState> procs = new TreeMap<>();
     private final Map<String, Long> rejected = new TreeMap<>();
     private long accepted;
@@ -145,6 +158,8 @@ public final class MetricCollector {
             if (this.sources.containsKey(proc)) {
                 this.keys.put(proc, key.clone());
                 procs.put(proc, new ProcState());
+                preAuth.putIfAbsent(this.sources.get(proc),
+                        new RateCap(MAX_PREAUTH_PER_SOURCE, MAX_PREAUTH_PER_SOURCE));
             }
         });
     }
@@ -195,7 +210,8 @@ public final class MetricCollector {
         Map<String, ProcView> views = new TreeMap<>();
         List<Alert> alerts = new ArrayList<>();
         procs.forEach((name, st) -> {
-            alerts.addAll(st.alerts);
+            alerts.addAll(st.genuine);
+            alerts.addAll(st.coalesced);
             Map<String, Long> counters = new TreeMap<>();
             Map<String, Double> rates = new TreeMap<>();
             st.counters.forEach((metric, c) -> {
@@ -219,8 +235,7 @@ public final class MetricCollector {
         views.put(SELF, new ProcView(SELF, true, nowMs, Collections.unmodifiableMap(own), Map.of(), Map.of(),
                 Map.of()));
         alerts.sort(Comparator.comparingLong(Alert::time)); // stable: equal times keep per-process order
-        List<Alert> latest = alerts.subList(Math.max(0, alerts.size() - MAX_ALERTS), alerts.size());
-        return new Snapshot(nowMs, Collections.unmodifiableMap(views), List.copyOf(latest), accepted,
+        return new Snapshot(nowMs, Collections.unmodifiableMap(views), List.copyOf(alerts), accepted,
                 Collections.unmodifiableMap(new TreeMap<>(rejected)));
     }
 
@@ -240,14 +255,16 @@ public final class MetricCollector {
 
     /** Returns null if the datagram was accepted and stored, otherwise the cause of the drop. */
     private String check(byte[] data, int length, InetAddress source, long nowMs) {
-        if (!globalCap.tryTake(nowMs * 1_000_000L)) {
-            return "flood"; // bounds parsing and HMAC work; deliberately not per source, which can be spoofed
-        }
         if (length > MetricEmitter.MAX_DATAGRAM) {
             return "oversize";
         }
-        if (!sources.containsValue(source)) {
+        RateCap cap = preAuth.get(source);
+        if (cap == null) {
             return "source"; // no process lives at this address: not worth parsing
+        }
+        // bounds parsing and HMAC work per address; the two checks above are free, so they charge nothing
+        if (!cap.tryTake(nowMs * 1_000_000L)) {
+            return "flood";
         }
         Map<String, Object> m;
         String proc;
@@ -294,7 +311,13 @@ public final class MetricCollector {
         long ts = Json.getLong(m, "ts");
         long ctr = Json.getLong(m, "ctr");
         boolean isAlert = kind.equals(MetricEmitter.ALERT);
-        if (isAlert) {
+        boolean coalesced = isAlert && m.containsKey("coalesced");
+        if (coalesced) {
+            Json.requireKeys(m, "proc", "kind", "name", "value", "detail", "coalesced", "ts", "ctr");
+            if (!Boolean.TRUE.equals(m.get("coalesced"))) {
+                return "malformed";
+            }
+        } else if (isAlert) {
             Json.requireKeys(m, "proc", "kind", "name", "value", "detail", "ts", "ctr");
         } else {
             Json.requireKeys(m, "proc", "kind", "name", "value", "ts", "ctr");
@@ -340,9 +363,11 @@ public final class MetricCollector {
         if (timing != null) {
             st.timings.put(name, timing);
         } else if (isAlert) {
-            st.alerts.addLast(new Alert(nowMs, proc, name, MetricEmitter.clean(Json.getString(m, "detail")), trusted));
-            if (st.alerts.size() > MAX_ALERTS_PER_PROC) {
-                st.alerts.removeFirst();
+            Deque<Alert> kept = coalesced ? st.coalesced : st.genuine;
+            kept.addLast(new Alert(nowMs, proc, name, MetricEmitter.clean(Json.getString(m, "detail")), trusted,
+                    coalesced));
+            if (kept.size() > MAX_ALERTS_PER_KIND) {
+                kept.removeFirst();
             }
         } else if (kind.equals(MetricEmitter.GAUGE)) {
             st.gauges.put(name, value);
