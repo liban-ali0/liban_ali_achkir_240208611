@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
@@ -14,11 +16,15 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import javax.naming.InvalidNameException;
 import javax.naming.ldap.LdapName;
 import javax.naming.ldap.Rdn;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 
 /**
@@ -26,15 +32,22 @@ import javax.net.ssl.SSLSocket;
  * persistent connections). Its resources are fixed: one acceptor thread, a
  * fixed pool of workers and a bounded queue of waiting connections. When the
  * queue is full a connection is answered with the busy reply and closed, so
- * load can never grow the server's memory or thread count.
+ * load can never grow the server's memory or thread count. A watchdog puts an
+ * absolute deadline on every handshake, request line and reply, so a slow
+ * peer cannot hold a worker by trickling bytes.
  */
 public final class LineServer {
     /** Longest accepted line in bytes, newline excluded. */
     public static final int MAX_LINE_BYTES = 4096;
 
+    /** Idle wait for a request, and the deadline of each handshake, line and reply. */
     private static final int READ_TIMEOUT_MS = 5000;
+    /** Deadline for the whole busy-reply exchange. */
     private static final int BUSY_TIMEOUT_MS = 1000;
     private static final int BUSY_BACKLOG = 16;
+
+    /** One timer thread for all servers; it closes sockets whose deadline passed. */
+    private static final ScheduledExecutorService WATCHDOG = newWatchdog();
 
     private final String name;
     private final SSLContext ctx;
@@ -45,11 +58,11 @@ public final class LineServer {
     private final byte[] busyReply;
     private final LineHandler handler;
 
-    private final BlockingQueue<SSLSocket> queue;
-    private final BlockingQueue<SSLSocket> busyQueue = new ArrayBlockingQueue<>(BUSY_BACKLOG);
-    private final Set<SSLSocket> open = ConcurrentHashMap.newKeySet();
+    private final BlockingQueue<Socket> queue;
+    private final BlockingQueue<Socket> busyQueue = new ArrayBlockingQueue<>(BUSY_BACKLOG);
+    private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final List<Thread> threads = new ArrayList<>();
-    private SSLServerSocket serverSocket;
+    private ServerSocket serverSocket;
     private volatile boolean running;
 
     /**
@@ -74,9 +87,9 @@ public final class LineServer {
         if (serverSocket != null) {
             throw new IllegalStateException(name + " was already started");
         }
-        SSLServerSocket ss = (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket();
-        ss.setSSLParameters(TlsContexts.restrict(ss.getSSLParameters()));
-        ss.setNeedClientAuth(needClientAuth);
+        // A plain listening socket: TLS is layered on by the worker, which lets
+        // the watchdog close the raw socket without ever blocking.
+        ServerSocket ss = new ServerSocket();
         ss.setReuseAddress(true);
         try {
             ss.bind(bind);
@@ -123,9 +136,9 @@ public final class LineServer {
     /** Acceptor: never reads from a connection, only hands it to a queue. */
     private void acceptLoop() {
         while (running) {
-            SSLSocket s;
+            Socket s;
             try {
-                s = (SSLSocket) serverSocket.accept();
+                s = serverSocket.accept();
             } catch (IOException e) {
                 pause(); // closed by stop(), or e.g. out of file descriptors: do not spin
                 continue;
@@ -160,10 +173,12 @@ public final class LineServer {
     }
 
     /** Serves one connection until the peer closes it, misbehaves or goes idle. */
-    private void serve(SSLSocket s) {
+    private void serve(Socket raw) {
+        Future<?> deadline = deadline(raw, READ_TIMEOUT_MS);
+        SSLSocket s = null;
         try {
-            s.setSoTimeout(READ_TIMEOUT_MS);
-            s.startHandshake();
+            raw.setSoTimeout(READ_TIMEOUT_MS);
+            s = handshake(raw);
             String cn = null;
             if (needClientAuth) {
                 cn = commonName(s);
@@ -171,41 +186,80 @@ public final class LineServer {
                     return;
                 }
             }
-            PeerInfo peer = new PeerInfo(s.getInetAddress(), cn);
+            deadline.cancel(false);
+            PeerInfo peer = new PeerInfo(raw.getInetAddress(), cn);
             InputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
-            String line;
-            while (running && (line = readLine(in)) != null) {
-                String reply = handler.handle(line, peer);
+            while (running) {
+                int first = in.read(); // idle wait, bounded by the socket timeout
+                if (first == -1) {
+                    return;
+                }
+                deadline = deadline(raw, READ_TIMEOUT_MS);
+                String line = readLine(first, in);
+                deadline.cancel(false);
+                String reply = line == null ? null : handler.handle(line, peer);
                 if (reply == null) {
                     return;
                 }
+                deadline = deadline(raw, READ_TIMEOUT_MS);
                 out.write((reply + "\n").getBytes(StandardCharsets.UTF_8));
                 out.flush();
+                deadline.cancel(false);
             }
         } catch (IOException | RuntimeException e) {
-            // Handshake failure, timeout, oversized line or handler error: drop the connection.
+            // Handshake failure, deadline, oversized line or handler error: drop the connection.
         } finally {
-            close(s);
+            deadline.cancel(false);
+            close(raw, s);
         }
     }
 
     /** Tells a connection that found the queue full to back off, then closes it. */
-    private void rejectBusy(SSLSocket s) {
+    private void rejectBusy(Socket raw) {
+        Future<?> deadline = deadline(raw, BUSY_TIMEOUT_MS);
+        SSLSocket s = null;
         try {
-            s.setSoTimeout(BUSY_TIMEOUT_MS);
-            s.startHandshake();
+            s = handshake(raw);
             OutputStream out = s.getOutputStream();
             out.write(busyReply);
             out.flush();
             // Swallow the request already on its way; closing with unread data
             // would reset the connection and could destroy the reply.
             readLine(new BufferedInputStream(s.getInputStream()));
-        } catch (IOException e) {
-            // The peer gave up first; nothing to tell it.
+        } catch (IOException | RuntimeException e) {
+            // The peer gave up or ran out of time; nothing to tell it.
         } finally {
-            close(s);
+            deadline.cancel(false);
+            close(raw, s);
         }
+    }
+
+    /** Layers server-side TLS 1.3 over an accepted socket and completes the handshake. */
+    private SSLSocket handshake(Socket raw) throws IOException {
+        SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket(
+                raw, raw.getInetAddress().getHostAddress(), raw.getPort(), true);
+        s.setUseClientMode(false);
+        SSLParameters params = TlsContexts.restrict(s.getSSLParameters());
+        params.setNeedClientAuth(needClientAuth);
+        s.setSSLParameters(params);
+        s.startHandshake();
+        return s;
+    }
+
+    /** Schedules the raw socket to be closed after ms; cancel it when the step is done. */
+    private static Future<?> deadline(Socket raw, int ms) {
+        return WATCHDOG.schedule(() -> closeQuietly(raw), ms, TimeUnit.MILLISECONDS);
+    }
+
+    private static ScheduledExecutorService newWatchdog() {
+        ScheduledThreadPoolExecutor ex = new ScheduledThreadPoolExecutor(1, r -> {
+            Thread t = new Thread(r, "line-watchdog");
+            t.setDaemon(true);
+            return t;
+        });
+        ex.setRemoveOnCancelPolicy(true);
+        return ex;
     }
 
     private static void pause() {
@@ -216,9 +270,17 @@ public final class LineServer {
         }
     }
 
-    private void close(SSLSocket s) {
-        open.remove(s);
+    private void close(Socket raw) {
+        open.remove(raw);
+        closeQuietly(raw);
+    }
+
+    /** Polite TLS close (bounded by a deadline) followed by the raw close. */
+    private void close(Socket raw, SSLSocket s) {
+        Future<?> deadline = deadline(raw, BUSY_TIMEOUT_MS);
         closeQuietly(s);
+        deadline.cancel(false);
+        close(raw);
     }
 
     private static void closeQuietly(AutoCloseable c) {
@@ -251,8 +313,14 @@ public final class LineServer {
      * throws if the line is longer than {@link #MAX_LINE_BYTES}.
      */
     static String readLine(InputStream in) throws IOException {
+        int first = in.read();
+        return first == -1 ? null : readLine(first, in);
+    }
+
+    /** Rest of {@link #readLine(InputStream)} for a caller that already read the first byte. */
+    private static String readLine(int first, InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream(128);
-        for (int b = in.read(); b != -1; b = in.read()) {
+        for (int b = first; b != -1; b = in.read()) {
             if (b == '\n') {
                 return buf.toString(StandardCharsets.UTF_8);
             }
