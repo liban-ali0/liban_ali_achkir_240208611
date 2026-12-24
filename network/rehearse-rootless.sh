@@ -39,14 +39,53 @@ WHAT=${1:-both}
 case "$WHAT" in hardened|baseline) PROFILES=("$WHAT") ;; both) PROFILES=(hardened baseline) ;; e2e) PROFILES=() ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
 for t in unshare mount ip nft tc python3; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }; done
 
+# ---- checks of lib.sh's cat_as, in a namespace with more than one user id ----
+# cat_as is what root uses to read a file from a directory a service user can
+# write. These checks plant what a hostile service could plant.
+if [ "${SC_REHEARSAL_INNER:-0}" = helper ]; then
+  # shellcheck source=network/lib.sh
+  source network/lib.sh
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  SC_PROJECT=$T/proj; R=$SC_PROJECT/run
+  mkdir -p "$R/banking" "$R/elsewhere/witness" "$R/monitor.real"
+  echo "res001 abc" > "$R/banking/seed-users.txt"; echo x > "$R/elsewhere/witness/checkpoints.log"
+  rc=0
+  refuses() { local what=$1; shift; if ( "$@" ) >/dev/null 2>&1; then echo "[FAIL] cat_as accepted: $what"; rc=1; else echo "[PASS] cat_as refuses $what"; fi; }
+  if ( cat_as sc-banking "$R/banking/seed-users.txt" ) >/dev/null 2>&1; then echo "[PASS] cat_as reads a regular file of the expected identity"; else echo "[FAIL] cat_as refused a good file"; rc=1; fi
+  ln -s /etc/hostname "$R/banking/link.txt"
+  refuses "a file that is a symbolic link" cat_as sc-banking "$R/banking/link.txt"
+  refuses "a path outside run/" cat_as sc-banking /etc/hostname
+  cp "$R/banking/seed-users.txt" "$R/banking/other.txt"; chown 12345:12345 "$R/banking/other.txt"
+  refuses "a file owned by an unexpected uid (12345)" cat_as sc-banking "$R/banking/other.txt"
+  chown 23456:23456 "$R/banking"
+  refuses "a file of the tree's owner (root here) planted in a directory of another uid" cat_as sc-banking "$R/banking/seed-users.txt"
+  chown 0:0 "$R/banking"
+  ln -s elsewhere "$R/monitor"
+  refuses "a file whose directory is reached through a linked parent (run/monitor -> elsewhere)" cat_as sc-monitor "$R/monitor/witness/checkpoints.log"
+  rm "$R/monitor"; mkdir -p "$R/monitor"; ln -s ../elsewhere/witness "$R/monitor/witness"
+  refuses "a file whose directory is itself a link (run/monitor/witness)" cat_as sc-monitor "$R/monitor/witness/checkpoints.log"
+  # shellcheck disable=SC2016   # the text must stay unexpanded: it is the planted payload
+  printf 'res001 $(touch %s/pwned)\n' "$T" > "$R/banking/seed-users.txt"
+  refuses "a credentials file with a line outside the expected shape" credential_lines sc-banking "$R/banking/seed-users.txt"
+  [ ! -e "$T/pwned" ] || { echo "[FAIL] content was evaluated"; rc=1; }
+  exit "$rc"
+fi
+
 if [ "${SC_REHEARSAL_INNER:-0}" != 1 ]; then
-  exec unshare -Urnm env SC_REHEARSAL_INNER=1 "$0" "$@"
+  echo "################ rehearsal: reading files from service-writable directories ################"
+  helper_rc=0
+  if unshare --map-root-user --map-auto true 2>/dev/null; then
+    unshare --map-root-user --map-auto -m env SC_REHEARSAL_INNER=helper "$0" "$@" || helper_rc=1
+  else
+    echo "[SKIP] needs a user namespace with several user ids (newuidmap and an /etc/subuid entry)"
+  fi
+  exec unshare -Urnm env SC_REHEARSAL_INNER=1 SC_HELPER_RC=$helper_rc "$0" "$@"
 fi
 
 # ---- from here on: uid 0 of a private user namespace, empty network namespace ----
 mount -t tmpfs tmpfs /run          # private /run for /run/netns and /run/sc-netns
 ip link set lo up
-rc=0
+rc=${SC_HELPER_RC:-0}
 T=$(mktemp -d)                     # scratch files of the checks below
 trap 'rm -rf "$T"' EXIT
 
@@ -148,16 +187,20 @@ m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["
   SC_PLAIN=1 network/attack-run.sh all hardened > "$T/attack.txt" 2>&1 || true
   grep -E '^(BLOCKED|NOT BLOCKED|NO RESULT|SUMMARY)' "$T/attack.txt" | cut -c1-150
   check "all 19 cases blocked" grep -q '^SUMMARY: 19 of 19 blocked' "$T/attack.txt"
-  # The two cases that need more than one user's files, the way the real run does them:
-  # on copies made file by file, and with every capability but "read" removed.
-  check "audit-tamper on copies read as their owners: BLOCKED" bash -c 'network/attack-run.sh audit-tamper hardened | grep "^BLOCKED " >/dev/null'
-  check "crypto-forged-metrics with reduced capabilities: BLOCKED" bash -c 'network/attack-run.sh crypto-forged-metrics hardened | grep "^BLOCKED " >/dev/null'
+  check "audit-tamper ran on copies (checkpoints.log copied by name)" test -s evidence/phase6/raw/auditor/monitor/witness/checkpoints.log
+  check "crypto-forged-metrics ran on copies (metrics.key, refreshed metrics.csv)" test -s evidence/phase6/raw/sandbox-view/monitor/metrics.csv
 
   echo "################ e2e: teardown ################"
   stop_services
+  # A hostile monitor replaces its witness directory by a link: the auditor's copy must refuse it.
+  mv run/monitor/witness "$T/witness.real"; ln -s "$T/witness.real" run/monitor/witness
+  network/attack-run.sh audit-tamper hardened > "$T/planted.txt" 2>&1 || true
+  rm -f run/monitor/witness; mv "$T/witness.real" run/monitor/witness
+  check "audit-tamper refuses a witness directory that is a planted link" grep -q 'NO RESULT' "$T/planted.txt"
+  check "the refusal names the directory" grep -qE 'symbolic link|resolves to' "$T/planted.txt"
   network/netns-down.sh --force >/dev/null
   if [ -z "$(ip netns list)" ] && [ -z "$(nft list tables)" ]; then echo "nothing left behind"; else echo "LEFT BEHIND"; rc=1; fi
-  exit $rc
+  exit "$rc"
 fi
 for p in "${PROFILES[@]}"; do
   echo; echo "################ rehearsal: profile $p ################"
@@ -287,4 +330,4 @@ if [ -n "$left" ] || [ -n "$(ip netns list)" ] || [ -n "$(nft list tables)" ]; t
 else
   echo "nothing left behind (no namespace, no link but lo, no nft table)"
 fi
-exit $rc
+exit "$rc"
