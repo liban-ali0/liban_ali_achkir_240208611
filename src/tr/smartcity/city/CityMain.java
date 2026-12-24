@@ -11,6 +11,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import javax.net.ssl.SSLContext;
@@ -20,6 +25,7 @@ import tr.smartcity.audit.Checkpoint;
 import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
 import tr.smartcity.common.KeyRegistry;
+import tr.smartcity.common.LineHandler;
 import tr.smartcity.common.LineServer;
 import tr.smartcity.common.Receipt;
 import tr.smartcity.common.TlsContexts;
@@ -41,6 +47,13 @@ import tr.smartcity.gateway.SecurityGateway;
  * state file; the only shared parts are the device table (one lock per
  * device) and the audit writer, which serves priority records first.
  *
+ * <p>{@code defence.prioritySplit=false} (the baseline profile) removes that
+ * split so its cost can be measured: every command of both listeners then
+ * waits in ONE bounded queue for ONE worker pool (sized by
+ * {@code city.normal.workers} and {@code city.normal.queue}), a full queue
+ * answers BUSY to either listener, and priority audit records queue like
+ * normal ones. All security checks are unchanged. A missing key means true.
+ *
  * <p>Files, all under {@code <runDir>/city/}: {@code audit.log},
  * {@code outcomes.log}, {@code replay-normal.state},
  * {@code replay-priority.state} and, until the witness service takes over,
@@ -60,6 +73,8 @@ public final class CityMain {
     private ReplayGuard priorityReplay;
     private LineServer normal;
     private LineServer priority;
+    /** The one pool both listeners share when the priority split is off; null otherwise. */
+    private ThreadPoolExecutor sharedPool;
 
     /** Creates the service from a profile; nothing is opened until {@link #start}. */
     public CityMain(Config cfg) {
@@ -92,6 +107,7 @@ public final class CityMain {
         m.put("replay.seqWindow", "1024");
         m.put("audit.checkpointRecords", "50");
         m.put("audit.checkpointMs", "2000");
+        m.put("defence.prioritySplit", "true");
         m.putAll(overrides);
         return new CityMain(Config.of(m));
     }
@@ -130,8 +146,28 @@ public final class CityMain {
             emergency.setRejectionListener((p, reason, detail, peer) -> rejectionListener.onRejected(p, reason, detail, peer));
 
             String busy = busyReply(receiptKey);
-            normal = listener("normal", tls, Set.of("banking"), busy, payment);
-            priority = listener("priority", tls, Set.of("emergency", "monitor"), busy, emergency);
+            if (prioritySplit()) {
+                normal = listener("normal", tls, Set.of("banking"), busy, payment::process,
+                        cfg.getInt("city.normal.workers"), cfg.getInt("city.normal.queue"));
+                priority = listener("priority", tls, Set.of("emergency", "monitor"), busy, emergency::process,
+                        cfg.getInt("city.priority.workers"), cfg.getInt("city.priority.queue"));
+            } else {
+                // No split: the listener threads only hold connections (enough of them to fill the
+                // shared queue); every command is run by the shared pool, in arrival order.
+                int workers = cfg.getInt("city.normal.workers");
+                int queue = cfg.getInt("city.normal.queue");
+                sharedPool = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<>(queue), r -> {
+                            Thread t = new Thread(r, "city-shared-worker");
+                            t.setDaemon(true);
+                            return t;
+                        });
+                emergency.setAuditPriority(false);
+                normal = listener("normal", tls, Set.of("banking"), busy, shared(payment::process, busy),
+                        workers + queue, queue);
+                priority = listener("priority", tls, Set.of("emergency", "monitor"), busy,
+                        shared(emergency::process, busy), workers + queue, queue);
+            }
             normal.start();
             priority.start();
         } catch (IOException | GeneralSecurityException | RuntimeException e) {
@@ -147,6 +183,9 @@ public final class CityMain {
         }
         if (priority != null) {
             priority.stop();
+        }
+        if (sharedPool != null) {
+            sharedPool.shutdownNow();
         }
         for (ReplayGuard guard : new ReplayGuard[] {normalReplay, priorityReplay}) {
             try {
@@ -209,7 +248,8 @@ public final class CityMain {
         Runtime.getRuntime().addShutdownHook(new Thread(city::stop, "city-shutdown"));
         city.start();
         System.out.println("city: normal listener on " + city.host().getHostAddress() + ":" + city.normalPort()
-                + ", priority listener on port " + city.priorityPort());
+                + ", priority listener on port " + city.priorityPort()
+                + (city.prioritySplit() ? "" : " (priority split OFF: one shared pool and queue)"));
     }
 
     /**
@@ -228,11 +268,36 @@ public final class CityMain {
                 startMs);
     }
 
-    private LineServer listener(String which, SSLContext tls, Set<String> cns, String busy,
-            SecureCommandProcessor processor) throws IOException {
+    /** True unless the profile switches the split between normal and priority resources off. */
+    private boolean prioritySplit() {
+        return cfg.get("defence.prioritySplit", null) == null || cfg.getBool("defence.prioritySplit");
+    }
+
+    private LineServer listener(String which, SSLContext tls, Set<String> cns, String busy, LineHandler handler,
+            int workers, int queue) throws IOException {
         InetSocketAddress bind = new InetSocketAddress(host(), cfg.getInt("city." + which + ".port"));
-        return new LineServer("city-" + which, tls, bind, true, cns, cfg.getInt("city." + which + ".workers"),
-                cfg.getInt("city." + which + ".queue"), busy, processor::process);
+        return new LineServer("city-" + which, tls, bind, true, cns, workers, queue, busy, handler);
+    }
+
+    /**
+     * Wraps a listener's handler so that the command waits in the shared
+     * queue and runs on the shared pool; a full queue is answered with the
+     * busy receipt. Used only when the priority split is off.
+     */
+    private LineHandler shared(LineHandler handler, String busy) {
+        ThreadPoolExecutor pool = sharedPool;
+        return (line, peer) -> {
+            try {
+                return pool.submit(() -> handler.handle(line, peer)).get();
+            } catch (RejectedExecutionException e) {
+                return busy;
+            } catch (ExecutionException e) {
+                return null; // cannot happen (process never throws); drop the connection if it does
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        };
     }
 
     /** Parses a comma-separated allowlist of literal addresses. */

@@ -30,6 +30,8 @@ public final class EmergencyCommandProcessor extends SecureCommandProcessor {
     private static final Set<String> PEER_CNS = Set.of("emergency", "monitor");
     private static final Set<String> TYPES = Set.of("EMERGENCY_OVERRIDE", "TOGGLE_STREETLIGHT", GET_TELEMETRY);
 
+    private volatile boolean auditPriority = true;
+
     /** Creates the processor of the priority listener. */
     public EmergencyCommandProcessor(ReplayGuard replay, AuditLog audit, PrivateKey receiptKey,
             Set<InetAddress> allowedPeers) {
@@ -48,10 +50,19 @@ public final class EmergencyCommandProcessor extends SecureCommandProcessor {
         return TYPES;
     }
 
-    /** Safety-critical records go to the audit writer's priority queue. */
+    /**
+     * Chooses whether this listener's audit records overtake normal ones
+     * (default true). The baseline profile, which has no priority split,
+     * turns it off so that they queue like every other record.
+     */
+    public void setAuditPriority(boolean on) {
+        this.auditPriority = on;
+    }
+
+    /** Safety-critical records go to the audit writer's priority queue, unless the split is off. */
     @Override
     protected boolean auditPriority() {
-        return true;
+        return auditPriority;
     }
 
     /** Answers GET_TELEMETRY with signed readings; every other type is an actuation. */
