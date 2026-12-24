@@ -131,14 +131,18 @@ public final class AuditVerifier {
                 }
             }
         }
-        if (chain.tornTail) {
-            return beyond != null ? beyond : chain.result;
-        }
+        // The witness gate comes before any mild verdict: with no checkpoint checked against the log,
+        // nothing here is witnessed, whether the file ends cleanly or in a partial line.
         if (beyond == null && verified[0] == 0) {
             return new Result(false, -1, "no witnessed checkpoint found in " + witnessDir + " for a log of "
-                    + chain.count + " records; the chain alone proves nothing (see --chain-only)");
+                    + chain.count + " records" + (chain.tornTail ? " and a partial last line" : "")
+                    + "; the chain alone proves nothing (see --chain-only)");
         }
-        return beyond != null ? beyond
+        if (beyond != null) {
+            return beyond;
+        }
+        // A torn tail is reported as such only here: at least one checkpoint matched the log and none lies beyond it.
+        return chain.tornTail ? chain.result
                 : new Result(true, -1, chain.count + " records, " + verified[0] + " checkpoints verified");
     }
 

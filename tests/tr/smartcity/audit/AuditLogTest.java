@@ -405,6 +405,23 @@ public final class AuditLogTest implements Suite {
             T.eq(AuditVerifier.Cause.OK, f200ok(base).cause());
         });
 
+        t.test("a torn tail without any witnessed checkpoint is a failure for lack of a witness, not a torn tail", () -> {
+            Fixture f = build(20, 50);
+            Files.writeString(f.log, Files.readString(f.log) + "20|1798134000000|abcdef");
+            Path missing = tempDir().resolve("no-such-witness");
+            Path empty = tempDir();
+            Files.writeString(empty.resolve(Checkpoint.FILE), "");
+            for (Path witness : List.of(missing, empty)) {
+                AuditVerifier.Result r = AuditVerifier.verify(f.log, witness, KEYS.getPublic());
+                T.check(!r.ok(), "nothing was witnessed");
+                T.eq(AuditVerifier.Cause.FAILED, r.cause());
+                T.check(r.detail().startsWith("no witnessed checkpoint found"), r.detail());
+                T.check(r.detail().contains("partial last line"), r.detail());
+            }
+            // With the real witness (one checkpoint verified against the log, none beyond): a torn tail.
+            T.eq(AuditVerifier.Cause.TORN_TAIL, f.verify().cause());
+        });
+
         t.test("checkpoint every N records and a final one at close, each signed over the head", () -> {
             Path file = tempDir().resolve("audit.log");
             List<Checkpoint> got = new CopyOnWriteArrayList<>();
