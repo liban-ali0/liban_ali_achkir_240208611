@@ -11,12 +11,12 @@ is Section XI of `docs/paper/main.tex`.
 |---|---|---|
 | Every reported number is a dev-profile figure | One 12-core host, loopback addresses, five JVMs, load generator, flood and probes on the same machine, other work running (1-minute load average 3 to 13 before the runs) | The netns runs of `network/kali-runbook.md` with the flood from a Kali VM |
 | Constraints 1 to 3 and criterion 8 are not yet shown | They are network properties; the netns, Kali, Wireshark, Packet Tracer and cloud results do not exist yet | Same; placeholders T05 to T31 of the report |
+| The namespace rehearsal is functional evidence only | `network/rehearse-rootless.sh e2e` ran the five real services in unprivileged network namespaces (login and payment from the WAN side, probes in time, 19 of 19 attack cases blocked, permitted flows carrying traffic). No per-service OS users, no cgroup or CPU limits, no Kali VM, no flood, no capture; the outcome is recorded in `network/kali-runbook.md` section 9, not in a saved output file | The root runs of the runbook |
 | Short runs | 30 s measured after 10 s warm-up, not the planned 120 s after 20 s. 290 probes per run: one late probe is 0.34 percentage points, so 99.5 % cannot be resolved finer than "no probe missed" | 120 s runs (1 200 probes) |
 | The latency budget was not met reliably under flood | Hardened HTTP-flood runs, fiat EV p95: 412.5, 125.4 and 212.5 ms; the median is under 250 ms, one run is not | Connection-level filtering in front of the process (netns edge limits); repetition on an idle, pinned machine |
 | The tuning table is from single runs | One 30 s run per setting, load generator not pinned; the refused and served shares repeat closely, the latencies do not | Three or more pinned runs per setting |
 | The priority-isolation table is not a controlled comparison | One in-process run per row with different durations and thread counts; 100, 50 and 30 priority requests | `AvailabilityProbe` under an external flood |
 | Three repetitions | They show the order of magnitude and gross instability, not a confidence interval | More runs |
-| The static-analysis fix is not merged at the time of writing | Before-run and triage are complete; the documented patch and the after-run are pending | `scripts/spotbugs.sh after` once the fix is in |
 | No coverage-guided fuzzing | The JSON codec is tested with 10 000 random byte strings in the regression suite; Jazzer has not been run | A Jazzer target for `Json.parse` and `Envelope.fromJson` |
 
 ## 2. Denial of service
@@ -60,8 +60,6 @@ is Section XI of `docs/paper/main.tex`.
   the banking process is a compromise of the database.
 - An `IN_DOUBT` payment (the city stopped between the begin marker and the receipt) is never
   resolved automatically; it needs a manual, audited decision.
-- The first crypto payment after an idle period in a cold JVM can exceed the 100 ms deadline
-  and fail cleanly with 502 (seen once; nothing is charged).
 - No high availability: each service is a single process on a single host.
 
 ## 5. Isolation

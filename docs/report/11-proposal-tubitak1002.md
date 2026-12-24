@@ -1,5 +1,18 @@
 # Research Project Proposal: TÜBİTAK 1002-A (brief Task 2.B)
 
+> **Eligibility: read this first, and confirm with the instructor.** The programme page
+> requires the project leader (yürütücü) of a 1002-A project to hold a doctorate and be
+> full-time staff of the proposing institution, or to be a doctoral student who has passed the
+> qualification exam and reached the thesis stage. A master's student cannot lead the project
+> but can take part as a scholarship holder (bursiyer); researchers (araştırmacı) must be
+> full-time staff. The brief says "we also can be advisor in some of the projects". One way
+> this draft can be used is therefore with the course instructor as project leader or advisor
+> and the student as scholarship holder or, if eligible, researcher. That is an option, not a
+> decision made here: **the student has to ask the instructor** whether he is willing, in which
+> role, and whether the report may show a draft instead of a submission. The names and roles in
+> the tables below are left generic ("yürütücü", "bursiyer") for that reason. The alternative
+> the brief names, COMCEC, is assessed in section 8.
+
 Draft for the student to enter in the application system. Written in English with the Turkish
 section titles of the 1002-A form beside them; the form itself is filled in Turkish or English
 as the system allows. Section 7 says how to submit and what to screenshot. Nothing here has
@@ -16,14 +29,6 @@ Arial 9 rule come from a university research office guide to the 1002-A form (da
 not from the form itself: **check them against the current form in PBS before filling it in**
 (earlier versions of the form called section 1 "Özgün Değer" and section 4 "Yaygın Etki").
 1002-B (Acil Destek Modülü) is the module for urgent topics and is not the right one here.
-
-**Eligibility, to be solved before anything else.** The programme page requires the project
-leader (yürütücü) to hold a doctorate and be full-time staff of the proposing institution, or
-to be a doctoral student who has passed the qualification exam. A master's student cannot lead
-a 1002-A project but can take part as a scholarship holder (bursiyer). The brief says the
-instructor may act as advisor on some projects: the realistic route is the instructor (or
-another eligible staff member) as yürütücü and the student as bursiyer. If the student is an
-eligible doctoral candidate, the student can lead.
 
 ---
 
@@ -185,7 +190,8 @@ applies to the student's status.
 The brief asks for the abstract and a "submission/draft screenshot" in the report. The student
 does this; no submission has been made on the student's behalf.
 
-1. Agree with the instructor who the yürütücü is (see "Eligibility" above).
+1. Ask the instructor who the yürütücü can be and in which role the student takes part (see
+   the eligibility note at the top). Nothing below can be done before this is settled.
 2. Create or update the ARBİS record (`https://arbis.tubitak.gov.tr/`), then log in to
    ARDEB-PBS (`https://ardeb-pbs.tubitak.gov.tr/`) and start a new 1002-A application.
 3. Download the current application form from the system or the programme page and transfer
@@ -200,5 +206,21 @@ does this; no submission has been made on the student's behalf.
    form document instead and say in the report that it is a prepared draft that was not entered
    in the system. Do not describe a draft as a submission.
 
-COMCEC project funding, the alternative named in the brief, was not examined for this draft;
-check its call conditions if a 1002-A application is not possible.
+## 8. The alternative named in the brief: COMCEC Project Funding
+
+Checked on the programme page (`https://programs.comcec.org/project-funding/`) on 2026-12-24.
+Proposals are submitted by relevant public institutions of COMCEC member countries that take
+part in the related working group, or by OIC institutions, and are processed through the
+working group's national focal point in an online submission system; the page does not provide
+for applications by individuals. Projects must fall into one of the cooperation areas
+(agriculture, finance, poverty alleviation, transport and communication, tourism, trade,
+digital transformation, SMEs) and the sectoral themes announced with the yearly call, which
+the page says is issued in September; implementation lasts at most seven months. Fit: the
+topic (secure payment-driven city services) could be placed under digital transformation or
+finance, and a member country may apply alone. The obstacle is the applicant: it would have to
+be a public institution (for example the university, if it is eligible for the working group)
+acting through the focal point, with capacity-building activities for member countries rather
+than a single-laboratory experiment. For an individual course project 1002-A is the closer
+match; COMCEC is worth raising with the instructor only if the university already takes part
+in a COMCEC working group. Whether to pursue either is the student's and the instructor's
+choice.
