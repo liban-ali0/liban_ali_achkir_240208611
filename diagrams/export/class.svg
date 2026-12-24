@@ -1,0 +1,1490 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3800" height="5750" viewBox="0 0 3800 5750" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="130" width="2140" height="660" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="147" font-size="13">tr.smartcity.common</text>
+<rect x="70" y="180" width="260" height="360" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="222" x2="330" y2="222" stroke="#333333"/>
+<text x="200" y="197" font-size="12" text-anchor="middle">«record»</text>
+<text x="200" y="212" font-size="12" text-anchor="middle">Envelope</text>
+<text x="76" y="237" font-size="11">v: int</text>
+<text x="76" y="251" font-size="11">type: String</text>
+<text x="76" y="265" font-size="11">target: String</text>
+<text x="76" y="279" font-size="11">params: Map&lt;String, Object&gt;</text>
+<text x="76" y="293" font-size="11">issuer: String</text>
+<text x="76" y="307" font-size="11">keyId: String</text>
+<text x="76" y="321" font-size="11">cap: String</text>
+<text x="76" y="335" font-size="11">nonce: String</text>
+<text x="76" y="349" font-size="11">seq: long</text>
+<text x="76" y="363" font-size="11">ts: long</text>
+<text x="76" y="377" font-size="11">sig: String</text>
+<line x1="70" y1="410" x2="330" y2="410" stroke="#000"/>
+<text x="76" y="414" font-size="12"></text>
+<text x="76" y="429" font-size="11">+ create(type, target, params, issuer,</text>
+<text x="76" y="443" font-size="11">    keyId, cap, seq, ts, key): Envelope</text>
+<text x="76" y="457" font-size="11">+ canonicalBytes(): byte[]</text>
+<text x="76" y="471" font-size="11">+ cmdId(): String</text>
+<text x="76" y="485" font-size="11">+ verify(key: PublicKey): boolean</text>
+<text x="76" y="499" font-size="11">+ toJson(): String</text>
+<text x="76" y="513" font-size="11">+ fromJson(json): Envelope</text>
+<rect x="410" y="180" width="260" height="260" fill="#FFFFFF" stroke="#333333"/>
+<line x1="410" y1="222" x2="670" y2="222" stroke="#333333"/>
+<text x="540" y="197" font-size="12" text-anchor="middle">«record»</text>
+<text x="540" y="212" font-size="12" text-anchor="middle">Receipt</text>
+<text x="416" y="237" font-size="11">cmdId: String</text>
+<text x="416" y="251" font-size="11">paymentId: String</text>
+<text x="416" y="265" font-size="11">cmdHash: String</text>
+<text x="416" y="279" font-size="11">status: String</text>
+<text x="416" y="293" font-size="11">reason: String</text>
+<text x="416" y="307" font-size="11">auditIdx: long</text>
+<text x="416" y="321" font-size="11">ts: long</text>
+<text x="416" y="335" font-size="11">sig: String</text>
+<line x1="410" y1="362" x2="670" y2="362" stroke="#000"/>
+<text x="416" y="366" font-size="12"></text>
+<text x="416" y="381" font-size="11">+ create(..., key: PrivateKey): Receipt</text>
+<text x="416" y="395" font-size="11">+ verify(key: PublicKey): boolean</text>
+<text x="416" y="409" font-size="11">+ toJson(): String</text>
+<text x="416" y="423" font-size="11">+ fromJson(json): Receipt</text>
+<rect x="750" y="180" width="260" height="250" fill="#FFFFFF" stroke="#333333"/>
+<line x1="750" y1="222" x2="1010" y2="222" stroke="#333333"/>
+<text x="880" y="197" font-size="12" text-anchor="middle">«record»</text>
+<text x="880" y="212" font-size="12" text-anchor="middle">CapabilityToken</text>
+<text x="756" y="237" font-size="11">id: String</text>
+<text x="756" y="251" font-size="11">subject: String</text>
+<text x="756" y="265" font-size="11">role: String</text>
+<text x="756" y="279" font-size="11">scopes: List&lt;String&gt;</text>
+<text x="756" y="293" font-size="11">exp: long</text>
+<text x="756" y="307" font-size="11">sig: String</text>
+<line x1="750" y1="330" x2="1010" y2="330" stroke="#000"/>
+<text x="756" y="334" font-size="12"></text>
+<text x="756" y="349" font-size="11">+ issue(..., authority: PrivateKey)</text>
+<text x="756" y="363" font-size="11">+ verify(authority: PublicKey): boolean</text>
+<text x="756" y="377" font-size="11">+ permits(type, target): boolean</text>
+<text x="756" y="391" font-size="11">+ encode(): String</text>
+<text x="756" y="405" font-size="11">+ decode(s): CapabilityToken</text>
+<rect x="1090" y="180" width="230" height="210" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1090" y1="222" x2="1320" y2="222" stroke="#333333"/>
+<text x="1205" y="197" font-size="12" text-anchor="middle">«utility»</text>
+<text x="1205" y="212" font-size="12" text-anchor="middle">Crypto</text>
+<line x1="1090" y1="226" x2="1320" y2="226" stroke="#000"/>
+<text x="1096" y="230" font-size="12"></text>
+<text x="1096" y="245" font-size="11">+ newEd25519(): KeyPair</text>
+<text x="1096" y="259" font-size="11">+ sign(key, data): byte[]</text>
+<text x="1096" y="273" font-size="11">+ verify(key, data, sig): boolean</text>
+<text x="1096" y="287" font-size="11">+ sha256(data): byte[]</text>
+<text x="1096" y="301" font-size="11">+ hmacSha256(key, data): byte[]</text>
+<text x="1096" y="315" font-size="11">+ newNonce(): String</text>
+<text x="1096" y="329" font-size="11">+ constantTimeEquals(a, b): boolean</text>
+<text x="1096" y="343" font-size="11">+ loadPrivate(file): PrivateKey</text>
+<text x="1096" y="357" font-size="11">+ loadPublic(file): PublicKey</text>
+<rect x="1400" y="180" width="170" height="210" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1400" y1="206" x2="1570" y2="206" stroke="#333333"/>
+<text x="1485" y="197" font-size="12" text-anchor="middle">LineServer</text>
+<text x="1406" y="221" font-size="11">name: String</text>
+<text x="1406" y="235" font-size="11">needClientAuth: boolean</text>
+<text x="1406" y="249" font-size="11">allowedCns: Set&lt;String&gt;</text>
+<text x="1406" y="263" font-size="11">workers: int</text>
+<text x="1406" y="277" font-size="11">queueCapacity: int</text>
+<text x="1406" y="291" font-size="11">busyReply: String</text>
+<line x1="1400" y1="314" x2="1570" y2="314" stroke="#000"/>
+<text x="1406" y="318" font-size="12"></text>
+<text x="1406" y="333" font-size="11">+ start()</text>
+<text x="1406" y="347" font-size="11">+ stop()</text>
+<text x="1406" y="361" font-size="11">+ queued(): int</text>
+<text x="1406" y="375" font-size="11">+ port(): int</text>
+<rect x="1650" y="180" width="250" height="80" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1650" y1="222" x2="1900" y2="222" stroke="#333333"/>
+<text x="1775" y="197" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1775" y="212" font-size="12" text-anchor="middle">LineHandler</text>
+<line x1="1650" y1="226" x2="1900" y2="226" stroke="#000"/>
+<text x="1656" y="230" font-size="12"></text>
+<text x="1656" y="245" font-size="11">+ handle(line, peer: PeerInfo): String</text>
+<rect x="1980" y="180" width="170" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1980" y1="206" x2="2150" y2="206" stroke="#333333"/>
+<text x="2065" y="197" font-size="12" text-anchor="middle">LineClient</text>
+<text x="1986" y="221" font-size="11">timeoutMs: int</text>
+<line x1="1980" y1="234" x2="2150" y2="234" stroke="#000"/>
+<text x="1986" y="238" font-size="12"></text>
+<text x="1986" y="253" font-size="11">+ request(line): String</text>
+<text x="1986" y="267" font-size="11">+ close()</text>
+<rect x="70" y="620" width="200" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="646" x2="270" y2="646" stroke="#333333"/>
+<text x="170" y="637" font-size="12" text-anchor="middle">KeyRegistry</text>
+<text x="76" y="661" font-size="11">- keys: Map&lt;String, PublicKey&gt;</text>
+<line x1="70" y1="674" x2="270" y2="674" stroke="#000"/>
+<text x="76" y="678" font-size="12"></text>
+<text x="76" y="693" font-size="11">+ load(dir): KeyRegistry</text>
+<text x="76" y="707" font-size="11">+ of(keys): KeyRegistry</text>
+<text x="76" y="721" font-size="11">+ get(keyId): PublicKey</text>
+<rect x="350" y="620" width="290" height="110" fill="#FFFFFF" stroke="#333333"/>
+<line x1="350" y1="662" x2="640" y2="662" stroke="#333333"/>
+<text x="495" y="637" font-size="12" text-anchor="middle">«utility»</text>
+<text x="495" y="652" font-size="12" text-anchor="middle">TlsContexts</text>
+<line x1="350" y1="666" x2="640" y2="666" stroke="#000"/>
+<text x="356" y="670" font-size="12"></text>
+<text x="356" y="685" font-size="11">+ server(p12, pw, trust, trustPw): SSLContext</text>
+<text x="356" y="699" font-size="11">+ client(p12, pw, trust, trustPw): SSLContext</text>
+<text x="356" y="713" font-size="11">+ restrict(params): SSLParameters</text>
+<rect x="720" y="620" width="170" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="720" y1="662" x2="890" y2="662" stroke="#333333"/>
+<text x="805" y="637" font-size="12" text-anchor="middle">«record»</text>
+<text x="805" y="652" font-size="12" text-anchor="middle">PeerInfo</text>
+<text x="726" y="677" font-size="11">address: InetAddress</text>
+<text x="726" y="691" font-size="11">certCn: String</text>
+<line x1="720" y1="706" x2="890" y2="706" stroke="#000"/>
+<text x="726" y="710" font-size="12"></text>
+<text x="726" y="725" font-size="11"></text>
+<rect x="970" y="620" width="260" height="140" fill="#FFFFFF" stroke="#333333"/>
+<line x1="970" y1="662" x2="1230" y2="662" stroke="#333333"/>
+<text x="1100" y="637" font-size="12" text-anchor="middle">«utility»</text>
+<text x="1100" y="652" font-size="12" text-anchor="middle">Json</text>
+<line x1="970" y1="666" x2="1230" y2="666" stroke="#000"/>
+<text x="976" y="670" font-size="12"></text>
+<text x="976" y="685" font-size="11">+ parse(text): Object</text>
+<text x="976" y="699" font-size="11">+ parseObject(text): Map&lt;String, Object&gt;</text>
+<text x="976" y="713" font-size="11">+ write(value): String</text>
+<text x="976" y="727" font-size="11">+ canonical(map): byte[]</text>
+<text x="976" y="741" font-size="11">+ requireKeys(map, keys...)</text>
+<rect x="1310" y="620" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1310" y1="662" x2="1480" y2="662" stroke="#333333"/>
+<text x="1395" y="637" font-size="12" text-anchor="middle">«exception»</text>
+<text x="1395" y="652" font-size="12" text-anchor="middle">JsonException</text>
+<line x1="1310" y1="666" x2="1480" y2="666" stroke="#000"/>
+<text x="1316" y="670" font-size="12"></text>
+<text x="1316" y="685" font-size="11"></text>
+<rect x="1560" y="620" width="170" height="140" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1560" y1="646" x2="1730" y2="646" stroke="#333333"/>
+<text x="1645" y="637" font-size="12" text-anchor="middle">Config</text>
+<line x1="1560" y1="650" x2="1730" y2="650" stroke="#000"/>
+<text x="1566" y="654" font-size="12"></text>
+<text x="1566" y="669" font-size="11">+ load(file): Config</text>
+<text x="1566" y="683" font-size="11">+ of(values): Config</text>
+<text x="1566" y="697" font-size="11">+ get(key): String</text>
+<text x="1566" y="711" font-size="11">+ get(key, dflt): String</text>
+<text x="1566" y="725" font-size="11">+ getInt(key): int</text>
+<text x="1566" y="739" font-size="11">+ getBool(key): boolean</text>
+<rect x="40" y="890" width="1390" height="1360" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="907" font-size="13">tr.smartcity.gateway</text>
+<rect x="70" y="940" width="370" height="320" fill="#FFFBEA" stroke="#D6B656" stroke-dasharray="6 4"/>
+<text x="76" y="956" font-size="12">SINGLETON pattern</text>
+<text x="76" y="971" font-size="12">Singleton = SecurityGateway</text>
+<text x="76" y="986" font-size="12">(one place for token and signature checks)</text>
+<rect x="100" y="1020" width="310" height="210" fill="#FFF2CC" stroke="#D6B656"/>
+<line x1="100" y1="1062" x2="410" y2="1062" stroke="#D6B656"/>
+<text x="255" y="1037" font-size="12" text-anchor="middle">«Singleton»</text>
+<text x="255" y="1052" font-size="12" text-anchor="middle">SecurityGateway</text>
+<text x="106" y="1077" font-size="11">- Holder.INSTANCE: SecurityGateway {static}</text>
+<text x="106" y="1091" font-size="11">- trust: Trust(keys, authority) {volatile}</text>
+<line x1="100" y1="1106" x2="410" y2="1106" stroke="#000"/>
+<text x="106" y="1110" font-size="12"></text>
+<text x="106" y="1125" font-size="11">- SecurityGateway()</text>
+<text x="106" y="1139" font-size="11">+ getInstance(): SecurityGateway {static}</text>
+<text x="106" y="1153" font-size="11">+ init(keys: KeyRegistry, authority: PublicKey)</text>
+<text x="106" y="1167" font-size="11">+ verifyToken(e, peer): CapabilityToken</text>
+<text x="106" y="1181" font-size="11">+ checkToken(e, peer): CapabilityToken</text>
+<text x="106" y="1195" font-size="11">+ checkSignature(e: Envelope)</text>
+<text x="106" y="1209" font-size="11">+ resetForTests()</text>
+<rect x="520" y="940" width="260" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="520" y1="966" x2="780" y2="966" stroke="#333333"/>
+<text x="650" y="957" font-size="12" text-anchor="middle">ReplayGuard</text>
+<text x="526" y="981" font-size="11">windowMs: long</text>
+<text x="526" y="995" font-size="11">seqWindow: int</text>
+<text x="526" y="1009" font-size="11">per issuer: nonces, highest seq, bitmap</text>
+<line x1="520" y1="1026" x2="780" y2="1026" stroke="#000"/>
+<text x="526" y="1030" font-size="12"></text>
+<text x="526" y="1045" font-size="11">+ accept(issuer, nonce, seq, ts, nowMs)</text>
+<text x="526" y="1059" font-size="11">+ flush()</text>
+<rect x="860" y="940" width="170" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="860" y1="982" x2="1030" y2="982" stroke="#333333"/>
+<text x="945" y="957" font-size="12" text-anchor="middle">«exception»</text>
+<text x="945" y="972" font-size="12" text-anchor="middle">RejectedException</text>
+<text x="866" y="997" font-size="11">- reason: Reason</text>
+<line x1="860" y1="1010" x2="1030" y2="1010" stroke="#000"/>
+<text x="866" y="1014" font-size="12"></text>
+<text x="866" y="1029" font-size="11">+ reason(): Reason</text>
+<rect x="1110" y="940" width="170" height="220" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1110" y1="982" x2="1280" y2="982" stroke="#333333"/>
+<text x="1195" y="957" font-size="12" text-anchor="middle">«enumeration»</text>
+<text x="1195" y="972" font-size="12" text-anchor="middle">Reason</text>
+<text x="1116" y="997" font-size="11">BAD_SESSION</text>
+<text x="1116" y="1011" font-size="11">BAD_TOKEN</text>
+<text x="1116" y="1025" font-size="11">OUT_OF_SCOPE</text>
+<text x="1116" y="1039" font-size="11">BAD_SIGNATURE</text>
+<text x="1116" y="1053" font-size="11">STALE_TIMESTAMP</text>
+<text x="1116" y="1067" font-size="11">REPLAY_NONCE</text>
+<text x="1116" y="1081" font-size="11">REPLAY_SEQUENCE</text>
+<text x="1116" y="1095" font-size="11">BAD_INPUT</text>
+<text x="1116" y="1109" font-size="11">BUSY</text>
+<text x="1116" y="1123" font-size="11">INTERNAL</text>
+<line x1="1110" y1="1154" x2="1280" y2="1154" stroke="#000"/>
+<text x="1116" y="1158" font-size="12"></text>
+<text x="1116" y="1173" font-size="11"></text>
+<rect x="70" y="1340" width="740" height="880" fill="#FFF6EA" stroke="#D79B00" stroke-dasharray="6 4"/>
+<text x="76" y="1356" font-size="12">TEMPLATE METHOD pattern</text>
+<text x="76" y="1371" font-size="12">AbstractClass = SecureCommandProcessor; template method = process() {final}</text>
+<text x="76" y="1386" font-size="12">ConcreteClass = PaymentCommandProcessor, EmergencyCommandProcessor</text>
+<rect x="100" y="1420" width="380" height="420" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="100" y1="1478" x2="480" y2="1478" stroke="#D79B00"/>
+<text x="290" y="1437" font-size="12" text-anchor="middle">«Template Method: AbstractClass» {abstract}</text>
+<text x="290" y="1452" font-size="12" text-anchor="middle">«Command: Invoker»</text>
+<text x="290" y="1467" font-size="12" text-anchor="middle">SecureCommandProcessor</text>
+<text x="106" y="1493" font-size="11">- replay: ReplayGuard</text>
+<text x="106" y="1507" font-size="11">- audit: AuditLog</text>
+<text x="106" y="1521" font-size="11">- receiptKey: PrivateKey</text>
+<text x="106" y="1535" font-size="11">- allowedPeers: Set&lt;InetAddress&gt;</text>
+<text x="106" y="1549" font-size="11">- listener: RejectionListener</text>
+<line x1="100" y1="1570" x2="480" y2="1570" stroke="#000"/>
+<text x="106" y="1574" font-size="12"></text>
+<text x="106" y="1589" font-size="11">+ process(line, peer): String {final}  // template method</text>
+<text x="106" y="1603" font-size="11"># verifyTransportSession(peer)  // step 1</text>
+<text x="106" y="1617" font-size="11"># checkRBAC(e, peer)  // step 3 (after strict parse)</text>
+<text x="106" y="1631" font-size="11"># validateNonceAndSignature(e)  // step 4</text>
+<text x="106" y="1645" font-size="11"># executeAndAudit(e, cmdHash, peer): String  // step 5</text>
+<text x="106" y="1659" font-size="11"># allowedPeerCns(): Set&lt;String&gt; {abstract}</text>
+<text x="106" y="1673" font-size="11"># allowedTypes(): Set&lt;String&gt; {abstract}</text>
+<text x="106" y="1687" font-size="11"># auditPriority(): boolean  // hook</text>
+<text x="106" y="1701" font-size="11"># idempotencyKey(e): String  // hook</text>
+<text x="106" y="1715" font-size="11"># hasRecordedOutcome(e): boolean  // hook</text>
+<text x="106" y="1729" font-size="11"># answerWithoutActuation(e, cmdHash, peer): String  // hook</text>
+<text x="106" y="1743" font-size="11"># beforeActuation(e, command)  // hook</text>
+<text x="106" y="1757" font-size="11"># afterActuation(e, receipt)  // hook</text>
+<text x="106" y="1771" font-size="11"># receipt(...): Receipt {final}</text>
+<text x="106" y="1785" font-size="11"># audit(...): long {final}</text>
+<text x="106" y="1799" font-size="11">+ setRejectionListener(l) {final}</text>
+<rect x="100" y="1930" width="310" height="260" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="100" y1="1972" x2="410" y2="1972" stroke="#D79B00"/>
+<text x="255" y="1947" font-size="12" text-anchor="middle">«Template Method: ConcreteClass»</text>
+<text x="255" y="1962" font-size="12" text-anchor="middle">PaymentCommandProcessor</text>
+<text x="106" y="1987" font-size="11">- outcomes: OutcomeStore</text>
+<text x="106" y="2001" font-size="11">listener 9443, peer CN banking</text>
+<line x1="100" y1="2016" x2="410" y2="2016" stroke="#000"/>
+<text x="106" y="2020" font-size="12"></text>
+<text x="106" y="2035" font-size="11"># allowedPeerCns(): {banking}</text>
+<text x="106" y="2049" font-size="11"># allowedTypes(): UNLOCK_CHARGER,</text>
+<text x="106" y="2063" font-size="11">    OPEN_TRANSIT_GATE, THROTTLE_METER,</text>
+<text x="106" y="2077" font-size="11">    QUERY_OUTCOME</text>
+<text x="106" y="2091" font-size="11"># checkRBAC(e, peer)</text>
+<text x="106" y="2105" font-size="11"># idempotencyKey(e): paymentId</text>
+<text x="106" y="2119" font-size="11"># hasRecordedOutcome(e)</text>
+<text x="106" y="2133" font-size="11"># answerWithoutActuation(...)</text>
+<text x="106" y="2147" font-size="11"># beforeActuation(e, command)  // BEGIN marker</text>
+<text x="106" y="2161" font-size="11"># afterActuation(e, receipt)  // DONE + receipt</text>
+<rect x="500" y="1930" width="280" height="180" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="500" y1="1972" x2="780" y2="1972" stroke="#D79B00"/>
+<text x="640" y="1947" font-size="12" text-anchor="middle">«Template Method: ConcreteClass»</text>
+<text x="640" y="1962" font-size="12" text-anchor="middle">EmergencyCommandProcessor</text>
+<text x="506" y="1987" font-size="11">listener 9444, peer CN emergency | monitor</text>
+<line x1="500" y1="2000" x2="780" y2="2000" stroke="#000"/>
+<text x="506" y="2004" font-size="12"></text>
+<text x="506" y="2019" font-size="11"># allowedPeerCns(): {emergency, monitor}</text>
+<text x="506" y="2033" font-size="11"># allowedTypes(): EMERGENCY_OVERRIDE,</text>
+<text x="506" y="2047" font-size="11">    TOGGLE_STREETLIGHT, GET_TELEMETRY</text>
+<text x="506" y="2061" font-size="11"># auditPriority(): true</text>
+<text x="506" y="2075" font-size="11"># answerWithoutActuation(...)  // telemetry</text>
+<text x="506" y="2089" font-size="11">+ setAuditPriority(on)</text>
+<rect x="890" y="1340" width="210" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="890" y1="1382" x2="1100" y2="1382" stroke="#333333"/>
+<text x="995" y="1357" font-size="12" text-anchor="middle">«interface»</text>
+<text x="995" y="1372" font-size="12" text-anchor="middle">RejectionListener</text>
+<line x1="890" y1="1386" x2="1100" y2="1386" stroke="#000"/>
+<text x="896" y="1390" font-size="12"></text>
+<text x="896" y="1405" font-size="11">+ onRejected(processor, reason,</text>
+<text x="896" y="1419" font-size="11">    detail, peer: PeerInfo)</text>
+<rect x="1180" y="1340" width="220" height="230" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1180" y1="1382" x2="1400" y2="1382" stroke="#333333"/>
+<text x="1290" y="1357" font-size="12" text-anchor="middle">«record»</text>
+<text x="1290" y="1372" font-size="12" text-anchor="middle">TelemetryReply</text>
+<text x="1186" y="1397" font-size="11">cmdId: String</text>
+<text x="1186" y="1411" font-size="11">cmdHash: String</text>
+<text x="1186" y="1425" font-size="11">status: String</text>
+<text x="1186" y="1439" font-size="11">readings: Map&lt;String, Object&gt;</text>
+<text x="1186" y="1453" font-size="11">auditIdx: long</text>
+<text x="1186" y="1467" font-size="11">ts: long</text>
+<text x="1186" y="1481" font-size="11">sig: String</text>
+<line x1="1180" y1="1506" x2="1400" y2="1506" stroke="#000"/>
+<text x="1186" y="1510" font-size="12"></text>
+<text x="1186" y="1525" font-size="11">+ create(..., key: PrivateKey)</text>
+<text x="1186" y="1539" font-size="11">+ verify(key: PublicKey): boolean</text>
+<text x="1186" y="1553" font-size="11">+ toJson(): String</text>
+<rect x="1530" y="890" width="1600" height="1050" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1536" y="907" font-size="13">tr.smartcity.city</text>
+<rect x="1560" y="940" width="370" height="390" fill="#FFFBEA" stroke="#D6B656" stroke-dasharray="6 4"/>
+<text x="1566" y="956" font-size="12">SINGLETON pattern</text>
+<text x="1566" y="971" font-size="12">Singleton = CityController</text>
+<text x="1566" y="986" font-size="12">(also the Command Receiver)</text>
+<rect x="1590" y="1020" width="310" height="280" fill="#FFF2CC" stroke="#D6B656"/>
+<line x1="1590" y1="1078" x2="1900" y2="1078" stroke="#D6B656"/>
+<text x="1745" y="1037" font-size="12" text-anchor="middle">«Singleton»</text>
+<text x="1745" y="1052" font-size="12" text-anchor="middle">«Command: Receiver»</text>
+<text x="1745" y="1067" font-size="12" text-anchor="middle">CityController</text>
+<text x="1596" y="1093" font-size="11">- Holder.INSTANCE: CityController {static}</text>
+<text x="1596" y="1107" font-size="11">- devices: Map&lt;String, Device&gt;  // one lock each</text>
+<line x1="1590" y1="1122" x2="1900" y2="1122" stroke="#000"/>
+<text x="1596" y="1126" font-size="12"></text>
+<text x="1596" y="1141" font-size="11">- CityController()</text>
+<text x="1596" y="1155" font-size="11">+ getInstance(): CityController {static}</text>
+<text x="1596" y="1169" font-size="11">+ unlockCharger(id): String</text>
+<text x="1596" y="1183" font-size="11">+ openGate(id): String</text>
+<text x="1596" y="1197" font-size="11">+ throttleMeter(id, percent): String</text>
+<text x="1596" y="1211" font-size="11">+ setStreetlight(id, on): String</text>
+<text x="1596" y="1225" font-size="11">+ emergencyOverride(corridor): String</text>
+<text x="1596" y="1239" font-size="11">+ telemetry(segment): Map&lt;String, Object&gt;</text>
+<text x="1596" y="1253" font-size="11">+ hasDevice(id): boolean</text>
+<text x="1596" y="1267" font-size="11">+ deviceState(id): String</text>
+<rect x="2010" y="940" width="190" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2010" y1="966" x2="2200" y2="966" stroke="#333333"/>
+<text x="2105" y="957" font-size="12" text-anchor="middle">CityMain</text>
+<text x="2016" y="981" font-size="11">normal: LineServer (9443)</text>
+<text x="2016" y="995" font-size="11">priority: LineServer (9444)</text>
+<text x="2016" y="1009" font-size="11">bus: SecurityEventBus</text>
+<line x1="2010" y1="1026" x2="2200" y2="1026" stroke="#000"/>
+<text x="2016" y="1030" font-size="12"></text>
+<text x="2016" y="1045" font-size="11">+ start()</text>
+<text x="2016" y="1059" font-size="11">+ stop()</text>
+<text x="2016" y="1073" font-size="11">+ setCheckpointSink(sink)</text>
+<text x="2016" y="1087" font-size="11">+ setRejectionListener(l)</text>
+<text x="2016" y="1101" font-size="11">+ main(args) {static}</text>
+<rect x="2280" y="940" width="240" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2280" y1="966" x2="2520" y2="966" stroke="#333333"/>
+<text x="2400" y="957" font-size="12" text-anchor="middle">OutcomeStore</text>
+<text x="2286" y="981" font-size="11">journal: BEGIN / DONE per paymentId</text>
+<line x1="2280" y1="994" x2="2520" y2="994" stroke="#000"/>
+<text x="2286" y="998" font-size="12"></text>
+<text x="2286" y="1013" font-size="11">+ find(paymentId): Optional&lt;Receipt&gt;</text>
+<text x="2286" y="1027" font-size="11">+ inDoubt(paymentId): boolean</text>
+<text x="2286" y="1041" font-size="11">+ begin(paymentId, command)</text>
+<text x="2286" y="1055" font-size="11">+ put(paymentId, r: Receipt)</text>
+<rect x="2600" y="940" width="290" height="80" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2600" y1="966" x2="2890" y2="966" stroke="#333333"/>
+<text x="2745" y="957" font-size="12" text-anchor="middle">TelemetrySource</text>
+<line x1="2600" y1="970" x2="2890" y2="970" stroke="#000"/>
+<text x="2606" y="974" font-size="12"></text>
+<text x="2606" y="989" font-size="11">+ baseLoadKw(segment): long {static}</text>
+<text x="2606" y="1003" font-size="11">+ read(segment, throttledMeters, nowMs): Map</text>
+<rect x="1560" y="1410" width="1540" height="500" fill="#F2F7FF" stroke="#6C8EBF" stroke-dasharray="6 4"/>
+<text x="1566" y="1426" font-size="12">COMMAND pattern</text>
+<text x="1566" y="1441" font-size="12">Command = ActuationCommand; ConcreteCommand = the five records below; Client = CommandFactory</text>
+<text x="1566" y="1456" font-size="12">Invoker = SecureCommandProcessor (gateway package); Receiver = CityController</text>
+<rect x="1590" y="1490" width="240" height="130" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="1590" y1="1548" x2="1830" y2="1548" stroke="#6C8EBF"/>
+<text x="1710" y="1507" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1710" y="1522" font-size="12" text-anchor="middle">«Command: Command»</text>
+<text x="1710" y="1537" font-size="12" text-anchor="middle">ActuationCommand</text>
+<line x1="1590" y1="1552" x2="1830" y2="1552" stroke="#000"/>
+<text x="1596" y="1556" font-size="12"></text>
+<text x="1596" y="1571" font-size="11">+ type(): String</text>
+<text x="1596" y="1585" font-size="11">+ target(): String</text>
+<text x="1596" y="1599" font-size="11">+ execute(c: CityController): String</text>
+<rect x="1920" y="1490" width="300" height="80" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="1920" y1="1532" x2="2220" y2="1532" stroke="#6C8EBF"/>
+<text x="2070" y="1507" font-size="12" text-anchor="middle">«Command: Client (simple factory)»</text>
+<text x="2070" y="1522" font-size="12" text-anchor="middle">CommandFactory</text>
+<line x1="1920" y1="1536" x2="2220" y2="1536" stroke="#000"/>
+<text x="1926" y="1540" font-size="12"></text>
+<text x="1926" y="1555" font-size="11">+ from(e: Envelope): ActuationCommand {static}</text>
+<rect x="1590" y="1710" width="200" height="150" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="1590" y1="1768" x2="1790" y2="1768" stroke="#6C8EBF"/>
+<text x="1690" y="1727" font-size="12" text-anchor="middle">«record»</text>
+<text x="1690" y="1742" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="1690" y="1757" font-size="12" text-anchor="middle">UnlockChargerCommand</text>
+<text x="1596" y="1783" font-size="11">target: String</text>
+<line x1="1590" y1="1796" x2="1790" y2="1796" stroke="#000"/>
+<text x="1596" y="1800" font-size="12"></text>
+<text x="1596" y="1815" font-size="11">+ type(): String</text>
+<text x="1596" y="1829" font-size="11">+ execute(c): String</text>
+<text x="1596" y="1843" font-size="11">    // c.unlockCharger(target)</text>
+<rect x="1880" y="1710" width="200" height="150" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="1880" y1="1768" x2="2080" y2="1768" stroke="#6C8EBF"/>
+<text x="1980" y="1727" font-size="12" text-anchor="middle">«record»</text>
+<text x="1980" y="1742" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="1980" y="1757" font-size="12" text-anchor="middle">OpenTransitGateCommand</text>
+<text x="1886" y="1783" font-size="11">target: String</text>
+<line x1="1880" y1="1796" x2="2080" y2="1796" stroke="#000"/>
+<text x="1886" y="1800" font-size="12"></text>
+<text x="1886" y="1815" font-size="11">+ type(): String</text>
+<text x="1886" y="1829" font-size="11">+ execute(c): String</text>
+<text x="1886" y="1843" font-size="11">    // c.openGate(target)</text>
+<rect x="2170" y="1710" width="260" height="170" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="2170" y1="1768" x2="2430" y2="1768" stroke="#6C8EBF"/>
+<text x="2300" y="1727" font-size="12" text-anchor="middle">«record»</text>
+<text x="2300" y="1742" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="2300" y="1757" font-size="12" text-anchor="middle">ThrottleMeterCommand</text>
+<text x="2176" y="1783" font-size="11">target: String</text>
+<text x="2176" y="1797" font-size="11">percent: int</text>
+<line x1="2170" y1="1812" x2="2430" y2="1812" stroke="#000"/>
+<text x="2176" y="1816" font-size="12"></text>
+<text x="2176" y="1831" font-size="11">+ type(): String</text>
+<text x="2176" y="1845" font-size="11">+ execute(c): String</text>
+<text x="2176" y="1859" font-size="11">    // c.throttleMeter(target, percent)</text>
+<rect x="2520" y="1710" width="230" height="170" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="2520" y1="1768" x2="2750" y2="1768" stroke="#6C8EBF"/>
+<text x="2635" y="1727" font-size="12" text-anchor="middle">«record»</text>
+<text x="2635" y="1742" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="2635" y="1757" font-size="12" text-anchor="middle">ToggleStreetlightCommand</text>
+<text x="2526" y="1783" font-size="11">target: String</text>
+<text x="2526" y="1797" font-size="11">on: boolean</text>
+<line x1="2520" y1="1812" x2="2750" y2="1812" stroke="#000"/>
+<text x="2526" y="1816" font-size="12"></text>
+<text x="2526" y="1831" font-size="11">+ type(): String</text>
+<text x="2526" y="1845" font-size="11">+ execute(c): String</text>
+<text x="2526" y="1859" font-size="11">    // c.setStreetlight(target, on)</text>
+<rect x="2840" y="1710" width="230" height="150" fill="#DAE8FC" stroke="#6C8EBF"/>
+<line x1="2840" y1="1768" x2="3070" y2="1768" stroke="#6C8EBF"/>
+<text x="2955" y="1727" font-size="12" text-anchor="middle">«record»</text>
+<text x="2955" y="1742" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="2955" y="1757" font-size="12" text-anchor="middle">EmergencyOverrideCommand</text>
+<text x="2846" y="1783" font-size="11">target: String</text>
+<line x1="2840" y1="1796" x2="3070" y2="1796" stroke="#000"/>
+<text x="2846" y="1800" font-size="12"></text>
+<text x="2846" y="1815" font-size="11">+ type(): String</text>
+<text x="2846" y="1829" font-size="11">+ execute(c): String</text>
+<text x="2846" y="1843" font-size="11">    // c.emergencyOverride(target)</text>
+<rect x="40" y="2350" width="1850" height="730" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="2367" font-size="13">tr.smartcity.banking</text>
+<rect x="70" y="2400" width="230" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="2426" x2="300" y2="2426" stroke="#333333"/>
+<text x="185" y="2417" font-size="12" text-anchor="middle">BankingMain</text>
+<text x="76" y="2441" font-size="11">HttpsServer :8443</text>
+<text x="76" y="2455" font-size="11">intake pool -&gt; bounded worker pool</text>
+<line x1="70" y1="2470" x2="300" y2="2470" stroke="#000"/>
+<text x="76" y="2474" font-size="12"></text>
+<text x="76" y="2489" font-size="11">+ start()</text>
+<text x="76" y="2503" font-size="11">+ stop()</text>
+<text x="76" y="2517" font-size="11">+ main(args) {static}</text>
+<rect x="380" y="2400" width="310" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="380" y1="2442" x2="690" y2="2442" stroke="#333333"/>
+<text x="535" y="2417" font-size="12" text-anchor="middle">HttpHandler</text>
+<text x="535" y="2432" font-size="12" text-anchor="middle">ApiHandlers</text>
+<text x="386" y="2457" font-size="11">POST /api/login, /api/logout, /api/pay</text>
+<text x="386" y="2471" font-size="11">GET /api/balance, /api/history, /api/payment</text>
+<text x="386" y="2485" font-size="11">gates: 429, 503, 403, 404/405, 413/415, 400, 401</text>
+<line x1="380" y1="2502" x2="690" y2="2502" stroke="#000"/>
+<text x="386" y="2506" font-size="12"></text>
+<text x="386" y="2521" font-size="11">+ handle(exchange)</text>
+<rect x="770" y="2400" width="220" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="770" y1="2426" x2="990" y2="2426" stroke="#333333"/>
+<text x="880" y="2417" font-size="12" text-anchor="middle">RateLimiter</text>
+<text x="776" y="2441" font-size="11">perIpRate, perIpBurst</text>
+<text x="776" y="2455" font-size="11">globalRate, maxTracked</text>
+<line x1="770" y1="2470" x2="990" y2="2470" stroke="#000"/>
+<text x="776" y="2474" font-size="12"></text>
+<text x="776" y="2489" font-size="11">+ allow(ip: InetAddress): boolean</text>
+<text x="776" y="2503" font-size="11">+ tracked(): int</text>
+<rect x="1070" y="2400" width="190" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1070" y1="2426" x2="1260" y2="2426" stroke="#333333"/>
+<text x="1165" y="2417" font-size="12" text-anchor="middle">TokenBucket</text>
+<text x="1076" y="2441" font-size="11">- ratePerSec: double</text>
+<text x="1076" y="2455" font-size="11">- burst: double</text>
+<text x="1076" y="2469" font-size="11">- tokens: double</text>
+<line x1="1070" y1="2486" x2="1260" y2="2486" stroke="#000"/>
+<text x="1076" y="2490" font-size="12"></text>
+<text x="1076" y="2505" font-size="11">+ tryTake(nowNanos): boolean</text>
+<text x="1076" y="2519" font-size="11">+ lastUsed(): long</text>
+<rect x="70" y="2610" width="260" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="2636" x2="330" y2="2636" stroke="#333333"/>
+<text x="200" y="2627" font-size="12" text-anchor="middle">AuthService</text>
+<text x="76" y="2651" font-size="11">PBKDF2-HMAC-SHA256, lockout</text>
+<line x1="70" y1="2664" x2="330" y2="2664" stroke="#000"/>
+<text x="76" y="2668" font-size="12"></text>
+<text x="76" y="2683" font-size="11">+ login(user, password, source): String</text>
+<text x="76" y="2697" font-size="11">+ require(bearer): Session</text>
+<text x="76" y="2711" font-size="11">+ logout(bearer)</text>
+<text x="76" y="2725" font-size="11">+ seed(seedFile)</text>
+<rect x="410" y="2610" width="310" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="410" y1="2636" x2="720" y2="2636" stroke="#333333"/>
+<text x="565" y="2627" font-size="12" text-anchor="middle">PaymentService</text>
+<text x="416" y="2651" font-size="11">FINAL_REASONS: Set&lt;String&gt;</text>
+<text x="416" y="2665" font-size="11">states: RESERVED, SENT, COMMITTED,</text>
+<text x="416" y="2679" font-size="11">  RELEASED, PENDING_RECONCILE</text>
+<line x1="410" y1="2696" x2="720" y2="2696" stroke="#000"/>
+<text x="416" y="2700" font-size="12"></text>
+<text x="416" y="2715" font-size="11">+ pay(s: Session, q: PayRequest): PaymentResult</text>
+<text x="416" y="2729" font-size="11">+ find(s, paymentId): Optional&lt;PaymentResult&gt;</text>
+<text x="416" y="2743" font-size="11">+ balance(s): Balance</text>
+<text x="416" y="2757" font-size="11">+ history(s): List&lt;HistoryEntry&gt;</text>
+<text x="416" y="2771" font-size="11">+ refundState(paymentId): String</text>
+<rect x="800" y="2610" width="230" height="170" fill="#FFFFFF" stroke="#333333"/>
+<line x1="800" y1="2652" x2="1030" y2="2652" stroke="#333333"/>
+<text x="915" y="2627" font-size="12" text-anchor="middle">«interface»</text>
+<text x="915" y="2642" font-size="12" text-anchor="middle">BankMetrics</text>
+<text x="806" y="2667" font-size="11">NONE: BankMetrics</text>
+<line x1="800" y1="2680" x2="1030" y2="2680" stroke="#000"/>
+<text x="806" y="2684" font-size="12"></text>
+<text x="806" y="2699" font-size="11">+ count(name)</text>
+<text x="806" y="2713" font-size="11">+ timing(name, micros)</text>
+<text x="806" y="2727" font-size="11">+ gauge(name, value)</text>
+<text x="806" y="2741" font-size="11">+ alert(name, detail)</text>
+<text x="806" y="2755" font-size="11">+ of(emitter): BankMetrics {static}</text>
+<rect x="1110" y="2610" width="170" height="110" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1110" y1="2652" x2="1280" y2="2652" stroke="#333333"/>
+<text x="1195" y="2627" font-size="12" text-anchor="middle">«record»</text>
+<text x="1195" y="2642" font-size="12" text-anchor="middle">PaymentResult</text>
+<text x="1116" y="2667" font-size="11">paymentId: String</text>
+<text x="1116" y="2681" font-size="11">state: String</text>
+<text x="1116" y="2695" font-size="11">receipt: Receipt</text>
+<line x1="1110" y1="2712" x2="1280" y2="2712" stroke="#000"/>
+<text x="1116" y="2716" font-size="12"></text>
+<text x="1116" y="2731" font-size="11"></text>
+<rect x="1360" y="2610" width="170" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1360" y1="2652" x2="1530" y2="2652" stroke="#333333"/>
+<text x="1445" y="2627" font-size="12" text-anchor="middle">«record»</text>
+<text x="1445" y="2642" font-size="12" text-anchor="middle">Session</text>
+<text x="1366" y="2667" font-size="11">userId: long</text>
+<text x="1366" y="2681" font-size="11">role: String</text>
+<line x1="1360" y1="2696" x2="1530" y2="2696" stroke="#000"/>
+<text x="1366" y="2700" font-size="12"></text>
+<text x="1366" y="2715" font-size="11"></text>
+<rect x="70" y="2870" width="170" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="2896" x2="240" y2="2896" stroke="#333333"/>
+<text x="155" y="2887" font-size="12" text-anchor="middle">Db</text>
+<text x="76" y="2911" font-size="11">H2, connection pool</text>
+<line x1="70" y1="2924" x2="240" y2="2924" stroke="#000"/>
+<text x="76" y="2928" font-size="12"></text>
+<text x="76" y="2943" font-size="11">+ migrate()</text>
+<text x="76" y="2957" font-size="11">+ get(): Connection</text>
+<text x="76" y="2971" font-size="11">+ close()</text>
+<rect x="320" y="2870" width="400" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="320" y1="2896" x2="720" y2="2896" stroke="#333333"/>
+<text x="520" y="2887" font-size="12" text-anchor="middle">CityLink</text>
+<text x="326" y="2911" font-size="11">keyId: String</text>
+<text x="326" y="2925" font-size="11">capToken: String</text>
+<text x="326" y="2939" font-size="11">seqFile: Path (blocks)</text>
+<text x="326" y="2953" font-size="11">transport: Transport</text>
+<line x1="320" y1="2972" x2="720" y2="2972" stroke="#000"/>
+<text x="326" y="2976" font-size="12"></text>
+<text x="326" y="2991" font-size="11">+ pool(ctx, local, remote, timeoutMs, size): Transport {static}</text>
+<text x="326" y="3005" font-size="11">+ command(type, target, params): Envelope</text>
+<text x="326" y="3019" font-size="11">+ send(command: Envelope): Receipt</text>
+<text x="326" y="3033" font-size="11">+ queryOutcome(paymentId): Receipt</text>
+<rect x="800" y="2870" width="230" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="800" y1="2896" x2="1030" y2="2896" stroke="#333333"/>
+<text x="915" y="2887" font-size="12" text-anchor="middle">Reconciler</text>
+<text x="806" y="2911" font-size="11">settings: resendAfterMs, backoffMs,</text>
+<text x="806" y="2925" font-size="11">  maxBackoffMs, alertAfter</text>
+<line x1="800" y1="2940" x2="1030" y2="2940" stroke="#000"/>
+<text x="806" y="2944" font-size="12"></text>
+<text x="806" y="2959" font-size="11">+ start(periodMs)</text>
+<text x="806" y="2973" font-size="11">+ stop()</text>
+<text x="806" y="2987" font-size="11">+ runOnce(): int</text>
+<rect x="1110" y="2870" width="250" height="150" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1110" y1="2896" x2="1360" y2="2896" stroke="#333333"/>
+<text x="1235" y="2887" font-size="12" text-anchor="middle">DelinquencyJob</text>
+<text x="1116" y="2911" font-size="11">graceMs: long</text>
+<text x="1116" y="2925" font-size="11">percent: int</text>
+<line x1="1110" y1="2940" x2="1360" y2="2940" stroke="#000"/>
+<text x="1116" y="2944" font-size="12"></text>
+<text x="1116" y="2959" font-size="11">+ start(periodMs)</text>
+<text x="1116" y="2973" font-size="11">+ stop()</text>
+<text x="1116" y="2987" font-size="11">+ runOnce(): int</text>
+<text x="1116" y="3001" font-size="11">+ meterFor(username): String {static}</text>
+<rect x="1440" y="2870" width="170" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1440" y1="2912" x2="1610" y2="2912" stroke="#333333"/>
+<text x="1525" y="2887" font-size="12" text-anchor="middle">«exception»</text>
+<text x="1525" y="2902" font-size="12" text-anchor="middle">PaymentException</text>
+<text x="1446" y="2927" font-size="11">status: int</text>
+<text x="1446" y="2941" font-size="11">code: String</text>
+<line x1="1440" y1="2956" x2="1610" y2="2956" stroke="#000"/>
+<text x="1446" y="2960" font-size="12"></text>
+<text x="1446" y="2975" font-size="11"></text>
+<rect x="1690" y="2870" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1690" y1="2912" x2="1860" y2="2912" stroke="#333333"/>
+<text x="1775" y="2887" font-size="12" text-anchor="middle">«exception»</text>
+<text x="1775" y="2902" font-size="12" text-anchor="middle">AuthException</text>
+<line x1="1690" y1="2916" x2="1860" y2="2916" stroke="#000"/>
+<text x="1696" y="2920" font-size="12"></text>
+<text x="1696" y="2935" font-size="11"></text>
+<rect x="1990" y="2350" width="610" height="420" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1996" y="2367" font-size="13">tr.smartcity.emergency</text>
+<rect x="2020" y="2400" width="270" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2020" y1="2426" x2="2290" y2="2426" stroke="#333333"/>
+<text x="2155" y="2417" font-size="12" text-anchor="middle">EmergencyMain</text>
+<text x="2026" y="2441" font-size="11">LineServer :9543, CN officer-01</text>
+<text x="2026" y="2455" font-size="11">ops: LOGIN, OVERRIDE, STREETLIGHT, LOGOUT</text>
+<line x1="2020" y1="2470" x2="2290" y2="2470" stroke="#000"/>
+<text x="2026" y="2474" font-size="12"></text>
+<text x="2026" y="2489" font-size="11">+ start()</text>
+<text x="2026" y="2503" font-size="11">+ stop()</text>
+<text x="2026" y="2517" font-size="11">+ main(args) {static}</text>
+<rect x="2020" y="2610" width="250" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2020" y1="2636" x2="2270" y2="2636" stroke="#333333"/>
+<text x="2145" y="2627" font-size="12" text-anchor="middle">OfficerAuth</text>
+<text x="2026" y="2651" font-size="11">PBKDF2, lockout, sessions</text>
+<line x1="2020" y1="2664" x2="2270" y2="2664" stroke="#000"/>
+<text x="2026" y="2668" font-size="12"></text>
+<text x="2026" y="2683" font-size="11">+ login(user, password, peer): String</text>
+<text x="2026" y="2697" font-size="11">+ officer(token): String</text>
+<text x="2026" y="2711" font-size="11">+ logout(token)</text>
+<rect x="2350" y="2610" width="220" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2350" y1="2636" x2="2570" y2="2636" stroke="#333333"/>
+<text x="2460" y="2627" font-size="12" text-anchor="middle">OverrideService</text>
+<text x="2356" y="2651" font-size="11">key emergency + capability token</text>
+<text x="2356" y="2665" font-size="11">own connection pool to city:9444</text>
+<text x="2356" y="2679" font-size="11">seq.state (blocks)</text>
+<line x1="2350" y1="2696" x2="2570" y2="2696" stroke="#000"/>
+<text x="2356" y="2700" font-size="12"></text>
+<text x="2356" y="2715" font-size="11">+ override(corridor): Sent</text>
+<text x="2356" y="2729" font-size="11">+ streetlight(id, on): Sent</text>
+<rect x="2700" y="2350" width="1040" height="540" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="2706" y="2367" font-size="13">tr.smartcity.audit</text>
+<rect x="2730" y="2400" width="220" height="170" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2730" y1="2426" x2="2950" y2="2426" stroke="#333333"/>
+<text x="2840" y="2417" font-size="12" text-anchor="middle">AuditLog</text>
+<text x="2736" y="2441" font-size="11">line: idx|ts|prevHash|record|hash</text>
+<text x="2736" y="2455" font-size="11">one writer thread, two queues</text>
+<text x="2736" y="2469" font-size="11">checkpointEvery, checkpointMs</text>
+<line x1="2730" y1="2486" x2="2950" y2="2486" stroke="#000"/>
+<text x="2736" y="2490" font-size="12"></text>
+<text x="2736" y="2505" font-size="11">+ append(record, priority): long</text>
+<text x="2736" y="2519" font-size="11">+ lastIdx(): long</text>
+<text x="2736" y="2533" font-size="11">+ queued(): int</text>
+<text x="2736" y="2547" font-size="11">+ close()</text>
+<rect x="3030" y="2400" width="260" height="200" fill="#FFFFFF" stroke="#333333"/>
+<line x1="3030" y1="2442" x2="3290" y2="2442" stroke="#333333"/>
+<text x="3160" y="2417" font-size="12" text-anchor="middle">«record»</text>
+<text x="3160" y="2432" font-size="12" text-anchor="middle">Checkpoint</text>
+<text x="3036" y="2457" font-size="11">idx: long</text>
+<text x="3036" y="2471" font-size="11">headHash: String</text>
+<text x="3036" y="2485" font-size="11">ts: long</text>
+<text x="3036" y="2499" font-size="11">sig: String</text>
+<line x1="3030" y1="2518" x2="3290" y2="2518" stroke="#000"/>
+<text x="3036" y="2522" font-size="12"></text>
+<text x="3036" y="2537" font-size="11">+ create(idx, headHash, ts, key)</text>
+<text x="3036" y="2551" font-size="11">+ verify(auditKey): boolean</text>
+<text x="3036" y="2565" font-size="11">+ appendTo(witnessDir)</text>
+<text x="3036" y="2579" font-size="11">+ readAll(witnessDir): List&lt;Checkpoint&gt;</text>
+<rect x="3370" y="2400" width="340" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="3370" y1="2426" x2="3710" y2="2426" stroke="#333333"/>
+<text x="3540" y="2417" font-size="12" text-anchor="middle">AuditVerifier</text>
+<line x1="3370" y1="2430" x2="3710" y2="2430" stroke="#000"/>
+<text x="3376" y="2434" font-size="12"></text>
+<text x="3376" y="2449" font-size="11">+ verifyChainOnly(log): Result {static}</text>
+<text x="3376" y="2463" font-size="11">+ verify(log, witnessDir, auditKey): Result {static}</text>
+<text x="3376" y="2477" font-size="11">+ main(args) {static}</text>
+<rect x="2730" y="2680" width="190" height="150" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2730" y1="2722" x2="2920" y2="2722" stroke="#333333"/>
+<text x="2825" y="2697" font-size="12" text-anchor="middle">Consumer</text>
+<text x="2825" y="2712" font-size="12" text-anchor="middle">WitnessClient</text>
+<text x="2736" y="2737" font-size="11">bounded queue, retry thread</text>
+<line x1="2730" y1="2750" x2="2920" y2="2750" stroke="#000"/>
+<text x="2736" y="2754" font-size="12"></text>
+<text x="2736" y="2769" font-size="11">+ accept(c: Checkpoint)</text>
+<text x="2736" y="2783" font-size="11">+ pending(): int</text>
+<text x="2736" y="2797" font-size="11">+ delivered(): long</text>
+<text x="2736" y="2811" font-size="11">+ refused(): long</text>
+<rect x="3000" y="2680" width="240" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="3000" y1="2706" x2="3240" y2="2706" stroke="#333333"/>
+<text x="3120" y="2697" font-size="12" text-anchor="middle">WitnessStore</text>
+<text x="3006" y="2721" font-size="11">dir: Path</text>
+<text x="3006" y="2735" font-size="11">conflicts.log</text>
+<line x1="3000" y1="2750" x2="3240" y2="2750" stroke="#000"/>
+<text x="3006" y="2754" font-size="12"></text>
+<text x="3006" y="2769" font-size="11">+ handler(): LineHandler</text>
+<text x="3006" y="2783" font-size="11">+ accept(checkpointJson): String</text>
+<text x="3006" y="2797" font-size="11">+ setConflictListener(l)</text>
+<text x="3006" y="2811" font-size="11">+ lastIdx(): long</text>
+<text x="3006" y="2825" font-size="11">+ conflictCount(): long</text>
+<text x="3006" y="2839" font-size="11">+ acknowledgeConflicts(dir) {static}</text>
+<rect x="40" y="3180" width="1170" height="830" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="3197" font-size="13">tr.smartcity.crypto</text>
+<rect x="70" y="3230" width="710" height="500" fill="#F1F9F0" stroke="#82B366" stroke-dasharray="6 4"/>
+<text x="76" y="3246" font-size="12">ADAPTER pattern</text>
+<text x="76" y="3261" font-size="12">Target = CryptoPaymentProvider; Adapter = CryptoGatewayAdapter</text>
+<text x="76" y="3276" font-size="12">Adaptee = ThirdPartyCryptoApi (untrusted); Clients = CryptoMain, CryptoClient</text>
+<rect x="100" y="3310" width="290" height="150" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="100" y1="3368" x2="390" y2="3368" stroke="#82B366"/>
+<text x="245" y="3327" font-size="12" text-anchor="middle">«interface»</text>
+<text x="245" y="3342" font-size="12" text-anchor="middle">«Adapter: Target»</text>
+<text x="245" y="3357" font-size="12" text-anchor="middle">CryptoPaymentProvider</text>
+<text x="106" y="3383" font-size="11">Quote(quoteId, asset, assetUnits, expiresTs)</text>
+<text x="106" y="3397" font-size="11">Settlement(quoteId, confirmed)</text>
+<line x1="100" y1="3412" x2="390" y2="3412" stroke="#000"/>
+<text x="106" y="3416" font-size="12"></text>
+<text x="106" y="3431" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="106" y="3445" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<rect x="480" y="3310" width="270" height="110" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="480" y1="3368" x2="750" y2="3368" stroke="#82B366"/>
+<text x="615" y="3327" font-size="12" text-anchor="middle">«interface»</text>
+<text x="615" y="3342" font-size="12" text-anchor="middle">«Adapter: Adaptee» (untrusted)</text>
+<text x="615" y="3357" font-size="12" text-anchor="middle">ThirdPartyCryptoApi</text>
+<line x1="480" y1="3372" x2="750" y2="3372" stroke="#000"/>
+<text x="486" y="3376" font-size="12"></text>
+<text x="486" y="3391" font-size="11">+ call(method, rawArgs): String</text>
+<text x="486" y="3405" font-size="11">    // "OK;key=value;..." or "ERR;reason"</text>
+<rect x="100" y="3550" width="320" height="150" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="100" y1="3592" x2="420" y2="3592" stroke="#82B366"/>
+<text x="260" y="3567" font-size="12" text-anchor="middle">«Adapter: Adapter»</text>
+<text x="260" y="3582" font-size="12" text-anchor="middle">CryptoGatewayAdapter</text>
+<text x="106" y="3607" font-size="11">- api: ThirdPartyCryptoApi</text>
+<text x="106" y="3621" font-size="11">- clockMs: LongSupplier</text>
+<line x1="100" y1="3636" x2="420" y2="3636" stroke="#000"/>
+<text x="106" y="3640" font-size="12"></text>
+<text x="106" y="3655" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="106" y="3669" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<text x="106" y="3683" font-size="11">- call(method, args, fields): Map&lt;String, String&gt;</text>
+<rect x="510" y="3550" width="220" height="130" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="510" y1="3592" x2="730" y2="3592" stroke="#82B366"/>
+<text x="620" y="3567" font-size="12" text-anchor="middle">«Adapter: Adaptee implementation»</text>
+<text x="620" y="3582" font-size="12" text-anchor="middle">SimulatedCryptoApi</text>
+<text x="516" y="3607" font-size="11">assets: BTC, ETH, USDT</text>
+<text x="516" y="3621" font-size="11">fault: Fault (test hook)</text>
+<line x1="510" y1="3636" x2="730" y2="3636" stroke="#000"/>
+<text x="516" y="3640" font-size="12"></text>
+<text x="516" y="3655" font-size="11">+ call(method, rawArgs): String</text>
+<text x="516" y="3669" font-size="11">+ setFault(fault)</text>
+<rect x="860" y="3230" width="220" height="190" fill="#FFFFFF" stroke="#333333"/>
+<line x1="860" y1="3272" x2="1080" y2="3272" stroke="#333333"/>
+<text x="970" y="3247" font-size="12" text-anchor="middle">«utility»</text>
+<text x="970" y="3262" font-size="12" text-anchor="middle">Sanitizer</text>
+<line x1="860" y1="3276" x2="1080" y2="3276" stroke="#000"/>
+<text x="866" y="3280" font-size="12"></text>
+<text x="866" y="3295" font-size="11">+ asset(v): String</text>
+<text x="866" y="3309" font-size="11">+ txRef(v): String</text>
+<text x="866" y="3323" font-size="11">+ quoteId(v): String</text>
+<text x="866" y="3337" font-size="11">+ fiatMinor(v): long</text>
+<text x="866" y="3351" font-size="11">+ assetUnits(v): long</text>
+<text x="866" y="3365" font-size="11">+ expiry(expiresTs, nowMs): long</text>
+<text x="866" y="3379" font-size="11">+ reply(v): String</text>
+<text x="866" y="3393" font-size="11">+ number(v): long</text>
+<rect x="70" y="3810" width="340" height="170" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="70" y1="3852" x2="410" y2="3852" stroke="#82B366"/>
+<text x="240" y="3827" font-size="12" text-anchor="middle">«Adapter: Client» (in the banking process)</text>
+<text x="240" y="3842" font-size="12" text-anchor="middle">CryptoClient</text>
+<text x="76" y="3867" font-size="11">TIMEOUT_MS = 100</text>
+<text x="76" y="3881" font-size="11">circuit breaker</text>
+<text x="76" y="3895" font-size="11">re-validates every reply field</text>
+<line x1="70" y1="3912" x2="410" y2="3912" stroke="#000"/>
+<text x="76" y="3916" font-size="12"></text>
+<text x="76" y="3931" font-size="11">+ connect(ctx, local, remote): CryptoClient {static}</text>
+<text x="76" y="3945" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="76" y="3959" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<rect x="490" y="3810" width="350" height="170" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="490" y1="3852" x2="840" y2="3852" stroke="#82B366"/>
+<text x="665" y="3827" font-size="12" text-anchor="middle">«Adapter: Client» (sandbox process)</text>
+<text x="665" y="3842" font-size="12" text-anchor="middle">CryptoMain</text>
+<text x="496" y="3867" font-size="11">LineServer :9100, allowed CN banking</text>
+<text x="496" y="3881" font-size="11">no command key, no token</text>
+<line x1="490" y1="3896" x2="840" y2="3896" stroke="#000"/>
+<text x="496" y="3900" font-size="12"></text>
+<text x="496" y="3915" font-size="11">+ handler(provider, faultTarget): LineHandler {static}</text>
+<text x="496" y="3929" font-size="11">+ start()</text>
+<text x="496" y="3943" font-size="11">+ stop()</text>
+<text x="496" y="3957" font-size="11">+ main(args) {static}</text>
+<rect x="920" y="3810" width="260" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="920" y1="3852" x2="1180" y2="3852" stroke="#333333"/>
+<text x="1050" y="3827" font-size="12" text-anchor="middle">«exception»</text>
+<text x="1050" y="3842" font-size="12" text-anchor="middle">CryptoException</text>
+<text x="926" y="3867" font-size="11">code: Code (BAD_REQUEST, BAD_REPLY, ...)</text>
+<line x1="920" y1="3880" x2="1180" y2="3880" stroke="#000"/>
+<text x="926" y="3884" font-size="12"></text>
+<text x="926" y="3899" font-size="11">+ code(): Code</text>
+<rect x="1310" y="3180" width="1530" height="970" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1316" y="3197" font-size="13">tr.smartcity.monitoring</text>
+<rect x="1340" y="3230" width="1030" height="580" fill="#F7F1FA" stroke="#9673A6" stroke-dasharray="6 4"/>
+<text x="1346" y="3246" font-size="12">OBSERVER pattern</text>
+<text x="1346" y="3261" font-size="12">Subject = SecurityEventBus; Observer = SecurityEventObserver</text>
+<text x="1346" y="3276" font-size="12">ConcreteObserver = MetricsObserver, AuditObserver, AlertObserver</text>
+<rect x="1370" y="3310" width="270" height="230" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1370" y1="3352" x2="1640" y2="3352" stroke="#9673A6"/>
+<text x="1505" y="3327" font-size="12" text-anchor="middle">«Observer: Subject»</text>
+<text x="1505" y="3342" font-size="12" text-anchor="middle">SecurityEventBus</text>
+<text x="1376" y="3367" font-size="11">- observers: CopyOnWriteArrayList</text>
+<text x="1376" y="3381" font-size="11">- queue: bounded BlockingQueue</text>
+<text x="1376" y="3395" font-size="11">- dispatcher: daemon thread</text>
+<line x1="1370" y1="3412" x2="1640" y2="3412" stroke="#000"/>
+<text x="1376" y="3416" font-size="12"></text>
+<text x="1376" y="3431" font-size="11">+ getDefault(): SecurityEventBus {static}</text>
+<text x="1376" y="3445" font-size="11">+ subscribe(o: SecurityEventObserver)</text>
+<text x="1376" y="3459" font-size="11">+ unsubscribe(o)</text>
+<text x="1376" y="3473" font-size="11">+ publish(e: SecurityEvent): boolean</text>
+<text x="1376" y="3487" font-size="11">+ dropped(): long</text>
+<text x="1376" y="3501" font-size="11">+ observerErrors(): long</text>
+<text x="1376" y="3515" font-size="11">+ close()</text>
+<rect x="1730" y="3310" width="190" height="90" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1730" y1="3368" x2="1920" y2="3368" stroke="#9673A6"/>
+<text x="1825" y="3327" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1825" y="3342" font-size="12" text-anchor="middle">«Observer: Observer»</text>
+<text x="1825" y="3357" font-size="12" text-anchor="middle">SecurityEventObserver</text>
+<line x1="1730" y1="3372" x2="1920" y2="3372" stroke="#000"/>
+<text x="1736" y="3376" font-size="12"></text>
+<text x="1736" y="3391" font-size="11">+ onEvent(e: SecurityEvent)</text>
+<rect x="2010" y="3310" width="270" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2010" y1="3352" x2="2280" y2="3352" stroke="#333333"/>
+<text x="2145" y="3327" font-size="12" text-anchor="middle">«record»</text>
+<text x="2145" y="3342" font-size="12" text-anchor="middle">SecurityEvent</text>
+<text x="2016" y="3367" font-size="11">proc: String</text>
+<text x="2016" y="3381" font-size="11">kind: String  // REJECTED | ALERT | ...</text>
+<text x="2016" y="3395" font-size="11">reason: Reason</text>
+<text x="2016" y="3409" font-size="11">detail: String</text>
+<text x="2016" y="3423" font-size="11">ts: long</text>
+<line x1="2010" y1="3444" x2="2280" y2="3444" stroke="#000"/>
+<text x="2016" y="3448" font-size="12"></text>
+<text x="2016" y="3463" font-size="11">+ rejected(proc, reason, detail) {static}</text>
+<text x="2016" y="3477" font-size="11">+ of(proc, kind, detail) {static}</text>
+<rect x="1370" y="3630" width="260" height="130" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1370" y1="3672" x2="1630" y2="3672" stroke="#9673A6"/>
+<text x="1500" y="3647" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="1500" y="3662" font-size="12" text-anchor="middle">MetricsObserver</text>
+<text x="1376" y="3687" font-size="11">- emitter: MetricEmitter</text>
+<line x1="1370" y1="3700" x2="1630" y2="3700" stroke="#000"/>
+<text x="1376" y="3704" font-size="12"></text>
+<text x="1376" y="3719" font-size="11">+ onEvent(e)  // reject.&lt;reason&gt; counter</text>
+<text x="1376" y="3733" font-size="11">+ count(reason): long</text>
+<text x="1376" y="3747" font-size="11">+ counts(): Map&lt;String, Long&gt;</text>
+<rect x="1720" y="3630" width="250" height="150" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1720" y1="3672" x2="1970" y2="3672" stroke="#9673A6"/>
+<text x="1845" y="3647" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="1845" y="3662" font-size="12" text-anchor="middle">AuditObserver</text>
+<text x="1726" y="3687" font-size="11">- log: AuditLog</text>
+<text x="1726" y="3701" font-size="11">MAX_PER_SECOND cap</text>
+<line x1="1720" y1="3716" x2="1970" y2="3716" stroke="#000"/>
+<text x="1726" y="3720" font-size="12"></text>
+<text x="1726" y="3735" font-size="11">+ onEvent(e)  // SECURITY_EVENT record</text>
+<text x="1726" y="3749" font-size="11">+ written(): long</text>
+<text x="1726" y="3763" font-size="11">+ failed(): long</text>
+<rect x="2060" y="3630" width="280" height="100" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="2060" y1="3672" x2="2340" y2="3672" stroke="#9673A6"/>
+<text x="2200" y="3647" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="2200" y="3662" font-size="12" text-anchor="middle">AlertObserver</text>
+<text x="2066" y="3687" font-size="11">- emitter: MetricEmitter</text>
+<line x1="2060" y1="3700" x2="2340" y2="3700" stroke="#000"/>
+<text x="2066" y="3704" font-size="12"></text>
+<text x="2066" y="3719" font-size="11">+ onEvent(e)  // alert.&lt;reason&gt;, coalesced</text>
+<rect x="1340" y="3890" width="270" height="230" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1340" y1="3916" x2="1610" y2="3916" stroke="#333333"/>
+<text x="1475" y="3907" font-size="12" text-anchor="middle">MetricEmitter</text>
+<text x="1346" y="3931" font-size="11">proc: String</text>
+<text x="1346" y="3945" font-size="11">key: byte[] (HMAC-SHA256)</text>
+<text x="1346" y="3959" font-size="11">UDP, once a second</text>
+<line x1="1340" y1="3976" x2="1610" y2="3976" stroke="#000"/>
+<text x="1346" y="3980" font-size="12"></text>
+<text x="1346" y="3995" font-size="11">+ forService(cfg, proc, keyFile) {static}</text>
+<text x="1346" y="4009" font-size="11">+ count(name)</text>
+<text x="1346" y="4023" font-size="11">+ timing(name, micros)</text>
+<text x="1346" y="4037" font-size="11">+ gauge(name, value)</text>
+<text x="1346" y="4051" font-size="11">+ alert(name, detail)</text>
+<text x="1346" y="4065" font-size="11">+ alertCoalesced(name, detail)</text>
+<text x="1346" y="4079" font-size="11">+ flush()</text>
+<text x="1346" y="4093" font-size="11">+ dropped(): long</text>
+<rect x="1690" y="3890" width="280" height="170" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1690" y1="3916" x2="1970" y2="3916" stroke="#333333"/>
+<text x="1830" y="3907" font-size="12" text-anchor="middle">MetricCollector</text>
+<text x="1696" y="3931" font-size="11">keys: Map&lt;String, byte[]&gt;</text>
+<text x="1696" y="3945" font-size="11">sources: Map&lt;String, InetAddress&gt;</text>
+<text x="1696" y="3959" font-size="11">records: Snapshot, ProcView, Alert, Timing</text>
+<line x1="1690" y1="3976" x2="1970" y2="3976" stroke="#000"/>
+<text x="1696" y="3980" font-size="12"></text>
+<text x="1696" y="3995" font-size="11">+ start()</text>
+<text x="1696" y="4009" font-size="11">+ stop()</text>
+<text x="1696" y="4023" font-size="11">+ current(): Snapshot</text>
+<text x="1696" y="4037" font-size="11">+ rejectedTotal(): long</text>
+<rect x="2050" y="3890" width="210" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2050" y1="3916" x2="2260" y2="3916" stroke="#333333"/>
+<text x="2155" y="3907" font-size="12" text-anchor="middle">Histogram</text>
+<text x="2056" y="3931" font-size="11">log-scale buckets</text>
+<line x1="2050" y1="3944" x2="2260" y2="3944" stroke="#000"/>
+<text x="2056" y="3948" font-size="12"></text>
+<text x="2056" y="3963" font-size="11">+ record(micros)</text>
+<text x="2056" y="3977" font-size="11">+ count(): long</text>
+<text x="2056" y="3991" font-size="11">+ percentile(p): long</text>
+<text x="2056" y="4005" font-size="11">+ snapshotAndReset(): Histogram</text>
+<rect x="2340" y="3890" width="170" height="60" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2340" y1="3916" x2="2510" y2="3916" stroke="#333333"/>
+<text x="2425" y="3907" font-size="12" text-anchor="middle">RateCap</text>
+<text x="2346" y="3931" font-size="11">per-second budget</text>
+<line x1="2340" y1="3944" x2="2510" y2="3944" stroke="#000"/>
+<text x="2346" y="3948" font-size="12"></text>
+<text x="2346" y="3963" font-size="11"></text>
+<rect x="2590" y="3890" width="220" height="230" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2590" y1="3916" x2="2810" y2="3916" stroke="#333333"/>
+<text x="2700" y="3907" font-size="12" text-anchor="middle">MonitorMain</text>
+<text x="2596" y="3931" font-size="11">UDP :9700 metrics</text>
+<text x="2596" y="3945" font-size="11">mTLS :9701 checkpoints (witness)</text>
+<text x="2596" y="3959" font-size="11">telemetry probe, metrics.csv</text>
+<line x1="2590" y1="3976" x2="2810" y2="3976" stroke="#000"/>
+<text x="2596" y="3980" font-size="12"></text>
+<text x="2596" y="3995" font-size="11">+ snapshot(): Snapshot</text>
+<text x="2596" y="4009" font-size="11">+ probes(): List&lt;ProbeView&gt;</text>
+<text x="2596" y="4023" font-size="11">+ audit(): AuditView</text>
+<text x="2596" y="4037" font-size="11">+ raiseAlert(name, detail)</text>
+<text x="2596" y="4051" font-size="11">+ setHeadless(h)</text>
+<text x="2596" y="4065" font-size="11">+ start()</text>
+<text x="2596" y="4079" font-size="11">+ stop()</text>
+<text x="2596" y="4093" font-size="11">+ main(args) {static}</text>
+<rect x="40" y="4250" width="1200" height="710" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="4267" font-size="13">tr.smartcity.gui</text>
+<rect x="70" y="4300" width="440" height="150" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="4342" x2="510" y2="4342" stroke="#333333"/>
+<text x="290" y="4317" font-size="12" text-anchor="middle">«interface»</text>
+<text x="290" y="4332" font-size="12" text-anchor="middle">DashboardModel</text>
+<text x="76" y="4357" font-size="11">ProbeView(name, attempts, ok, late, failed, availability)</text>
+<text x="76" y="4371" font-size="11">AuditView(lastIdx, lastWitnessedIdx, lastWitnessedTs, verifierStatus)</text>
+<line x1="70" y1="4386" x2="510" y2="4386" stroke="#000"/>
+<text x="76" y="4390" font-size="12"></text>
+<text x="76" y="4405" font-size="11">+ snapshot(): MetricCollector.Snapshot</text>
+<text x="76" y="4419" font-size="11">+ probes(): List&lt;ProbeView&gt;</text>
+<text x="76" y="4433" font-size="11">+ audit(): AuditView</text>
+<rect x="590" y="4300" width="170" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="590" y1="4342" x2="760" y2="4342" stroke="#333333"/>
+<text x="675" y="4317" font-size="12" text-anchor="middle">JFrame</text>
+<text x="675" y="4332" font-size="12" text-anchor="middle">Dashboard</text>
+<text x="596" y="4357" font-size="11">Swing timer, 1 s</text>
+<line x1="590" y1="4370" x2="760" y2="4370" stroke="#000"/>
+<text x="596" y="4374" font-size="12"></text>
+<text x="596" y="4389" font-size="11">+ showWindow()</text>
+<text x="596" y="4403" font-size="11">+ close()</text>
+<rect x="840" y="4300" width="320" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="840" y1="4326" x2="1160" y2="4326" stroke="#333333"/>
+<text x="1000" y="4317" font-size="12" text-anchor="middle">DashboardDemo</text>
+<text x="846" y="4341" font-size="11">DemoModel implements DashboardModel</text>
+<line x1="840" y1="4354" x2="1160" y2="4354" stroke="#000"/>
+<text x="846" y="4358" font-size="12"></text>
+<text x="846" y="4373" font-size="11">+ renderSnapshot(seconds): BufferedImage {static}</text>
+<text x="846" y="4387" font-size="11">+ main(args) {static}</text>
+<rect x="70" y="4530" width="210" height="150" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="4572" x2="280" y2="4572" stroke="#333333"/>
+<text x="175" y="4547" font-size="12" text-anchor="middle">JPanel</text>
+<text x="175" y="4562" font-size="12" text-anchor="middle">DashboardPanel</text>
+<text x="76" y="4587" font-size="11">title bar, 9 tiles, 2 charts,</text>
+<text x="76" y="4601" font-size="11">zones, audit, alert table</text>
+<line x1="70" y1="4616" x2="280" y2="4616" stroke="#000"/>
+<text x="76" y="4620" font-size="12"></text>
+<text x="76" y="4635" font-size="11">+ refresh()</text>
+<text x="76" y="4649" font-size="11">+ layoutNow()</text>
+<text x="76" y="4663" font-size="11">+ alertModel(): AlertTableModel</text>
+<rect x="360" y="4530" width="200" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="360" y1="4572" x2="560" y2="4572" stroke="#333333"/>
+<text x="460" y="4547" font-size="12" text-anchor="middle">JPanel</text>
+<text x="460" y="4562" font-size="12" text-anchor="middle">ChartPanel</text>
+<text x="366" y="4587" font-size="11">rolling 120 s, threshold line</text>
+<line x1="360" y1="4600" x2="560" y2="4600" stroke="#000"/>
+<text x="366" y="4604" font-size="12"></text>
+<text x="366" y="4619" font-size="11">+ setThreshold(value, label)</text>
+<text x="366" y="4633" font-size="11">+ addSample(timeMs, values...)</text>
+<rect x="640" y="4530" width="240" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="640" y1="4572" x2="880" y2="4572" stroke="#333333"/>
+<text x="760" y="4547" font-size="12" text-anchor="middle">AbstractTableModel</text>
+<text x="760" y="4562" font-size="12" text-anchor="middle">AlertTableModel</text>
+<text x="646" y="4587" font-size="11">Time, Process, Alert, Detail, Source</text>
+<line x1="640" y1="4600" x2="880" y2="4600" stroke="#000"/>
+<text x="646" y="4604" font-size="12"></text>
+<text x="646" y="4619" font-size="11">+ setAlerts(oldestFirst)</text>
+<text x="646" y="4633" font-size="11">+ severity(a): Severity {static}</text>
+<rect x="70" y="4760" width="260" height="170" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="4802" x2="330" y2="4802" stroke="#333333"/>
+<text x="200" y="4777" font-size="12" text-anchor="middle">«record»</text>
+<text x="200" y="4792" font-size="12" text-anchor="middle">Figures</text>
+<text x="76" y="4817" font-size="11">p50Ms, p95Ms, p99Ms</text>
+<text x="76" y="4831" font-size="11">offered, successful, rejected</text>
+<text x="76" y="4845" font-size="11">errorPct, rejectPct</text>
+<text x="76" y="4859" font-size="11">emergencyAvail, telemetryAvail</text>
+<text x="76" y="4873" font-size="11">cmdP95Ms, queueDepth, ...</text>
+<line x1="70" y1="4894" x2="330" y2="4894" stroke="#000"/>
+<text x="76" y="4898" font-size="12"></text>
+<text x="76" y="4913" font-size="11">+ of(snapshot, probes): Figures {static}</text>
+<rect x="410" y="4760" width="220" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="410" y1="4802" x2="630" y2="4802" stroke="#333333"/>
+<text x="520" y="4777" font-size="12" text-anchor="middle">«enumeration»</text>
+<text x="520" y="4792" font-size="12" text-anchor="middle">ZoneState</text>
+<text x="416" y="4817" font-size="11">UP</text>
+<text x="416" y="4831" font-size="11">STALE  // &gt; 3 s</text>
+<text x="416" y="4845" font-size="11">DOWN  // &gt; 10 s</text>
+<line x1="410" y1="4862" x2="630" y2="4862" stroke="#000"/>
+<text x="416" y="4866" font-size="12"></text>
+<text x="416" y="4881" font-size="11">+ derive(lastSeen, now) {static}</text>
+<rect x="710" y="4760" width="250" height="80" fill="#FFFFFF" stroke="#333333"/>
+<line x1="710" y1="4802" x2="960" y2="4802" stroke="#333333"/>
+<text x="835" y="4777" font-size="12" text-anchor="middle">«utility»</text>
+<text x="835" y="4792" font-size="12" text-anchor="middle">MetricNames</text>
+<text x="716" y="4817" font-size="11">pay.latency, pay.ok, cmd.latency, ...</text>
+<line x1="710" y1="4830" x2="960" y2="4830" stroke="#000"/>
+<text x="716" y="4834" font-size="12"></text>
+<text x="716" y="4849" font-size="11"></text>
+<rect x="1040" y="4760" width="170" height="80" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1040" y1="4802" x2="1210" y2="4802" stroke="#333333"/>
+<text x="1125" y="4777" font-size="12" text-anchor="middle">«utility»</text>
+<text x="1125" y="4792" font-size="12" text-anchor="middle">Theme</text>
+<text x="1046" y="4817" font-size="11">colours, fonts, Level</text>
+<line x1="1040" y1="4830" x2="1210" y2="4830" stroke="#000"/>
+<text x="1046" y="4834" font-size="12"></text>
+<text x="1046" y="4849" font-size="11"></text>
+<rect x="1340" y="4250" width="1400" height="870" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1346" y="4267" font-size="13">tr.smartcity.legacy (bonus)</text>
+<rect x="1370" y="4300" width="980" height="580" fill="#F7F1FA" stroke="#9673A6" stroke-dasharray="6 4"/>
+<text x="1376" y="4316" font-size="12">OBSERVER pattern (bonus)</text>
+<text x="1376" y="4331" font-size="12">Subject = LegacyFileWatcher; Observer = FileEventObserver</text>
+<text x="1376" y="4346" font-size="12">ConcreteObserver = ConsoleObserver, CoalescingObserver, EmailObserver</text>
+<rect x="1400" y="4380" width="240" height="230" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1400" y1="4422" x2="1640" y2="4422" stroke="#9673A6"/>
+<text x="1520" y="4397" font-size="12" text-anchor="middle">«Observer: Subject»</text>
+<text x="1520" y="4412" font-size="12" text-anchor="middle">LegacyFileWatcher</text>
+<text x="1406" y="4437" font-size="11">dir: Path</text>
+<text x="1406" y="4451" font-size="11">glob: String</text>
+<text x="1406" y="4465" font-size="11">settleMs: long</text>
+<text x="1406" y="4479" font-size="11">- observers: List&lt;FileEventObserver&gt;</text>
+<line x1="1400" y1="4498" x2="1640" y2="4498" stroke="#000"/>
+<text x="1406" y="4502" font-size="12"></text>
+<text x="1406" y="4517" font-size="11">+ subscribe(o: FileEventObserver)</text>
+<text x="1406" y="4531" font-size="11">+ unsubscribe(o)</text>
+<text x="1406" y="4545" font-size="11">+ start()</text>
+<text x="1406" y="4559" font-size="11">+ stop()</text>
+<text x="1406" y="4573" font-size="11">+ matches(file): boolean</text>
+<text x="1406" y="4587" font-size="11">+ read(file): byte[]</text>
+<rect x="1730" y="4380" width="250" height="90" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1730" y1="4438" x2="1980" y2="4438" stroke="#9673A6"/>
+<text x="1855" y="4397" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1855" y="4412" font-size="12" text-anchor="middle">«Observer: Observer»</text>
+<text x="1855" y="4427" font-size="12" text-anchor="middle">FileEventObserver</text>
+<line x1="1730" y1="4442" x2="1980" y2="4442" stroke="#000"/>
+<text x="1736" y="4446" font-size="12"></text>
+<text x="1736" y="4461" font-size="11">+ onFile(file: Path, modifiedMs: long)</text>
+<rect x="1400" y="4700" width="190" height="80" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1400" y1="4742" x2="1590" y2="4742" stroke="#9673A6"/>
+<text x="1495" y="4717" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="1495" y="4732" font-size="12" text-anchor="middle">ConsoleObserver</text>
+<line x1="1400" y1="4746" x2="1590" y2="4746" stroke="#000"/>
+<text x="1406" y="4750" font-size="12"></text>
+<text x="1406" y="4765" font-size="11">+ onFile(file, modifiedMs)</text>
+<rect x="1680" y="4700" width="200" height="150" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1680" y1="4758" x2="1880" y2="4758" stroke="#9673A6"/>
+<text x="1780" y="4717" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="1780" y="4732" font-size="12" text-anchor="middle">(decorator: rate limit)</text>
+<text x="1780" y="4747" font-size="12" text-anchor="middle">CoalescingObserver</text>
+<text x="1686" y="4773" font-size="11">- delegate: FileEventObserver</text>
+<text x="1686" y="4787" font-size="11">- intervalMs: long</text>
+<line x1="1680" y1="4802" x2="1880" y2="4802" stroke="#000"/>
+<text x="1686" y="4806" font-size="12"></text>
+<text x="1686" y="4821" font-size="11">+ onFile(file, modifiedMs)</text>
+<text x="1686" y="4835" font-size="11">+ close()</text>
+<rect x="1970" y="4700" width="350" height="150" fill="#E1D5E7" stroke="#9673A6"/>
+<line x1="1970" y1="4742" x2="2320" y2="4742" stroke="#9673A6"/>
+<text x="2145" y="4717" font-size="12" text-anchor="middle">«Observer: ConcreteObserver»</text>
+<text x="2145" y="4732" font-size="12" text-anchor="middle">EmailObserver</text>
+<text x="1976" y="4757" font-size="11">- export: TimestampedExport</text>
+<text x="1976" y="4771" font-size="11">- transport: Transport</text>
+<text x="1976" y="4785" font-size="11">Transport.deliver(from, to, subject, body, attachment)</text>
+<line x1="1970" y1="4802" x2="2320" y2="4802" stroke="#000"/>
+<text x="1976" y="4806" font-size="12"></text>
+<text x="1976" y="4821" font-size="11">+ onFile(file, modifiedMs)</text>
+<text x="1976" y="4835" font-size="11">+ emlFile(dir): Transport {static}</text>
+<rect x="2430" y="4300" width="280" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2430" y1="4326" x2="2710" y2="4326" stroke="#333333"/>
+<text x="2570" y="4317" font-size="12" text-anchor="middle">TimestampedExport</text>
+<text x="2436" y="4341" font-size="11">exportDir: Path (rwx------)</text>
+<text x="2436" y="4355" font-size="11">NAME_yyyyMMdd_HHmmss.txt</text>
+<line x1="2430" y1="4370" x2="2710" y2="4370" stroke="#000"/>
+<text x="2436" y="4374" font-size="12"></text>
+<text x="2436" y="4389" font-size="11">+ export(source): Path</text>
+<text x="2436" y="4403" font-size="11">+ readRegularFile(source): byte[] {static}</text>
+<rect x="1370" y="4960" width="270" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1370" y1="4986" x2="1640" y2="4986" stroke="#333333"/>
+<text x="1505" y="4977" font-size="12" text-anchor="middle">LegacyMain</text>
+<text x="1376" y="5001" font-size="11">env: LEGACY_DIR, EXPORT_DIR,</text>
+<text x="1376" y="5015" font-size="11">  SMTP_*, MAIL_FROM, MAIL_TO</text>
+<line x1="1370" y1="5030" x2="1640" y2="5030" stroke="#000"/>
+<text x="1376" y="5034" font-size="12"></text>
+<text x="1376" y="5049" font-size="11">+ start(env, args, out): Running {static}</text>
+<text x="1376" y="5063" font-size="11">+ main(args) {static}</text>
+<rect x="1720" y="4960" width="280" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1720" y1="4986" x2="2000" y2="4986" stroke="#333333"/>
+<text x="1860" y="4977" font-size="12" text-anchor="middle">SmtpClient</text>
+<text x="1726" y="5001" font-size="11">implicit TLS 465 or STARTTLS 587</text>
+<text x="1726" y="5015" font-size="11">AUTH LOGIN</text>
+<line x1="1720" y1="5030" x2="2000" y2="5030" stroke="#000"/>
+<text x="1726" y="5034" font-size="12"></text>
+<text x="1726" y="5049" font-size="11">+ send(from, to, subject, body, attachment)</text>
+<text x="1726" y="5063" font-size="11">+ buildMessage(...): byte[] {static}</text>
+<text x="1726" y="5077" font-size="11">+ startTls(on): SmtpClient</text>
+<rect x="2080" y="4960" width="250" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="2080" y1="5002" x2="2330" y2="5002" stroke="#333333"/>
+<text x="2205" y="4977" font-size="12" text-anchor="middle">«utility»</text>
+<text x="2205" y="4992" font-size="12" text-anchor="middle">LegacyRecords</text>
+<line x1="2080" y1="5006" x2="2330" y2="5006" stroke="#000"/>
+<text x="2086" y="5010" font-size="12"></text>
+<text x="2086" y="5025" font-size="11">+ summarise(data): Summary {static}</text>
+<text x="2086" y="5039" font-size="11">+ guessCharset(data): Charset {static}</text>
+<rect x="40" y="5220" width="1210" height="470" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="46" y="5237" font-size="13">tr.smartcity.tools</text>
+<rect x="70" y="5270" width="230" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="5296" x2="300" y2="5296" stroke="#333333"/>
+<text x="185" y="5287" font-size="12" text-anchor="middle">Provision</text>
+<text x="76" y="5311" font-size="11">CA, certificates, keys, tokens</text>
+<line x1="70" y1="5324" x2="300" y2="5324" stroke="#000"/>
+<text x="76" y="5328" font-size="12"></text>
+<text x="76" y="5343" font-size="11">+ provision(runDir, force) {static}</text>
+<text x="76" y="5357" font-size="11">+ main(args) {static}</text>
+<rect x="380" y="5270" width="250" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="380" y1="5296" x2="630" y2="5296" stroke="#333333"/>
+<text x="505" y="5287" font-size="12" text-anchor="middle">AttackClient</text>
+<text x="386" y="5311" font-size="11">Result(name, blocked, reply, auditIdx)</text>
+<line x1="380" y1="5324" x2="630" y2="5324" stroke="#000"/>
+<text x="386" y="5328" font-size="12"></text>
+<text x="386" y="5343" font-size="11">+ cases(): List&lt;String&gt; {static}</text>
+<text x="386" y="5357" font-size="11">+ run(name): Result</text>
+<text x="386" y="5371" font-size="11">+ runAll(out): List&lt;Result&gt;</text>
+<text x="386" y="5385" font-size="11">+ main(args) {static}</text>
+<rect x="710" y="5270" width="250" height="120" fill="#FFFFFF" stroke="#333333"/>
+<line x1="710" y1="5296" x2="960" y2="5296" stroke="#333333"/>
+<text x="835" y="5287" font-size="12" text-anchor="middle">LoadClient</text>
+<text x="716" y="5311" font-size="11">Options, Summary, FlowStats</text>
+<text x="716" y="5325" font-size="11">open-loop arrivals, flood option</text>
+<line x1="710" y1="5340" x2="960" y2="5340" stroke="#000"/>
+<text x="716" y="5344" font-size="12"></text>
+<text x="716" y="5359" font-size="11">+ run(options, log): Summary {static}</text>
+<text x="716" y="5373" font-size="11">+ main(args) {static}</text>
+<rect x="1040" y="5270" width="180" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1040" y1="5296" x2="1220" y2="5296" stroke="#333333"/>
+<text x="1130" y="5287" font-size="12" text-anchor="middle">RunExperiment</text>
+<text x="1046" y="5311" font-size="11">profile, scenario, repeats</text>
+<line x1="1040" y1="5324" x2="1220" y2="5324" stroke="#000"/>
+<text x="1046" y="5328" font-size="12"></text>
+<text x="1046" y="5343" font-size="11">+ main(args) {static}</text>
+<rect x="70" y="5480" width="260" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="70" y1="5506" x2="330" y2="5506" stroke="#333333"/>
+<text x="200" y="5497" font-size="12" text-anchor="middle">AvailabilityProbe</text>
+<text x="76" y="5521" font-size="11">hz: int</text>
+<text x="76" y="5535" font-size="11">deadlineMs: int</text>
+<text x="76" y="5549" font-size="11">Result(name, attempts, ok, late, failed)</text>
+<line x1="70" y1="5566" x2="330" y2="5566" stroke="#000"/>
+<text x="76" y="5570" font-size="12"></text>
+<text x="76" y="5585" font-size="11">+ start()</text>
+<text x="76" y="5599" font-size="11">+ stop(): Result</text>
+<text x="76" y="5613" font-size="11">+ current(): Result</text>
+<text x="76" y="5627" font-size="11">+ probeServices(cfg, ...) {static}</text>
+<text x="76" y="5641" font-size="11">+ main(args) {static}</text>
+<rect x="410" y="5480" width="200" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="410" y1="5522" x2="610" y2="5522" stroke="#333333"/>
+<text x="510" y="5497" font-size="12" text-anchor="middle">Callable</text>
+<text x="510" y="5512" font-size="12" text-anchor="middle">OfficerOverrideCall</text>
+<text x="416" y="5537" font-size="11">officer station: mTLS + login</text>
+<line x1="410" y1="5550" x2="610" y2="5550" stroke="#000"/>
+<text x="416" y="5554" font-size="12"></text>
+<text x="416" y="5569" font-size="11">+ call(): Boolean</text>
+<rect x="690" y="5480" width="210" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="690" y1="5522" x2="900" y2="5522" stroke="#333333"/>
+<text x="795" y="5497" font-size="12" text-anchor="middle">Callable</text>
+<text x="795" y="5512" font-size="12" text-anchor="middle">TelemetryCall</text>
+<text x="696" y="5537" font-size="11">monitor identity, GET_TELEMETRY</text>
+<line x1="690" y1="5550" x2="900" y2="5550" stroke="#000"/>
+<text x="696" y="5554" font-size="12"></text>
+<text x="696" y="5569" font-size="11">+ call(): Boolean</text>
+<rect x="980" y="5480" width="170" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="980" y1="5506" x2="1150" y2="5506" stroke="#333333"/>
+<text x="1065" y="5497" font-size="12" text-anchor="middle">SigBenchmark</text>
+<text x="986" y="5521" font-size="11">HMAC-SHA256, Ed25519,</text>
+<text x="986" y="5535" font-size="11">ECDSA P-256, RSA-2048</text>
+<line x1="980" y1="5550" x2="1150" y2="5550" stroke="#000"/>
+<text x="986" y="5554" font-size="12"></text>
+<text x="986" y="5569" font-size="11">+ main(args) {static}</text>
+<rect x="40" y="20" width="900" height="80" fill="none" stroke="none"/>
+<text x="46" y="40" font-size="16">DigiBank / SmartCity IT-OT bridge: complete UML class diagram</text>
+<text x="46" y="59" font-size="16">Package root tr.smartcity, as built. One container per package; each design pattern is boxed, coloured</text>
+<text x="46" y="78" font-size="16">and labelled with its roles. Readable page-size views: class-overview.drawio and pattern-*.drawio.</text>
+<rect x="980" y="10" width="1500" height="100" fill="#FFFFFF" stroke="#5F6B7A"/>
+<text x="986" y="26" font-size="12">Legend</text>
+<rect x="1000" y="50" width="130" height="30" fill="#FFF2CC" stroke="#D6B656"/>
+<text x="1065" y="69" font-size="11" text-anchor="middle">Singleton</text>
+<rect x="1150" y="50" width="130" height="30" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1215" y="69" font-size="11" text-anchor="middle">Command</text>
+<rect x="1300" y="50" width="130" height="30" fill="#D5E8D4" stroke="#82B366"/>
+<text x="1365" y="69" font-size="11" text-anchor="middle">Adapter</text>
+<rect x="1450" y="50" width="130" height="30" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1515" y="69" font-size="11" text-anchor="middle">Observer</text>
+<rect x="1600" y="50" width="130" height="30" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="1665" y="69" font-size="11" text-anchor="middle">Template Method</text>
+<rect x="1750" y="15" width="720" height="90" fill="none" stroke="none"/>
+<text x="1756" y="50" font-size="10">Hollow triangle, solid line: generalisation. Hollow triangle, dashed line: realisation.</text>
+<text x="1756" y="63" font-size="10">Open arrow, solid: association. Open arrow, dashed: dependency. Diamond: aggregation / composition.</text>
+<text x="1756" y="76" font-size="10">Red dashed «remote»: call that crosses a process and zone boundary over the network.</text>
+<polyline points="1600,1710 1600,1620" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1606 1632 L1600 1620 L1594 1632 Z" fill="white" stroke="#000000"/>
+<polyline points="1890,1710 1890,1610 1830,1610" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1842 1616 L1830 1610 L1842 1604 Z" fill="white" stroke="#000000"/>
+<polyline points="2180,1710 2180,1610 1830,1610" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1842 1616 L1830 1610 L1842 1604 Z" fill="white" stroke="#000000"/>
+<polyline points="2530,1710 2530,1610 1830,1610" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1842 1616 L1830 1610 L1842 1604 Z" fill="white" stroke="#000000"/>
+<polyline points="2850,1710 2850,1610 1830,1610" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1842 1616 L1830 1610 L1842 1604 Z" fill="white" stroke="#000000"/>
+<polyline points="110,1930 110,1840" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M116 1852 L110 1840 L104 1852 Z" fill="white" stroke="#000000"/>
+<polyline points="510,1930 510,1830 480,1830" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M492 1836 L480 1830 L492 1824 Z" fill="white" stroke="#000000"/>
+<polyline points="110,3550 110,3460" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M116 3472 L110 3460 L104 3472 Z" fill="white" stroke="#000000"/>
+<polyline points="70,3820 50,3820 50,3450 100,3450" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M88 3444 L100 3450 L88 3456 Z" fill="white" stroke="#000000"/>
+<polyline points="520,3550 520,3420" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M526 3432 L520 3420 L514 3432 Z" fill="white" stroke="#000000"/>
+<polyline points="1630,3640 1690,3640 1690,3390 1730,3390" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1718 3384 L1730 3390 L1718 3396 Z" fill="white" stroke="#000000"/>
+<polyline points="1740,3630 1740,3400" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1746 3412 L1740 3400 L1734 3412 Z" fill="white" stroke="#000000"/>
+<polyline points="2070,3630 2070,3520 1910,3520 1910,3400" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1916 3412 L1910 3400 L1904 3412 Z" fill="white" stroke="#000000"/>
+<polyline points="2010,4700 2010,4460 1980,4460" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1992 4466 L1980 4460 L1992 4454 Z" fill="white" stroke="#000000"/>
+<polyline points="1580,4700 1580,4640 1740,4640 1740,4470" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1746 4482 L1740 4470 L1734 4482 Z" fill="white" stroke="#000000"/>
+<polyline points="1740,4700 1740,4470" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1746 4482 L1740 4470 L1734 4482 Z" fill="white" stroke="#000000"/>
+<polyline points="2600,4120 2600,4240 500,4240 500,4300" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M494 4288 L500 4300 L506 4288 Z" fill="white" stroke="#000000"/>
+<polyline points="850,4400 850,4450 540,4450 540,4440 510,4440" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M522 4446 L510 4440 L522 4434 Z" fill="white" stroke="#000000"/>
+<polyline points="420,3560 490,3560 490,3420" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M494 3428 L490 3420 L486 3428 " fill="none" stroke="#000000"/>
+<rect x="466" y="3509" width="47" height="17" fill="white" opacity="0.9"/>
+<text x="490" y="3520" font-size="10" text-anchor="middle" fill="#000000">adaptee</text>
+<polyline points="410,3550 410,3490 870,3490 870,3420" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M874 3428 L870 3420 L866 3428 " fill="none" stroke="#000000"/>
+<rect x="610" y="3481" width="58" height="17" fill="white" opacity="0.9"/>
+<text x="640" y="3492" font-size="10" text-anchor="middle" fill="#000000">validates</text>
+<polyline points="490,3820 450,3820 450,3690 420,3690" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M428 3694 L420 3690 L428 3686 " fill="none" stroke="#000000"/>
+<rect x="432" y="3746" width="36" height="17" fill="white" opacity="0.9"/>
+<text x="450" y="3757" font-size="10" text-anchor="middle" fill="#000000">hosts</text>
+<polyline points="400,3810 400,3740 890,3740 890,3420" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M894 3428 L890 3420 L886 3428 " fill="none" stroke="#000000"/>
+<rect x="607" y="3731" width="75" height="17" fill="white" opacity="0.9"/>
+<text x="645" y="3742" font-size="10" text-anchor="middle" fill="#000000">re-validates</text>
+<polyline points="410,3840 490,3840" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M482 3836 L490 3840 L482 3844 " fill="none" stroke="#B85450"/>
+<rect x="423" y="3825" width="52" height="30" fill="white" opacity="0.9"/>
+<text x="450" y="3836" font-size="10" text-anchor="middle" fill="#B85450">«remote»</text>
+<text x="450" y="3849" font-size="10" text-anchor="middle" fill="#B85450">TLS 9100</text>
+<polyline points="1640,3320 1730,3320" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1722 3316 L1730 3320 L1722 3324 " fill="none" stroke="#000000"/>
+<rect x="1636" y="3316" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 1640 3320)"/>
+<rect x="1669" y="3311" width="30" height="17" fill="white" opacity="0.9"/>
+<text x="1685" y="3322" font-size="10" text-anchor="middle" fill="#000000">0..*</text>
+<polyline points="1640,3430 2010,3430" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M2002 3426 L2010 3430 L2002 3434 " fill="none" stroke="#000000"/>
+<rect x="1795" y="3421" width="58" height="17" fill="white" opacity="0.9"/>
+<text x="1825" y="3432" font-size="10" text-anchor="middle" fill="#000000">publishes</text>
+<polyline points="1640,4390 1730,4390" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1722 4386 L1730 4390 L1722 4394 " fill="none" stroke="#000000"/>
+<rect x="1636" y="4386" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 1640 4390)"/>
+<rect x="1669" y="4381" width="30" height="17" fill="white" opacity="0.9"/>
+<text x="1685" y="4392" font-size="10" text-anchor="middle" fill="#000000">0..*</text>
+<polyline points="1760,4700 1760,4470" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1764 4478 L1760 4470 L1756 4478 " fill="none" stroke="#000000"/>
+<rect x="1733" y="4657" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1760" y="4668" font-size="10" text-anchor="middle" fill="#000000">delegate</text>
+<polyline points="1920,1500 1830,1500" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1838 1504 L1830 1500 L1838 1496 " fill="none" stroke="#000000"/>
+<rect x="1848" y="1491" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1875" y="1502" font-size="10" text-anchor="middle" fill="#000000">«create»</text>
+<polyline points="1590,1500 1550,1500 1550,1290 1590,1290" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1582 1286 L1590 1290 L1582 1294 " fill="none" stroke="#000000"/>
+<rect x="1523" y="1313" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1550" y="1324" font-size="10" text-anchor="middle" fill="#000000">receiver</text>
+<polyline points="480,1600 1590,1600" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1582 1596 L1590 1600 L1582 1604 " fill="none" stroke="#000000"/>
+<rect x="983" y="1591" width="103" height="17" fill="white" opacity="0.9"/>
+<text x="1035" y="1602" font-size="10" text-anchor="middle" fill="#000000">invokes execute()</text>
+<polyline points="480,1650 1930,1650 1930,1570" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1934 1578 L1930 1570 L1926 1578 " fill="none" stroke="#000000"/>
+<rect x="871" y="1641" width="86" height="17" fill="white" opacity="0.9"/>
+<text x="915" y="1652" font-size="10" text-anchor="middle" fill="#000000">from(Envelope)</text>
+<polyline points="100,1430 60,1430 60,1220 100,1220" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M92 1216 L100 1220 L92 1224 " fill="none" stroke="#000000"/>
+<rect x="16" y="1310" width="86" height="30" fill="white" opacity="0.9"/>
+<text x="60" y="1321" font-size="10" text-anchor="middle" fill="#000000">checkToken,</text>
+<text x="60" y="1334" font-size="10" text-anchor="middle" fill="#000000">checkSignature</text>
+<polyline points="480,1430 590,1430 590,1070" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M594 1078 L590 1070 L586 1078 " fill="none" stroke="#000000"/>
+<rect x="563" y="1241" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="590" y="1252" font-size="10" text-anchor="middle" fill="#000000">accept()</text>
+<polyline points="480,1450 830,1450 830,1030 860,1030" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M852 1026 L860 1030 L852 1034 " fill="none" stroke="#000000"/>
+<rect x="631" y="1441" width="47" height="17" fill="white" opacity="0.9"/>
+<text x="655" y="1452" font-size="10" text-anchor="middle" fill="#000000">«catch»</text>
+<polyline points="480,1470 900,1470 900,1430" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M904 1438 L900 1430 L896 1438 " fill="none" stroke="#000000"/>
+<rect x="663" y="1461" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="690" y="1472" font-size="10" text-anchor="middle" fill="#000000">listener</text>
+<polyline points="1030,950 1110,950" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1102 946 L1110 950 L1102 954 " fill="none" stroke="#000000"/>
+<polyline points="400,1930 400,1870 1540,1870 1540,1340 2290,1340 2290,1070" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2294 1078 L2290 1070 L2286 1078 " fill="none" stroke="#000000"/>
+<rect x="935" y="1861" width="69" height="17" fill="white" opacity="0.9"/>
+<text x="970" y="1872" font-size="10" text-anchor="middle" fill="#000000">idempotency</text>
+<polyline points="780,1940 1190,1940 1190,1570" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1194 1578 L1190 1570 L1186 1578 " fill="none" stroke="#000000"/>
+<rect x="958" y="1931" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="985" y="1942" font-size="10" text-anchor="middle" fill="#000000">«create»</text>
+<polyline points="470,1840 470,2340 2690,2340 2690,2410 2730,2410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2722 2406 L2730 2410 L2722 2414 " fill="none" stroke="#000000"/>
+<rect x="443" y="2081" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="470" y="2092" font-size="10" text-anchor="middle" fill="#000000">append()</text>
+<polyline points="100,1450 30,1450 30,570 420,570 420,440" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M424 448 L420 440 L416 448 " fill="none" stroke="#000000"/>
+<rect x="198" y="561" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="225" y="572" font-size="10" text-anchor="middle" fill="#000000">«create»</text>
+<polyline points="410,1030 490,1030 490,760 690,760 690,420 750,420" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M742 416 L750 420 L742 424 " fill="none" stroke="#000000"/>
+<rect x="644" y="581" width="92" height="17" fill="white" opacity="0.9"/>
+<text x="690" y="592" font-size="10" text-anchor="middle" fill="#000000">verify, permits</text>
+<polyline points="100,1030 20,1030 20,730 70,730" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M62 726 L70 730 L62 734 " fill="none" stroke="#000000"/>
+<polyline points="2190,1490 2190,1350 1510,1350 1510,530 330,530" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M338 534 L330 530 L338 526 " fill="none" stroke="#000000"/>
+<polyline points="2020,940 2020,380 1570,380" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1578 384 L1570 380 L1578 376 " fill="none" stroke="#000000"/>
+<rect x="1988" y="645" width="64" height="30" fill="white" opacity="0.9"/>
+<text x="2020" y="656" font-size="10" text-anchor="middle" fill="#000000">2 (normal,</text>
+<text x="2020" y="669" font-size="10" text-anchor="middle" fill="#000000">priority)</text>
+<polyline points="2020,1120 2020,1400 1440,1400 1440,1620 480,1620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M488 1624 L480 1620 L488 1616 " fill="none" stroke="#000000"/>
+<rect x="1120" y="1605" width="64" height="30" fill="white" opacity="0.9"/>
+<text x="1152" y="1616" font-size="10" text-anchor="middle" fill="#000000">2 (one per</text>
+<text x="1152" y="1629" font-size="10" text-anchor="middle" fill="#000000">listener)</text>
+<polyline points="2200,1110 2490,1110 2490,2330 2680,2330 2680,2430 2730,2430" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2722 2426 L2730 2430 L2722 2434 " fill="none" stroke="#000000"/>
+<polyline points="2040,1120 2040,1360 1440,1360 1440,1310 1090,1310 1090,1340" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1084 1328 L1090 1340 L1096 1328 Z" fill="white" stroke="#000000"/>
+<rect x="1244" y="1301" width="41" height="17" fill="white" opacity="0.9"/>
+<text x="1265" y="1312" font-size="10" text-anchor="middle" fill="#000000">bridge</text>
+<polyline points="2200,1090 2250,1090 2250,1600 2110,1600 2110,2330 1950,2330 1950,3450 1640,3450" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1648 3454 L1640 3450 L1648 3446 " fill="none" stroke="#000000"/>
+<rect x="2058" y="1956" width="103" height="17" fill="white" opacity="0.9"/>
+<text x="2110" y="1967" font-size="10" text-anchor="middle" fill="#000000">publish(rejected)</text>
+<polyline points="1900,1150 2610,1150 2610,1020" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2614 1028 L2610 1020 L2606 1028 " fill="none" stroke="#000000"/>
+<rect x="1896" y="1146" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 1900 1150)"/>
+<polyline points="1570,190 1650,190" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1642 186 L1650 190 L1642 194 " fill="none" stroke="#000000"/>
+<polyline points="2950,2410 3030,2410" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M3022 2406 L3030 2410 L3022 2414 " fill="none" stroke="#000000"/>
+<rect x="2963" y="2401" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="2990" y="2412" font-size="10" text-anchor="middle" fill="#000000">«create»</text>
+<polyline points="2740,2570 2740,2680" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2736 2672 L2740 2680 L2744 2672 " fill="none" stroke="#000000"/>
+<rect x="2724" y="2616" width="30" height="17" fill="white" opacity="0.9"/>
+<text x="2740" y="2627" font-size="10" text-anchor="middle" fill="#000000">sink</text>
+<polyline points="2920,2690 3000,2690" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M2992 2686 L3000 2690 L2992 2694 " fill="none" stroke="#B85450"/>
+<rect x="2930" y="2675" width="58" height="30" fill="white" opacity="0.9"/>
+<text x="2960" y="2686" font-size="10" text-anchor="middle" fill="#B85450">«remote»</text>
+<text x="2960" y="2699" font-size="10" text-anchor="middle" fill="#B85450">mTLS 9701</text>
+<polyline points="3370,2410 3290,2410" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M3298 2414 L3290 2410 L3298 2406 " fill="none" stroke="#000000"/>
+<polyline points="300,2410 380,2410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M372 2406 L380 2410 L372 2414 " fill="none" stroke="#000000"/>
+<polyline points="690,2410 770,2410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M762 2406 L770 2410 L762 2414 " fill="none" stroke="#000000"/>
+<polyline points="990,2410 1070,2410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1062 2406 L1070 2410 L1062 2414 " fill="none" stroke="#000000"/>
+<rect x="986" y="2406" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 990 2410)"/>
+<rect x="1009" y="2401" width="41" height="17" fill="white" opacity="0.9"/>
+<text x="1030" y="2412" font-size="10" text-anchor="middle" fill="#000000">per IP</text>
+<polyline points="390,2530 390,2620 330,2620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M338 2624 L330 2620 L338 2616 " fill="none" stroke="#000000"/>
+<polyline points="420,2530 420,2610" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M416 2602 L420 2610 L424 2602 " fill="none" stroke="#000000"/>
+<polyline points="80,2740 80,2870" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M76 2862 L80 2870 L84 2862 " fill="none" stroke="#000000"/>
+<polyline points="410,2780 230,2780 230,2870" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M226 2862 L230 2870 L234 2862 " fill="none" stroke="#000000"/>
+<polyline points="420,2790 420,2870" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M416 2862 L420 2870 L424 2862 " fill="none" stroke="#000000"/>
+<rect x="371" y="2821" width="97" height="17" fill="white" opacity="0.9"/>
+<text x="420" y="2832" font-size="10" text-anchor="middle" fill="#000000">banking-payments</text>
+<polyline points="720,2620 800,2620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M792 2616 L800 2620 L792 2624 " fill="none" stroke="#000000"/>
+<polyline points="800,2880 720,2880" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M728 2884 L720 2880 L728 2876 " fill="none" stroke="#000000"/>
+<polyline points="810,2870 810,2820 710,2820 710,2790" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M714 2798 L710 2790 L706 2798 " fill="none" stroke="#000000"/>
+<polyline points="1120,3020 1120,3040 720,3040" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M728 3044 L720 3040 L728 3036 " fill="none" stroke="#000000"/>
+<rect x="862" y="3031" width="114" height="17" fill="white" opacity="0.9"/>
+<text x="920" y="3042" font-size="10" text-anchor="middle" fill="#000000">banking-delinquency</text>
+<polyline points="360,2870 360,2560 350,2560 350,2190" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M354 2198 L350 2190 L346 2198 " fill="none" stroke="#B85450"/>
+<rect x="292" y="2360" width="114" height="30" fill="white" opacity="0.9"/>
+<text x="350" y="2371" font-size="10" text-anchor="middle" fill="#B85450">«remote» signed</text>
+<text x="350" y="2384" font-size="10" text-anchor="middle" fill="#B85450">Envelope, mTLS 9443</text>
+<polyline points="410,2770 30,2770 30,3320 100,3320" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M92 3316 L100 3320 L92 3324 " fill="none" stroke="#000000"/>
+<rect x="98" y="2761" width="92" height="17" fill="white" opacity="0.9"/>
+<text x="144" y="2772" font-size="10" text-anchor="middle" fill="#000000">method = CRYPTO</text>
+<polyline points="1030,2770 1080,2770 1080,3170 1300,3170 1300,3900 1340,3900" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1332 3896 L1340 3900 L1332 3904 " fill="none" stroke="#000000"/>
+<rect x="1265" y="3526" width="69" height="17" fill="white" opacity="0.9"/>
+<text x="1300" y="3537" font-size="10" text-anchor="middle" fill="#000000">of(emitter)</text>
+<polyline points="2030,2530 2030,2610" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2026 2602 L2030 2610 L2034 2602 " fill="none" stroke="#000000"/>
+<polyline points="2290,2520 2360,2520 2360,2610" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2356 2602 L2360 2610 L2364 2602 " fill="none" stroke="#000000"/>
+<polyline points="2380,2610 2380,2100 780,2100" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M788 2104 L780 2100 L788 2096 " fill="none" stroke="#B85450"/>
+<rect x="1522" y="2085" width="114" height="30" fill="white" opacity="0.9"/>
+<text x="1580" y="2096" font-size="10" text-anchor="middle" fill="#B85450">«remote» signed</text>
+<text x="1580" y="2109" font-size="10" text-anchor="middle" fill="#B85450">Envelope, mTLS 9444</text>
+<polyline points="1960,3630 1960,3530 2690,3530 2690,2560 2730,2560" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2722 2556 L2730 2560 L2722 2564 " fill="none" stroke="#000000"/>
+<polyline points="2070,3730 2070,3860 1600,3860 1600,3890" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1596 3882 L1600 3890 L1604 3882 " fill="none" stroke="#000000"/>
+<polyline points="1380,3760 1380,3890" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1376 3882 L1380 3890 L1384 3882 " fill="none" stroke="#000000"/>
+<polyline points="1610,3900 1690,3900" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1682 3896 L1690 3900 L1682 3904 " fill="none" stroke="#B85450"/>
+<rect x="1623" y="3885" width="52" height="30" fill="white" opacity="0.9"/>
+<text x="1650" y="3896" font-size="10" text-anchor="middle" fill="#B85450">«remote»</text>
+<text x="1650" y="3909" font-size="10" text-anchor="middle" fill="#B85450">UDP 9700</text>
+<polyline points="1970,4050 2350,4050 2350,3950" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2354 3958 L2350 3950 L2346 3958 " fill="none" stroke="#000000"/>
+<polyline points="1610,4090 2060,4090 2060,4020" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2064 4028 L2060 4020 L2056 4028 " fill="none" stroke="#000000"/>
+<polyline points="2590,4100 1960,4100 1960,4060" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1964 4068 L1960 4060 L1956 4068 " fill="none" stroke="#000000"/>
+<polyline points="2810,3900 3010,3900 3010,2860" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M3014 2868 L3010 2860 L3006 2868 " fill="none" stroke="#000000"/>
+<polyline points="2620,4120 2620,4230 750,4230 750,4300" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M746 4292 L750 4300 L754 4292 " fill="none" stroke="#000000"/>
+<polyline points="2750,4120 2750,5450 320,5450 320,5480" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M316 5472 L320 5480 L324 5472 " fill="none" stroke="#000000"/>
+<rect x="2704" y="4776" width="92" height="17" fill="white" opacity="0.9"/>
+<text x="2750" y="4787" font-size="10" text-anchor="middle" fill="#000000">telemetry probe</text>
+<polyline points="590,4310 510,4310" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M518 4314 L510 4310 L518 4306 " fill="none" stroke="#000000"/>
+<rect x="520" y="4301" width="58" height="17" fill="white" opacity="0.9"/>
+<text x="550" y="4312" font-size="10" text-anchor="middle" fill="#000000">polls 1 s</text>
+<polyline points="600,4420 600,4500 270,4500 270,4530" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M266 4522 L270 4530 L274 4522 " fill="none" stroke="#000000"/>
+<rect x="596" y="4416" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 600 4420)"/>
+<polyline points="280,4540 360,4540" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M352 4536 L360 4540 L352 4544 " fill="none" stroke="#000000"/>
+<rect x="276" y="4536" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 280 4540)"/>
+<rect x="313" y="4531" width="13" height="17" fill="white" opacity="0.9"/>
+<text x="320" y="4542" font-size="10" text-anchor="middle" fill="#000000">2</text>
+<polyline points="280,4670 330,4670 330,4680 650,4680 650,4650" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M654 4658 L650 4650 L646 4658 " fill="none" stroke="#000000"/>
+<rect x="276" y="4666" width="8" height="8" fill="white" stroke="#000000" transform="rotate(45 280 4670)"/>
+<polyline points="80,4680 80,4760" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M76 4752 L80 4760 L84 4752 " fill="none" stroke="#000000"/>
+<polyline points="270,4680 270,4730 420,4730 420,4760" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M416 4752 L420 4760 L424 4752 " fill="none" stroke="#000000"/>
+<polyline points="1620,4960 1620,4610" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1624 4618 L1620 4610 L1616 4618 " fill="none" stroke="#000000"/>
+<polyline points="1640,4970 1720,4970" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1712 4966 L1720 4970 L1712 4974 " fill="none" stroke="#000000"/>
+<rect x="1650" y="4961" width="58" height="17" fill="white" opacity="0.9"/>
+<text x="1680" y="4972" font-size="10" text-anchor="middle" fill="#000000">transport</text>
+<polyline points="2310,4700 2310,4410 2430,4410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2422 4406 L2430 4410 L2422 4414 " fill="none" stroke="#000000"/>
+<polyline points="2090,4850 2090,4960" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M2086 4952 L2090 4960 L2094 4952 " fill="none" stroke="#000000"/>
+<polyline points="330,5490 410,5490" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M402 5486 L410 5490 L402 5494 " fill="none" stroke="#000000"/>
+<rect x="354" y="5481" width="30" height="17" fill="white" opacity="0.9"/>
+<text x="370" y="5492" font-size="10" text-anchor="middle" fill="#000000">call</text>
+<polyline points="330,5610 700,5610 700,5580" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M704 5588 L700 5580 L696 5588 " fill="none" stroke="#000000"/>
+<rect x="499" y="5601" width="30" height="17" fill="white" opacity="0.9"/>
+<text x="515" y="5612" font-size="10" text-anchor="middle" fill="#000000">call</text>
+<polyline points="1040,5280 960,5280" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M968 5284 L960 5280 L968 5276 " fill="none" stroke="#000000"/>
+<polyline points="1050,5360 1050,5440 300,5440 300,5480" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M296 5472 L300 5480 L304 5472 " fill="none" stroke="#000000"/>
+</svg>

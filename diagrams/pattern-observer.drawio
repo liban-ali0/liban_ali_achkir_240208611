@@ -1,0 +1,299 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Observer-pattern:-security-events-and-the-legacy-file-watcher" name="Observer pattern: security events and the legacy file watcher">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1830" pageHeight="1350" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="CityMain" value="&lt;b&gt;CityMain&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="200" width="190" height="180" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityMain.attrs" value="normal: LineServer (9443)&lt;br&gt;priority: LineServer (9444)&lt;br&gt;bus: SecurityEventBus" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CityMain">
+     <mxGeometry x="0" y="26" width="190" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityMain.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CityMain">
+     <mxGeometry x="0" y="82" width="190" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityMain.ops" value="+ start()&lt;br&gt;+ stop()&lt;br&gt;+ setCheckpointSink(sink)&lt;br&gt;+ setRejectionListener(l)&lt;br&gt;+ main(args) {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CityMain">
+     <mxGeometry x="0" y="90" width="190" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventBus" value="&lt;i&gt;«Subject»&lt;/i&gt;&lt;br&gt;&lt;b&gt;SecurityEventBus&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="340" y="200" width="270" height="230" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventBus.attrs" value="- observers: CopyOnWriteArrayList&lt;br&gt;- queue: bounded BlockingQueue&lt;br&gt;- dispatcher: daemon thread" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityEventBus">
+     <mxGeometry x="0" y="42" width="270" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventBus.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecurityEventBus">
+     <mxGeometry x="0" y="98" width="270" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventBus.ops" value="+ getDefault(): SecurityEventBus {static}&lt;br&gt;+ subscribe(o: SecurityEventObserver)&lt;br&gt;+ unsubscribe(o)&lt;br&gt;+ publish(e: SecurityEvent): boolean&lt;br&gt;+ dropped(): long&lt;br&gt;+ observerErrors(): long&lt;br&gt;+ close()" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityEventBus">
+     <mxGeometry x="0" y="106" width="270" height="124" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventObserver" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Observer»&lt;/i&gt;&lt;br&gt;&lt;b&gt;SecurityEventObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="720" y="200" width="190" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecurityEventObserver">
+     <mxGeometry x="0" y="58" width="190" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEventObserver.ops" value="+ onEvent(e: SecurityEvent)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityEventObserver">
+     <mxGeometry x="0" y="66" width="190" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEvent" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;b&gt;SecurityEvent&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1020" y="200" width="270" height="180" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEvent.attrs" value="proc: String&lt;br&gt;kind: String  // REJECTED | ALERT | ...&lt;br&gt;reason: Reason&lt;br&gt;detail: String&lt;br&gt;ts: long" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityEvent">
+     <mxGeometry x="0" y="42" width="270" height="88" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEvent.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecurityEvent">
+     <mxGeometry x="0" y="130" width="270" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityEvent.ops" value="+ rejected(proc, reason, detail) {static}&lt;br&gt;+ of(proc, kind, detail) {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityEvent">
+     <mxGeometry x="0" y="138" width="270" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;b&gt;RejectionListener&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="540" width="210" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="RejectionListener">
+     <mxGeometry x="0" y="42" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener.ops" value="+ onRejected(processor, reason,&lt;br&gt;    detail, peer: PeerInfo)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="RejectionListener">
+     <mxGeometry x="0" y="50" width="210" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricsObserver" value="&lt;i&gt;«ConcreteObserver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;MetricsObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="360" y="540" width="260" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricsObserver.attrs" value="- emitter: MetricEmitter" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="MetricsObserver">
+     <mxGeometry x="0" y="42" width="260" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricsObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="MetricsObserver">
+     <mxGeometry x="0" y="66" width="260" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricsObserver.ops" value="+ onEvent(e)  // reject.&amp;lt;reason&amp;gt; counter&lt;br&gt;+ count(reason): long&lt;br&gt;+ counts(): Map&amp;lt;String, Long&amp;gt;" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="MetricsObserver">
+     <mxGeometry x="0" y="74" width="260" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="AlertObserver" value="&lt;i&gt;«ConcreteObserver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;AlertObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="730" y="540" width="280" height="100" as="geometry"/>
+    </mxCell>
+    <mxCell id="AlertObserver.attrs" value="- emitter: MetricEmitter" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AlertObserver">
+     <mxGeometry x="0" y="42" width="280" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="AlertObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="AlertObserver">
+     <mxGeometry x="0" y="66" width="280" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="AlertObserver.ops" value="+ onEvent(e)  // alert.&amp;lt;reason&amp;gt;, coalesced" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AlertObserver">
+     <mxGeometry x="0" y="74" width="280" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditObserver" value="&lt;i&gt;«ConcreteObserver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;AuditObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1120" y="540" width="250" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditObserver.attrs" value="- log: AuditLog&lt;br&gt;MAX_PER_SECOND cap" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AuditObserver">
+     <mxGeometry x="0" y="42" width="250" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="AuditObserver">
+     <mxGeometry x="0" y="82" width="250" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditObserver.ops" value="+ onEvent(e)  // SECURITY_EVENT record&lt;br&gt;+ written(): long&lt;br&gt;+ failed(): long" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AuditObserver">
+     <mxGeometry x="0" y="90" width="250" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyMain" value="&lt;b&gt;LegacyMain&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="800" width="270" height="120" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyMain.attrs" value="env: LEGACY_DIR, EXPORT_DIR,&lt;br&gt;  SMTP_*, MAIL_FROM, MAIL_TO" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="LegacyMain">
+     <mxGeometry x="0" y="26" width="270" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyMain.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="LegacyMain">
+     <mxGeometry x="0" y="66" width="270" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyMain.ops" value="+ start(env, args, out): Running {static}&lt;br&gt;+ main(args) {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="LegacyMain">
+     <mxGeometry x="0" y="74" width="270" height="46" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyFileWatcher" value="&lt;i&gt;«Subject»&lt;/i&gt;&lt;br&gt;&lt;b&gt;LegacyFileWatcher&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="420" y="800" width="240" height="230" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyFileWatcher.attrs" value="dir: Path&lt;br&gt;glob: String&lt;br&gt;settleMs: long&lt;br&gt;- observers: List&amp;lt;FileEventObserver&amp;gt;" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="LegacyFileWatcher">
+     <mxGeometry x="0" y="42" width="240" height="72" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyFileWatcher.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="LegacyFileWatcher">
+     <mxGeometry x="0" y="114" width="240" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="LegacyFileWatcher.ops" value="+ subscribe(o: FileEventObserver)&lt;br&gt;+ unsubscribe(o)&lt;br&gt;+ start()&lt;br&gt;+ stop()&lt;br&gt;+ matches(file): boolean&lt;br&gt;+ read(file): byte[]" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="LegacyFileWatcher">
+     <mxGeometry x="0" y="122" width="240" height="108" as="geometry"/>
+    </mxCell>
+    <mxCell id="FileEventObserver" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Observer»&lt;/i&gt;&lt;br&gt;&lt;b&gt;FileEventObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="770" y="800" width="250" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="FileEventObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="FileEventObserver">
+     <mxGeometry x="0" y="58" width="250" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="FileEventObserver.ops" value="+ onFile(file: Path, modifiedMs: long)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="FileEventObserver">
+     <mxGeometry x="0" y="66" width="250" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricEmitter" value="&lt;b&gt;MetricEmitter&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1130" y="800" width="270" height="230" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricEmitter.attrs" value="proc: String&lt;br&gt;key: byte[] (HMAC-SHA256)&lt;br&gt;UDP, once a second" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="MetricEmitter">
+     <mxGeometry x="0" y="26" width="270" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricEmitter.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="MetricEmitter">
+     <mxGeometry x="0" y="82" width="270" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="MetricEmitter.ops" value="+ forService(cfg, proc, keyFile) {static}&lt;br&gt;+ count(name)&lt;br&gt;+ timing(name, micros)&lt;br&gt;+ gauge(name, value)&lt;br&gt;+ alert(name, detail)&lt;br&gt;+ alertCoalesced(name, detail)&lt;br&gt;+ flush()&lt;br&gt;+ dropped(): long" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="MetricEmitter">
+     <mxGeometry x="0" y="90" width="270" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="ConsoleObserver" value="&lt;i&gt;«ConcreteObserver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;ConsoleObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="1140" width="180" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="ConsoleObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ConsoleObserver">
+     <mxGeometry x="0" y="42" width="180" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ConsoleObserver.ops" value="+ onFile(file, modifiedMs)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ConsoleObserver">
+     <mxGeometry x="0" y="50" width="180" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="CoalescingObserver" value="&lt;i&gt;«ConcreteObserver + decorator»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CoalescingObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="330" y="1140" width="200" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="CoalescingObserver.attrs" value="- delegate: FileEventObserver&lt;br&gt;- intervalMs: long" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CoalescingObserver">
+     <mxGeometry x="0" y="42" width="200" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CoalescingObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CoalescingObserver">
+     <mxGeometry x="0" y="82" width="200" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CoalescingObserver.ops" value="+ onFile(file, modifiedMs)&lt;br&gt;+ close()" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CoalescingObserver">
+     <mxGeometry x="0" y="90" width="200" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmailObserver" value="&lt;i&gt;«ConcreteObserver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;EmailObserver&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#E1D5E7;strokeColor=#9673A6;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="640" y="1140" width="350" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmailObserver.attrs" value="- export: TimestampedExport&lt;br&gt;- transport: Transport&lt;br&gt;Transport.deliver(from, to, subject, body, attachment)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmailObserver">
+     <mxGeometry x="0" y="42" width="350" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmailObserver.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="EmailObserver">
+     <mxGeometry x="0" y="98" width="350" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmailObserver.ops" value="+ onFile(file, modifiedMs)&lt;br&gt;+ emlFile(dir): Transport {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmailObserver">
+     <mxGeometry x="0" y="106" width="350" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="TimestampedExport" value="&lt;b&gt;TimestampedExport&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1100" y="1140" width="280" height="120" as="geometry"/>
+    </mxCell>
+    <mxCell id="TimestampedExport.attrs" value="exportDir: Path (rwx------)&lt;br&gt;NAME_yyyyMMdd_HHmmss.txt" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="TimestampedExport">
+     <mxGeometry x="0" y="26" width="280" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="TimestampedExport.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="TimestampedExport">
+     <mxGeometry x="0" y="66" width="280" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="TimestampedExport.ops" value="+ export(source): Path&lt;br&gt;+ readRegularFile(source): byte[] {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="TimestampedExport">
+     <mxGeometry x="0" y="74" width="280" height="46" as="geometry"/>
+    </mxCell>
+    <mxCell id="SmtpClient" value="&lt;b&gt;SmtpClient&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1490" y="1140" width="280" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="SmtpClient.attrs" value="implicit TLS 465 or STARTTLS 587&lt;br&gt;AUTH LOGIN" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SmtpClient">
+     <mxGeometry x="0" y="26" width="280" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="SmtpClient.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SmtpClient">
+     <mxGeometry x="0" y="66" width="280" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SmtpClient.ops" value="+ send(from, to, subject, body, attachment)&lt;br&gt;+ buildMessage(...): byte[] {static}&lt;br&gt;+ startTls(on): SmtpClient" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SmtpClient">
+     <mxGeometry x="0" y="74" width="280" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;Observer pattern: security events and the legacy file watcher&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="note" value="&lt;b&gt;Intent here.&lt;/b&gt; Components that detect something (a refused command, a changed legacy file) do not know who reacts to it. Reactions (counting, alerting, auditing, e-mailing) are added by subscribing, and none of them can block or fail the request path.&lt;br&gt;&lt;b&gt;Security events.&lt;/b&gt; Subject = SecurityEventBus (bounded queue, one dispatcher thread, drops and counts when full). Observer = SecurityEventObserver. ConcreteObserver = MetricsObserver, AlertObserver, AuditObserver. CityMain bridges the gateway's RejectionListener hook to bus.publish(), so the gateway package does not depend on monitoring.&lt;br&gt;&lt;b&gt;Legacy bonus.&lt;/b&gt; Subject = LegacyFileWatcher. Observer = FileEventObserver. ConcreteObserver = ConsoleObserver, EmailObserver, and CoalescingObserver, a decorator that rate-limits the observer it wraps.&lt;br&gt;Purple = Observer participants; white = collaborators." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=16;fontSize=11;fillColor=#F7F1FA;strokeColor=#9673A6;" vertex="1" parent="1">
+     <mxGeometry x="40" y="60" width="1730" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0769231;exitDx=0;exitDy=0;entryX=0;entryY=0.888889;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="MetricsObserver" target="SecurityEventObserver">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="690" y="550"/>
+       <mxPoint x="690" y="280"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.04;exitY=0;exitDx=0;exitDy=0;entryX=0.947368;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="AuditObserver" target="SecurityEventObserver">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1130" y="410"/>
+       <mxPoint x="900" y="410"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0357143;exitY=0;exitDx=0;exitDy=0;entryX=0.105263;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="AlertObserver" target="SecurityEventObserver">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.4;exitY=0;exitDx=0;exitDy=0;entryX=0.04;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="EmailObserver" target="FileEventObserver">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.944444;exitY=0;exitDx=0;exitDy=0;entryX=0.04;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="ConsoleObserver" target="FileEventObserver">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="210" y="1060"/>
+       <mxPoint x="780" y="1060"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.95;exitY=0;exitDx=0;exitDy=0;entryX=0.04;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CoalescingObserver" target="FileEventObserver">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="520" y="1060"/>
+       <mxPoint x="780" y="1060"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e7" value="0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0434783;exitDx=0;exitDy=0;entryX=0;entryY=0.111111;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;startArrow=diamondThin;startSize=14;startFill=0;strokeColor=#000000;" edge="1" parent="1" source="SecurityEventBus" target="SecurityEventObserver">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e8" value="publishes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.521739;exitDx=0;exitDy=0;entryX=0;entryY=0.666667;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="SecurityEventBus" target="SecurityEvent">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e9" value="0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0434783;exitDx=0;exitDy=0;entryX=0;entryY=0.111111;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;startArrow=diamondThin;startSize=14;startFill=0;strokeColor=#000000;" edge="1" parent="1" source="LegacyFileWatcher" target="FileEventObserver">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e10" value="delegate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.85;exitY=0;exitDx=0;exitDy=0;entryX=0.12;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="CoalescingObserver" target="FileEventObserver">
+     <mxGeometry x="-0.2" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="500" y="1070"/>
+       <mxPoint x="800" y="1070"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e11" value="bridge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0526316;exitY=1;exitDx=0;exitDy=0;entryX=0.047619;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CityMain" target="RejectionListener">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e12" value="publish(rejected)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0555556;exitDx=0;exitDy=0;entryX=0;entryY=0.0434783;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="CityMain" target="SecurityEventBus">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.964286;exitY=1;exitDx=0;exitDy=0;entryX=0.037037;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="AlertObserver" target="MetricEmitter">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1000" y="770"/>
+       <mxPoint x="1140" y="770"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.961538;exitY=1;exitDx=0;exitDy=0;entryX=0.111111;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="MetricsObserver" target="MetricEmitter">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="610" y="760"/>
+       <mxPoint x="1160" y="760"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0833333;exitDx=0;exitDy=0;entryX=0;entryY=0.0434783;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="LegacyMain" target="LegacyFileWatcher">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e16" value="transport" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.962963;exitY=1;exitDx=0;exitDy=0;entryX=0.0357143;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="LegacyMain" target="SmtpClient">
+     <mxGeometry x="0.113" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="300" y="1110"/>
+       <mxPoint x="1500" y="1110"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0666667;exitDx=0;exitDy=0;entryX=0;entryY=0.0833333;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="EmailObserver" target="TimestampedExport">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>

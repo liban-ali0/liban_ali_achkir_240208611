@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2920" height="2600" viewBox="0 0 2920 2600" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="1480" y="820" width="1060" height="690" fill="none" stroke="#D79B00"/>
+<text x="1486" y="835" font-size="11">Template Method: SecureCommandProcessor.process(), fixed order</text>
+<rect x="20" y="1880" width="2510" height="640" fill="none" stroke="#B85450"/>
+<text x="26" y="1895" font-size="11">alt: the response is lost after the city has actuated</text>
+<rect x="40" y="90" width="160" height="60" fill="#FFFFFF" stroke="#333333"/>
+<text x="120" y="117" font-size="11" text-anchor="middle">Resident</text>
+<text x="120" y="131" font-size="11" text-anchor="middle">(browser / LoadClient)</text>
+<rect x="250" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="330" y="117" font-size="11" text-anchor="middle">ApiHandlers</text>
+<text x="330" y="131" font-size="11" text-anchor="middle">banking :8443</text>
+<rect x="460" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="540" y="117" font-size="11" text-anchor="middle">RateLimiter,</text>
+<text x="540" y="131" font-size="11" text-anchor="middle">AuthService</text>
+<rect x="670" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="750" y="124" font-size="11" text-anchor="middle">PaymentService</text>
+<rect x="880" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="960" y="117" font-size="11" text-anchor="middle">Db</text>
+<text x="960" y="131" font-size="11" text-anchor="middle">(H2, PreparedStatement)</text>
+<rect x="1090" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1170" y="117" font-size="11" text-anchor="middle">Reconciler</text>
+<text x="1170" y="131" font-size="11" text-anchor="middle">(every 2 s)</text>
+<rect x="1300" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1380" y="117" font-size="11" text-anchor="middle">CityLink</text>
+<text x="1380" y="131" font-size="11" text-anchor="middle">banking-payments key</text>
+<rect x="1510" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="1590" y="117" font-size="11" text-anchor="middle">PaymentCommandProcessor</text>
+<text x="1590" y="131" font-size="11" text-anchor="middle">city :9443 (normal)</text>
+<rect x="1720" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="1800" y="117" font-size="11" text-anchor="middle">SecurityGateway,</text>
+<text x="1800" y="131" font-size="11" text-anchor="middle">ReplayGuard</text>
+<rect x="1930" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="2010" y="124" font-size="11" text-anchor="middle">OutcomeStore</text>
+<rect x="2140" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="2220" y="117" font-size="11" text-anchor="middle">CityController</text>
+<text x="2220" y="131" font-size="11" text-anchor="middle">(actuators)</text>
+<rect x="2350" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="2430" y="124" font-size="11" text-anchor="middle">AuditLog</text>
+<rect x="40" y="20" width="1200" height="40" fill="none" stroke="none"/>
+<text x="46" y="46" font-size="16">Sequence: resident pays EV charging (fiat), with the lost-response branch</text>
+<rect x="380" y="300" width="140" height="50" fill="none" stroke="none"/>
+<text x="386" y="314" font-size="10">3. Origin check [403],</text>
+<text x="386" y="327" font-size="10">body size and JSON</text>
+<text x="386" y="340" font-size="10">shape</text>
+<text x="386" y="353" font-size="10">[413, 400]</text>
+<rect x="1430" y="590" width="140" height="60" fill="none" stroke="none"/>
+<text x="1436" y="604" font-size="10">8. next seq (persisted</text>
+<text x="1436" y="617" font-size="10">block), nonce, ts;</text>
+<text x="1436" y="630" font-size="10">Ed25519-sign Envelope</text>
+<text x="1436" y="643" font-size="10">with capability token</text>
+<rect x="1640" y="870" width="140" height="50" fill="none" stroke="none"/>
+<text x="1646" y="884" font-size="10">12.</text>
+<text x="1646" y="897" font-size="10">verifyTransportSessio</text>
+<text x="1646" y="910" font-size="10">n(peer): CN banking,</text>
+<text x="1646" y="923" font-size="10">allowed address</text>
+<rect x="1640" y="950" width="140" height="50" fill="none" stroke="none"/>
+<text x="1646" y="964" font-size="10">13. parse:</text>
+<text x="1646" y="977" font-size="10">Envelope.fromJson</text>
+<text x="1646" y="990" font-size="10">(strict</text>
+<text x="1646" y="1003" font-size="10">fields and patterns)</text>
+<rect x="1640" y="1150" width="140" height="60" fill="none" stroke="none"/>
+<text x="1646" y="1164" font-size="10">16. executeAndAudit:</text>
+<text x="1646" y="1177" font-size="10">CommandFactory.from(e)</text>
+<text x="1646" y="1190" font-size="10">creates</text>
+<text x="1646" y="1203" font-size="10">UnlockChargerCommand</text>
+<rect x="1640" y="1390" width="140" height="60" fill="none" stroke="none"/>
+<text x="1646" y="1404" font-size="10">20. sign Receipt(cmdId,</text>
+<text x="1646" y="1417" font-size="10">paymentId, cmdHash,</text>
+<text x="1646" y="1430" font-size="10">EXECUTED, auditIdx)</text>
+<text x="1646" y="1443" font-size="10">with</text>
+<text x="1646" y="1456" font-size="10">city-receipt key</text>
+<rect x="1430" y="1580" width="140" height="50" fill="none" stroke="none"/>
+<text x="1436" y="1594" font-size="10">23. verify receipt</text>
+<text x="1436" y="1607" font-size="10">signature and binding</text>
+<text x="1436" y="1620" font-size="10">to</text>
+<text x="1436" y="1633" font-size="10">cmdId</text>
+<rect x="2580" y="200" width="300" height="170" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="2586" y="214" font-size="10">Refusals on the way in</text>
+<text x="2586" y="227" font-size="10">429 rate limit, 503 overload, 403 Origin, 401</text>
+<text x="2586" y="240" font-size="10">session, 402 funds. Nothing is reserved and no</text>
+<text x="2586" y="253" font-size="10">command is sent.</text>
+<text x="2586" y="266" font-size="10">Any failed check in the city returns a signed</text>
+<text x="2586" y="279" font-size="10">REJECTED receipt and an audit record; a definitive</text>
+<text x="2586" y="292" font-size="10">reason (BAD_INPUT, OUT_OF_SCOPE, BAD_TOKEN,</text>
+<text x="2586" y="305" font-size="10">BAD_SIGNATURE) for this very command releases the</text>
+<text x="2586" y="318" font-size="10">reservation (RELEASED).</text>
+<rect x="2580" y="400" width="300" height="130" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="2586" y="414" font-size="10">Idempotency</text>
+<text x="2586" y="427" font-size="10">A repeated command with the same paymentId, type and</text>
+<text x="2586" y="440" font-size="10">target is answered with the stored receipt; the</text>
+<text x="2586" y="453" font-size="10">device is not actuated again and the replay check is</text>
+<text x="2586" y="466" font-size="10">skipped for it (hasRecordedOutcome).</text>
+<rect x="2580" y="1880" width="300" height="200" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="2586" y="1894" font-size="10">Other reconcile outcomes</text>
+<text x="2586" y="1907" font-size="10">UNKNOWN_PAYMENT: the city never accepted a command;</text>
+<text x="2586" y="1920" font-size="10">after resendAfterMs (more than twice the 5 s replay</text>
+<text x="2586" y="1933" font-size="10">window) the command is sent again as a new envelope</text>
+<text x="2586" y="1946" font-size="10">(new nonce, seq and ts, same paymentId).</text>
+<text x="2586" y="1959" font-size="10">IN_DOUBT, refused query, no answer: the payment stays</text>
+<text x="2586" y="1972" font-size="10">as it is; retried with backoff, alert</text>
+<text x="2586" y="1985" font-size="10">reconcile_stuck. Funds are never released by timeout.</text>
+<polyline points="120,210 330,210" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M318 204 L330 210 L318 216 Z" fill="#000000" stroke="#000000"/>
+<rect x="95" y="178" width="260" height="30" fill="white" opacity="0.9"/>
+<text x="225" y="189" font-size="10" text-anchor="middle" fill="#000000">1. POST /api/pay {service: EV_CHARGE, target,</text>
+<text x="225" y="202" font-size="10" text-anchor="middle" fill="#000000">amount, method: FIAT}; Authorization: Bearer</text>
+<polyline points="330,260 540,260" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M528 254 L540 260 L528 266 Z" fill="#000000" stroke="#000000"/>
+<rect x="291" y="241" width="288" height="17" fill="white" opacity="0.9"/>
+<text x="435" y="252" font-size="10" text-anchor="middle" fill="#000000">2. allow(ip)  [false: 429; worker queue full: 503]</text>
+<polyline points="330,310 370,310 370,330 330,330" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M342 336 L330 330 L342 324 Z" fill="#000000" stroke="#000000"/>
+<polyline points="330,390 540,390" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M528 384 L540 390 L528 396 Z" fill="#000000" stroke="#000000"/>
+<rect x="335" y="371" width="198" height="17" fill="white" opacity="0.9"/>
+<text x="435" y="382" font-size="10" text-anchor="middle" fill="#000000">4. require(bearer): Session  [401]</text>
+<polyline points="330,440 750,440" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M738 434 L750 440 L738 446 Z" fill="#000000" stroke="#000000"/>
+<rect x="460" y="421" width="159" height="17" fill="white" opacity="0.9"/>
+<text x="540" y="432" font-size="10" text-anchor="middle" fill="#000000">5. pay(session, PayRequest)</text>
+<polyline points="750,500 960,500" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M948 494 L960 500 L948 506 Z" fill="#000000" stroke="#000000"/>
+<rect x="677" y="468" width="355" height="30" fill="white" opacity="0.9"/>
+<text x="855" y="479" font-size="10" text-anchor="middle" fill="#000000">6. one transaction: SELECT ... FOR UPDATE on the account,</text>
+<text x="855" y="492" font-size="10" text-anchor="middle" fill="#000000">reserve amount, insert payment RESERVED  [402 if insufficient]</text>
+<polyline points="750,550 1380,550" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1368 544 L1380 550 L1368 556 Z" fill="#000000" stroke="#000000"/>
+<rect x="918" y="531" width="293" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="542" font-size="10" text-anchor="middle" fill="#000000">7. command(UNLOCK_CHARGER, charger-07, {paymentId})</text>
+<polyline points="1380,600 1420,600 1420,620 1380,620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1392 626 L1380 620 L1392 614 Z" fill="#000000" stroke="#000000"/>
+<polyline points="750,690 960,690" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M948 684 L960 690 L948 696 Z" fill="#000000" stroke="#000000"/>
+<rect x="730" y="671" width="248" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="682" font-size="10" text-anchor="middle" fill="#000000">9. store command text and cmdId; state SENT</text>
+<polyline points="750,740 1380,740" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1368 734 L1380 740 L1368 746 Z" fill="#000000" stroke="#000000"/>
+<rect x="1010" y="721" width="108" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="732" font-size="10" text-anchor="middle" fill="#000000">10. send(envelope)</text>
+<polyline points="1380,790 1590,790" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1578 784 L1590 790 L1578 796 Z" fill="#000000" stroke="#000000"/>
+<rect x="1307" y="771" width="355" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="782" font-size="10" text-anchor="middle" fill="#000000">11. signed Envelope, one JSON line, mutual TLS 1.3 (port 9443)</text>
+<polyline points="1590,880 1630,880 1630,900 1590,900" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1602 906 L1590 900 L1602 894 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1590,960 1630,960 1630,980 1590,980" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1602 986 L1590 980 L1602 974 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1590,1050 1800,1050" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1788 1044 L1800 1050 L1788 1056 Z" fill="#000000" stroke="#000000"/>
+<rect x="1523" y="1018" width="344" height="30" fill="white" opacity="0.9"/>
+<text x="1695" y="1029" font-size="10" text-anchor="middle" fill="#000000">14. checkRBAC: checkToken(e, peer): token signature, expiry,</text>
+<text x="1695" y="1042" font-size="10" text-anchor="middle" fill="#000000">subject = keyId, scope UNLOCK_CHARGER:charger-*</text>
+<polyline points="1590,1110 1800,1110" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1788 1104 L1800 1110 L1788 1116 Z" fill="#000000" stroke="#000000"/>
+<rect x="1539" y="1078" width="310" height="30" fill="white" opacity="0.9"/>
+<text x="1695" y="1089" font-size="10" text-anchor="middle" fill="#000000">15. validateNonceAndSignature: checkSignature(e); then</text>
+<text x="1695" y="1102" font-size="10" text-anchor="middle" fill="#000000">ReplayGuard.accept(keyId, nonce, seq, ts, now)</text>
+<polyline points="1590,1160 1630,1160 1630,1180 1590,1180" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1602 1186 L1590 1180 L1602 1174 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1590,1250 2010,1250" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1998 1244 L2010 1250 L1998 1256 Z" fill="#000000" stroke="#000000"/>
+<rect x="1664" y="1231" width="271" height="17" fill="white" opacity="0.9"/>
+<text x="1800" y="1242" font-size="10" text-anchor="middle" fill="#000000">17. begin(paymentId, command)  (durable marker)</text>
+<polyline points="1590,1300 2220,1300" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2208 1294 L2220 1300 L2208 1306 Z" fill="#000000" stroke="#000000"/>
+<rect x="1721" y="1281" width="366" height="17" fill="white" opacity="0.9"/>
+<text x="1905" y="1292" font-size="10" text-anchor="middle" fill="#000000">18. command.execute(CityController): unlockCharger("charger-07")</text>
+<polyline points="1590,1350 2430,1350" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2418 1344 L2430 1350 L2418 1356 Z" fill="#000000" stroke="#000000"/>
+<rect x="1798" y="1331" width="422" height="17" fill="white" opacity="0.9"/>
+<text x="2010" y="1342" font-size="10" text-anchor="middle" fill="#000000">19. append(EXECUTED record, priority = false): idx  (returns when on disk)</text>
+<polyline points="1590,1400 1630,1400 1630,1420 1590,1420" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1602 1426 L1590 1420 L1602 1414 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1590,1490 2010,1490" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1998 1484 L2010 1490 L1998 1496 Z" fill="#000000" stroke="#000000"/>
+<rect x="1689" y="1471" width="220" height="17" fill="white" opacity="0.9"/>
+<text x="1800" y="1482" font-size="10" text-anchor="middle" fill="#000000">21. put(paymentId, receipt)  (durable)</text>
+<polyline points="1590,1540 1380,1540" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1388 1544 L1380 1540 L1388 1536 " fill="#000000" stroke="#000000"/>
+<rect x="1430" y="1521" width="108" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="1532" font-size="10" text-anchor="middle" fill="#000000">22. signed Receipt</text>
+<polyline points="1380,1590 1420,1590 1420,1610 1380,1610" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1392 1616 L1380 1610 L1392 1604 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1380,1670 750,1670" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M758 1674 L750 1670 L758 1666 " fill="#000000" stroke="#000000"/>
+<rect x="1005" y="1651" width="120" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="1662" font-size="10" text-anchor="middle" fill="#000000">24. Receipt EXECUTED</text>
+<polyline points="750,1720 960,1720" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M948 1714 L960 1720 L948 1726 Z" fill="#000000" stroke="#000000"/>
+<rect x="627" y="1701" width="456" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="1712" font-size="10" text-anchor="middle" fill="#000000">25. one transaction: balance and reservation down by the amount; state COMMITTED</text>
+<polyline points="750,1770 330,1770" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M338 1774 L330 1770 L338 1766 " fill="#000000" stroke="#000000"/>
+<rect x="432" y="1751" width="215" height="17" fill="white" opacity="0.9"/>
+<text x="540" y="1762" font-size="10" text-anchor="middle" fill="#000000">26. PaymentResult(COMMITTED, receipt)</text>
+<polyline points="330,1820 120,1820" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M128 1824 L120 1820 L128 1816 " fill="#000000" stroke="#000000"/>
+<rect x="92" y="1801" width="265" height="17" fill="white" opacity="0.9"/>
+<text x="225" y="1812" font-size="10" text-anchor="middle" fill="#000000">27. 200 {paymentId, state: COMMITTED, receipt}</text>
+<polyline points="1380,1940 750,1940" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M758 1944 L750 1940 L758 1936 " fill="#B85450" stroke="#B85450"/>
+<rect x="853" y="1921" width="422" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="1932" font-size="10" text-anchor="middle" fill="#B85450">28. IOException: no reply, timeout or unverifiable reply (outcome unknown)</text>
+<polyline points="750,1990 960,1990" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M948 1984 L960 1990 L948 1996 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="705" y="1971" width="299" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="1982" font-size="10" text-anchor="middle" fill="#B85450">29. state PENDING_RECONCILE; the funds stay reserved</text>
+<polyline points="750,2040 330,2040" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M338 2044 L330 2040 L338 2036 " fill="#B85450" stroke="#B85450"/>
+<rect x="435" y="2021" width="209" height="17" fill="white" opacity="0.9"/>
+<text x="540" y="2032" font-size="10" text-anchor="middle" fill="#B85450">30. PaymentResult(PENDING_RECONCILE)</text>
+<polyline points="330,2090 120,2090" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M128 2094 L120 2090 L128 2086 " fill="#B85450" stroke="#B85450"/>
+<rect x="95" y="2071" width="260" height="17" fill="white" opacity="0.9"/>
+<text x="225" y="2082" font-size="10" text-anchor="middle" fill="#B85450">31. 202 {paymentId, state: PENDING_RECONCILE}</text>
+<polyline points="1170,2140 960,2140" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M972 2146 L960 2140 L972 2134 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="839" y="2121" width="450" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="2132" font-size="10" text-anchor="middle" fill="#B85450">32. runOnce(): payments that are due (PENDING_RECONCILE, stale SENT / RESERVED)</text>
+<polyline points="1170,2190 1380,2190" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M1368 2184 L1380 2190 L1368 2196 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="1195" y="2171" width="159" height="17" fill="white" opacity="0.9"/>
+<text x="1275" y="2182" font-size="10" text-anchor="middle" fill="#B85450">33. queryOutcome(paymentId)</text>
+<polyline points="1380,2240 1590,2240" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M1578 2234 L1590 2240 L1578 2246 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="1296" y="2221" width="377" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="2232" font-size="10" text-anchor="middle" fill="#B85450">34. signed QUERY_OUTCOME envelope (same verification steps 1 to 4)</text>
+<polyline points="1590,2290 2010,2290" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M1998 2284 L2010 2290 L1998 2296 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="1742" y="2271" width="114" height="17" fill="white" opacity="0.9"/>
+<text x="1800" y="2282" font-size="10" text-anchor="middle" fill="#B85450">35. find(paymentId)</text>
+<polyline points="1590,2340 1380,2340" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1388 2344 L1380 2340 L1388 2336 " fill="#B85450" stroke="#B85450"/>
+<rect x="1287" y="2321" width="394" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="2332" font-size="10" text-anchor="middle" fill="#B85450">36. stored EXECUTED receipt  |  UNKNOWN_PAYMENT  |  IN_DOUBT (signed)</text>
+<polyline points="1380,2390 1170,2390" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1178 2394 L1170 2390 L1178 2386 " fill="#B85450" stroke="#B85450"/>
+<rect x="1240" y="2371" width="69" height="17" fill="white" opacity="0.9"/>
+<text x="1275" y="2382" font-size="10" text-anchor="middle" fill="#B85450">37. Receipt</text>
+<polyline points="1170,2440 750,2440" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M762 2446 L750 2440 L762 2434 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="844" y="2421" width="232" height="17" fill="white" opacity="0.9"/>
+<text x="960" y="2432" font-size="10" text-anchor="middle" fill="#B85450">38. EXECUTED for this payment id: commit</text>
+<polyline points="750,2490 960,2490" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M948 2484 L960 2490 L948 2496 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="685" y="2471" width="338" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="2482" font-size="10" text-anchor="middle" fill="#B85450">39. state COMMITTED (the charger was unlocked exactly once)</text>
+<polyline points="120,150 120,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="330,150 330,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="540,150 540,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="750,150 750,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="960,150 960,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1170,150 1170,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1380,150 1380,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1590,150 1590,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1800,150 1800,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="2010,150 2010,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="2220,150 2220,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="2430,150 2430,2560" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+</svg>

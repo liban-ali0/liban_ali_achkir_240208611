@@ -1,0 +1,149 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Template-Method-pattern:-SecureCommandProcessor.process()" name="Template Method pattern: SecureCommandProcessor.process()">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1800" pageHeight="1050" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="SecurityGateway" value="&lt;b&gt;SecurityGateway&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="200" width="310" height="200" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityGateway.attrs" value="- Holder.INSTANCE: SecurityGateway {static}&lt;br&gt;- trust: Trust(keys, authority) {volatile}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityGateway">
+     <mxGeometry x="0" y="26" width="310" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityGateway.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecurityGateway">
+     <mxGeometry x="0" y="66" width="310" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecurityGateway.ops" value="- SecurityGateway()&lt;br&gt;+ getInstance(): SecurityGateway {static}&lt;br&gt;+ init(keys: KeyRegistry, authority: PublicKey)&lt;br&gt;+ verifyToken(e, peer): CapabilityToken&lt;br&gt;+ checkToken(e, peer): CapabilityToken&lt;br&gt;+ checkSignature(e: Envelope)&lt;br&gt;+ resetForTests()" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecurityGateway">
+     <mxGeometry x="0" y="74" width="310" height="126" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor" value="&lt;i&gt;{abstract}&lt;/i&gt;&lt;br&gt;&lt;i&gt;«AbstractClass»&lt;/i&gt;&lt;br&gt;&lt;b&gt;&lt;i&gt;SecureCommandProcessor&lt;/i&gt;&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFE6CC;strokeColor=#D79B00;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="460" y="200" width="380" height="420" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.attrs" value="- replay: ReplayGuard&lt;br&gt;- audit: AuditLog&lt;br&gt;- receiptKey: PrivateKey&lt;br&gt;- allowedPeers: Set&amp;lt;InetAddress&amp;gt;&lt;br&gt;- listener: RejectionListener" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="58" width="380" height="88" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="146" width="380" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.ops" value="+ process(line, peer): String {final}  // template method&lt;br&gt;# verifyTransportSession(peer)  // step 1&lt;br&gt;# checkRBAC(e, peer)  // step 3 (after strict parse)&lt;br&gt;# validateNonceAndSignature(e)  // step 4&lt;br&gt;# executeAndAudit(e, cmdHash, peer): String  // step 5&lt;br&gt;# allowedPeerCns(): Set&amp;lt;String&amp;gt; {abstract}&lt;br&gt;# allowedTypes(): Set&amp;lt;String&amp;gt; {abstract}&lt;br&gt;# auditPriority(): boolean  // hook&lt;br&gt;# idempotencyKey(e): String  // hook&lt;br&gt;# hasRecordedOutcome(e): boolean  // hook&lt;br&gt;# answerWithoutActuation(e, cmdHash, peer): String  // hook&lt;br&gt;# beforeActuation(e, command)  // hook&lt;br&gt;# afterActuation(e, receipt)  // hook&lt;br&gt;# receipt(...): Receipt {final}&lt;br&gt;# audit(...): long {final}&lt;br&gt;+ setRejectionListener(l) {final}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="154" width="380" height="266" as="geometry"/>
+    </mxCell>
+    <mxCell id="ReplayGuard" value="&lt;b&gt;ReplayGuard&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="950" y="200" width="260" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="ReplayGuard.attrs" value="windowMs: long&lt;br&gt;seqWindow: int&lt;br&gt;per issuer: nonces, highest seq, bitmap" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ReplayGuard">
+     <mxGeometry x="0" y="26" width="260" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="ReplayGuard.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ReplayGuard">
+     <mxGeometry x="0" y="82" width="260" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ReplayGuard.ops" value="+ accept(issuer, nonce, seq, ts, nowMs)&lt;br&gt;+ flush()" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ReplayGuard">
+     <mxGeometry x="0" y="90" width="260" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditLog" value="&lt;b&gt;AuditLog&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1320" y="200" width="220" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditLog.attrs" value="line: idx|ts|prevHash|record|hash&lt;br&gt;one writer thread, two queues&lt;br&gt;checkpointEvery, checkpointMs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AuditLog">
+     <mxGeometry x="0" y="26" width="220" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditLog.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="AuditLog">
+     <mxGeometry x="0" y="82" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="AuditLog.ops" value="+ append(record, priority): long&lt;br&gt;+ lastIdx(): long&lt;br&gt;+ queued(): int&lt;br&gt;+ close()" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="AuditLog">
+     <mxGeometry x="0" y="90" width="220" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="OutcomeStore" value="&lt;b&gt;OutcomeStore&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="730" width="240" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="OutcomeStore.attrs" value="journal: BEGIN / DONE per paymentId" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="OutcomeStore">
+     <mxGeometry x="0" y="26" width="240" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="OutcomeStore.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="OutcomeStore">
+     <mxGeometry x="0" y="50" width="240" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="OutcomeStore.ops" value="+ find(paymentId): Optional&amp;lt;Receipt&amp;gt;&lt;br&gt;+ inDoubt(paymentId): boolean&lt;br&gt;+ begin(paymentId, command)&lt;br&gt;+ put(paymentId, r: Receipt)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="OutcomeStore">
+     <mxGeometry x="0" y="58" width="240" height="72" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentCommandProcessor" value="&lt;i&gt;«ConcreteClass»&lt;/i&gt;&lt;br&gt;&lt;b&gt;PaymentCommandProcessor&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFE6CC;strokeColor=#D79B00;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="390" y="730" width="310" height="260" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentCommandProcessor.attrs" value="- outcomes: OutcomeStore&lt;br&gt;listener 9443, peer CN banking" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="PaymentCommandProcessor">
+     <mxGeometry x="0" y="42" width="310" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentCommandProcessor.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="PaymentCommandProcessor">
+     <mxGeometry x="0" y="82" width="310" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentCommandProcessor.ops" value="# allowedPeerCns(): {banking}&lt;br&gt;# allowedTypes(): UNLOCK_CHARGER,&lt;br&gt;    OPEN_TRANSIT_GATE, THROTTLE_METER,&lt;br&gt;    QUERY_OUTCOME&lt;br&gt;# checkRBAC(e, peer)&lt;br&gt;# idempotencyKey(e): paymentId&lt;br&gt;# hasRecordedOutcome(e)&lt;br&gt;# answerWithoutActuation(...)&lt;br&gt;# beforeActuation(e, command)  // BEGIN marker&lt;br&gt;# afterActuation(e, receipt)  // DONE + receipt" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="PaymentCommandProcessor">
+     <mxGeometry x="0" y="90" width="310" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyCommandProcessor" value="&lt;i&gt;«ConcreteClass»&lt;/i&gt;&lt;br&gt;&lt;b&gt;EmergencyCommandProcessor&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFE6CC;strokeColor=#D79B00;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="810" y="730" width="280" height="180" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyCommandProcessor.attrs" value="listener 9444, peer CN emergency | monitor" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmergencyCommandProcessor">
+     <mxGeometry x="0" y="42" width="280" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyCommandProcessor.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="EmergencyCommandProcessor">
+     <mxGeometry x="0" y="66" width="280" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyCommandProcessor.ops" value="# allowedPeerCns(): {emergency, monitor}&lt;br&gt;# allowedTypes(): EMERGENCY_OVERRIDE,&lt;br&gt;    TOGGLE_STREETLIGHT, GET_TELEMETRY&lt;br&gt;# auditPriority(): true&lt;br&gt;# answerWithoutActuation(...)  // telemetry&lt;br&gt;+ setAuditPriority(on)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmergencyCommandProcessor">
+     <mxGeometry x="0" y="74" width="280" height="106" as="geometry"/>
+    </mxCell>
+    <mxCell id="TelemetryReply" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;b&gt;TelemetryReply&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1200" y="730" width="220" height="230" as="geometry"/>
+    </mxCell>
+    <mxCell id="TelemetryReply.attrs" value="cmdId: String&lt;br&gt;cmdHash: String&lt;br&gt;status: String&lt;br&gt;readings: Map&amp;lt;String, Object&amp;gt;&lt;br&gt;auditIdx: long&lt;br&gt;ts: long&lt;br&gt;sig: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="TelemetryReply">
+     <mxGeometry x="0" y="42" width="220" height="120" as="geometry"/>
+    </mxCell>
+    <mxCell id="TelemetryReply.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="TelemetryReply">
+     <mxGeometry x="0" y="162" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="TelemetryReply.ops" value="+ create(..., key: PrivateKey)&lt;br&gt;+ verify(key: PublicKey): boolean&lt;br&gt;+ toJson(): String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="TelemetryReply">
+     <mxGeometry x="0" y="170" width="220" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;b&gt;RejectionListener&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1530" y="730" width="210" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="RejectionListener">
+     <mxGeometry x="0" y="42" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="RejectionListener.ops" value="+ onRejected(processor, reason,&lt;br&gt;    detail, peer: PeerInfo)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="RejectionListener">
+     <mxGeometry x="0" y="50" width="210" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;Template Method pattern: SecureCommandProcessor.process()&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="note" value="&lt;b&gt;Intent here.&lt;/b&gt; The order of the security checks is fixed once, in a final method, so no listener can skip a check or run one late: verifyTransportSession (1), strict parse (2), checkRBAC (3), validateNonceAndSignature (4, signature before replay state), executeAndAudit (5). Every outcome, executed or refused, is audited and answered with a signed receipt.&lt;br&gt;&lt;b&gt;Roles.&lt;/b&gt; AbstractClass = SecureCommandProcessor; template method = process() {final}; primitive operations = allowedPeerCns(), allowedTypes(); hooks = auditPriority(), idempotencyKey(), hasRecordedOutcome(), answerWithoutActuation(), beforeActuation(), afterActuation(). ConcreteClass = PaymentCommandProcessor (listener 9443: idempotency per payment id, QUERY_OUTCOME) and EmergencyCommandProcessor (listener 9444: priority audit, GET_TELEMETRY).&lt;br&gt;Orange = Template Method participants; white = collaborators." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=16;fontSize=11;fillColor=#FFF6EA;strokeColor=#D79B00;" vertex="1" parent="1">
+     <mxGeometry x="40" y="60" width="1700" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.258065;exitY=0;exitDx=0;exitDy=0;entryX=0.0263158;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="PaymentCommandProcessor" target="SecureCommandProcessor">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0357143;exitY=0;exitDx=0;exitDy=0;entryX=0.947368;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="EmergencyCommandProcessor" target="SecureCommandProcessor">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e3" value="checkToken,&lt;br&gt;checkSignature" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.0238095;exitDx=0;exitDy=0;entryX=1;entryY=0.05;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="SecurityGateway">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e4" value="accept()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0238095;exitDx=0;exitDy=0;entryX=0;entryY=0.0769231;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="ReplayGuard">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e5" value="listener" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.97619;exitDx=0;exitDy=0;entryX=0.047619;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="RejectionListener">
+     <mxGeometry x="-0.146" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1540" y="610"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e6" value="idempotency" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.0384615;exitDx=0;exitDy=0;entryX=1;entryY=0.0769231;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="PaymentCommandProcessor" target="OutcomeStore">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e7" value="«create»" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0555556;exitDx=0;exitDy=0;entryX=0;entryY=0.0434783;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="EmergencyCommandProcessor" target="TelemetryReply">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e8" value="append()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.380952;exitDx=0;exitDy=0;entryX=0;entryY=0.941176;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="AuditLog">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>

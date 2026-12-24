@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1020" viewBox="0 0 1520 1020" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="200" width="310" height="180" fill="#FFFFFF" stroke="#333333"/>
+<line x1="40" y1="226" x2="350" y2="226" stroke="#333333"/>
+<text x="195" y="217" font-size="12" text-anchor="middle">PaymentService</text>
+<text x="46" y="241" font-size="11">FINAL_REASONS: Set&lt;String&gt;</text>
+<text x="46" y="255" font-size="11">states: RESERVED, SENT, COMMITTED,</text>
+<text x="46" y="269" font-size="11">  RELEASED, PENDING_RECONCILE</text>
+<line x1="40" y1="286" x2="350" y2="286" stroke="#000"/>
+<text x="46" y="290" font-size="12"></text>
+<text x="46" y="305" font-size="11">+ pay(s: Session, q: PayRequest): PaymentResult</text>
+<text x="46" y="319" font-size="11">+ find(s, paymentId): Optional&lt;PaymentResult&gt;</text>
+<text x="46" y="333" font-size="11">+ balance(s): Balance</text>
+<text x="46" y="347" font-size="11">+ history(s): List&lt;HistoryEntry&gt;</text>
+<text x="46" y="361" font-size="11">+ refundState(paymentId): String</text>
+<rect x="460" y="200" width="290" height="150" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="460" y1="258" x2="750" y2="258" stroke="#82B366"/>
+<text x="605" y="217" font-size="12" text-anchor="middle">«interface»</text>
+<text x="605" y="232" font-size="12" text-anchor="middle">«Target»</text>
+<text x="605" y="247" font-size="12" text-anchor="middle">CryptoPaymentProvider</text>
+<text x="466" y="273" font-size="11">Quote(quoteId, asset, assetUnits, expiresTs)</text>
+<text x="466" y="287" font-size="11">Settlement(quoteId, confirmed)</text>
+<line x1="460" y1="302" x2="750" y2="302" stroke="#000"/>
+<text x="466" y="306" font-size="12"></text>
+<text x="466" y="321" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="466" y="335" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<rect x="860" y="200" width="270" height="110" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="860" y1="258" x2="1130" y2="258" stroke="#82B366"/>
+<text x="995" y="217" font-size="12" text-anchor="middle">«interface»</text>
+<text x="995" y="232" font-size="12" text-anchor="middle">«Adaptee (untrusted)»</text>
+<text x="995" y="247" font-size="12" text-anchor="middle">ThirdPartyCryptoApi</text>
+<line x1="860" y1="262" x2="1130" y2="262" stroke="#000"/>
+<text x="866" y="266" font-size="12"></text>
+<text x="866" y="281" font-size="11">+ call(method, rawArgs): String</text>
+<text x="866" y="295" font-size="11">    // "OK;key=value;..." or "ERR;reason"</text>
+<rect x="40" y="490" width="340" height="170" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="40" y1="532" x2="380" y2="532" stroke="#82B366"/>
+<text x="210" y="507" font-size="12" text-anchor="middle">«Client side: remote Target»</text>
+<text x="210" y="522" font-size="12" text-anchor="middle">CryptoClient</text>
+<text x="46" y="547" font-size="11">TIMEOUT_MS = 100</text>
+<text x="46" y="561" font-size="11">circuit breaker</text>
+<text x="46" y="575" font-size="11">re-validates every reply field</text>
+<line x1="40" y1="592" x2="380" y2="592" stroke="#000"/>
+<text x="46" y="596" font-size="12"></text>
+<text x="46" y="611" font-size="11">+ connect(ctx, local, remote): CryptoClient {static}</text>
+<text x="46" y="625" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="46" y="639" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<rect x="490" y="490" width="320" height="150" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="490" y1="532" x2="810" y2="532" stroke="#82B366"/>
+<text x="650" y="507" font-size="12" text-anchor="middle">«Adapter»</text>
+<text x="650" y="522" font-size="12" text-anchor="middle">CryptoGatewayAdapter</text>
+<text x="496" y="547" font-size="11">- api: ThirdPartyCryptoApi</text>
+<text x="496" y="561" font-size="11">- clockMs: LongSupplier</text>
+<line x1="490" y1="576" x2="810" y2="576" stroke="#000"/>
+<text x="496" y="580" font-size="12"></text>
+<text x="496" y="595" font-size="11">+ quote(asset, fiatMinor): Quote</text>
+<text x="496" y="609" font-size="11">+ settle(quoteId, txRef): Settlement</text>
+<text x="496" y="623" font-size="11">- call(method, args, fields): Map&lt;String, String&gt;</text>
+<rect x="920" y="490" width="210" height="130" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="920" y1="532" x2="1130" y2="532" stroke="#82B366"/>
+<text x="1025" y="507" font-size="12" text-anchor="middle">«Adaptee implementation»</text>
+<text x="1025" y="522" font-size="12" text-anchor="middle">SimulatedCryptoApi</text>
+<text x="926" y="547" font-size="11">assets: BTC, ETH, USDT</text>
+<text x="926" y="561" font-size="11">fault: Fault (test hook)</text>
+<line x1="920" y1="576" x2="1130" y2="576" stroke="#000"/>
+<text x="926" y="580" font-size="12"></text>
+<text x="926" y="595" font-size="11">+ call(method, rawArgs): String</text>
+<text x="926" y="609" font-size="11">+ setFault(fault)</text>
+<rect x="40" y="770" width="350" height="170" fill="#D5E8D4" stroke="#82B366"/>
+<line x1="40" y1="812" x2="390" y2="812" stroke="#82B366"/>
+<text x="215" y="787" font-size="12" text-anchor="middle">«Client (sandbox process)»</text>
+<text x="215" y="802" font-size="12" text-anchor="middle">CryptoMain</text>
+<text x="46" y="827" font-size="11">LineServer :9100, allowed CN banking</text>
+<text x="46" y="841" font-size="11">no command key, no token</text>
+<line x1="40" y1="856" x2="390" y2="856" stroke="#000"/>
+<text x="46" y="860" font-size="12"></text>
+<text x="46" y="875" font-size="11">+ handler(provider, faultTarget): LineHandler {static}</text>
+<text x="46" y="889" font-size="11">+ start()</text>
+<text x="46" y="903" font-size="11">+ stop()</text>
+<text x="46" y="917" font-size="11">+ main(args) {static}</text>
+<rect x="500" y="770" width="220" height="190" fill="#FFFFFF" stroke="#333333"/>
+<line x1="500" y1="812" x2="720" y2="812" stroke="#333333"/>
+<text x="610" y="787" font-size="12" text-anchor="middle">«utility»</text>
+<text x="610" y="802" font-size="12" text-anchor="middle">Sanitizer</text>
+<line x1="500" y1="816" x2="720" y2="816" stroke="#000"/>
+<text x="506" y="820" font-size="12"></text>
+<text x="506" y="835" font-size="11">+ asset(v): String</text>
+<text x="506" y="849" font-size="11">+ txRef(v): String</text>
+<text x="506" y="863" font-size="11">+ quoteId(v): String</text>
+<text x="506" y="877" font-size="11">+ fiatMinor(v): long</text>
+<text x="506" y="891" font-size="11">+ assetUnits(v): long</text>
+<text x="506" y="905" font-size="11">+ expiry(expiresTs, nowMs): long</text>
+<text x="506" y="919" font-size="11">+ reply(v): String</text>
+<text x="506" y="933" font-size="11">+ number(v): long</text>
+<rect x="830" y="770" width="260" height="100" fill="#FFFFFF" stroke="#333333"/>
+<line x1="830" y1="812" x2="1090" y2="812" stroke="#333333"/>
+<text x="960" y="787" font-size="12" text-anchor="middle">«exception»</text>
+<text x="960" y="802" font-size="12" text-anchor="middle">CryptoException</text>
+<text x="836" y="827" font-size="11">code: Code (BAD_REQUEST, BAD_REPLY, ...)</text>
+<line x1="830" y1="840" x2="1090" y2="840" stroke="#000"/>
+<text x="836" y="844" font-size="12"></text>
+<text x="836" y="859" font-size="11">+ code(): Code</text>
+<rect x="40" y="20" width="900" height="30" fill="none" stroke="none"/>
+<text x="46" y="41" font-size="16">Adapter pattern: CryptoGatewayAdapter in the crypto sandbox</text>
+<rect x="40" y="60" width="1420" height="110" fill="#F1F9F0" stroke="#82B366"/>
+<text x="46" y="75" font-size="11">Intent here. The third-party cryptocurrency API is stringly typed and untrusted. The adapter offers the bank a clean, typed interface and is the single place where every foreign reply is sanitised; anything unexpected becomes a</text>
+<text x="46" y="89" font-size="11">CryptoException.</text>
+<text x="46" y="103" font-size="11">Roles. Target = CryptoPaymentProvider. Adapter = CryptoGatewayAdapter. Adaptee = ThirdPartyCryptoApi (SimulatedCryptoApi stands in for the vendor). Clients = CryptoMain (hosts the adapter in the sandbox process, port 9100) and, across</text>
+<text x="46" y="117" font-size="11">the process boundary, CryptoClient, which implements the same Target inside the banking process (remote proxy with 100 ms deadline, circuit breaker and a second validation) so that PaymentService never sees the foreign API.</text>
+<text x="46" y="131" font-size="11">Green = Adapter participants; white = collaborators.</text>
+<polyline points="500,490 500,350" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M506 362 L500 350 L494 362 Z" fill="white" stroke="#000000"/>
+<polyline points="380,500 470,500 470,350" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M476 362 L470 350 L464 362 Z" fill="white" stroke="#000000"/>
+<polyline points="930,490 930,310" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M936 322 L930 310 L924 322 Z" fill="white" stroke="#000000"/>
+<polyline points="800,490 800,300 860,300" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M852 296 L860 300 L852 304 " fill="none" stroke="#000000"/>
+<rect x="776" y="386" width="47" height="17" fill="white" opacity="0.9"/>
+<text x="800" y="397" font-size="10" text-anchor="middle" fill="#000000">adaptee</text>
+<polyline points="510,640 510,770" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M506 762 L510 770 L514 762 " fill="none" stroke="#000000"/>
+<rect x="480" y="696" width="58" height="17" fill="white" opacity="0.9"/>
+<text x="510" y="707" font-size="10" text-anchor="middle" fill="#000000">validates</text>
+<polyline points="390,780 460,780 460,630 490,630" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M482 626 L490 630 L482 634 " fill="none" stroke="#000000"/>
+<rect x="407" y="771" width="36" height="17" fill="white" opacity="0.9"/>
+<text x="425" y="782" font-size="10" text-anchor="middle" fill="#000000">hosts</text>
+<polyline points="380,650 450,650 450,790 500,790" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M492 786 L500 790 L492 794 " fill="none" stroke="#000000"/>
+<rect x="412" y="739" width="75" height="17" fill="white" opacity="0.9"/>
+<text x="450" y="750" font-size="10" text-anchor="middle" fill="#000000">re-validates</text>
+<polyline points="50,660 50,770" fill="none" stroke="#B85450" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M46 762 L50 770 L54 762 " fill="none" stroke="#B85450"/>
+<rect x="23" y="700" width="52" height="30" fill="white" opacity="0.9"/>
+<text x="50" y="711" font-size="10" text-anchor="middle" fill="#B85450">«remote»</text>
+<text x="50" y="724" font-size="10" text-anchor="middle" fill="#B85450">TLS 9100</text>
+<polyline points="350,210 460,210" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M452 206 L460 210 L452 214 " fill="none" stroke="#000000"/>
+<rect x="359" y="201" width="92" height="17" fill="white" opacity="0.9"/>
+<text x="405" y="212" font-size="10" text-anchor="middle" fill="#000000">method = CRYPTO</text>
+</svg>

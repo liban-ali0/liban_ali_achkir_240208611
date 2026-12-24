@@ -1,0 +1,360 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1910" height="1030" viewBox="0 0 1910 1030" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="20" width="1100" height="50" fill="none" stroke="none"/>
+<text x="46" y="39" font-size="15">GUI mock-up: network security and performance monitor (Swing dashboard, 1440 x 900)</text>
+<text x="46" y="57" font-size="15">Same regions as gui/DashboardPanel.java. All values are illustrative placeholders, not measurements.</text>
+<rect x="40" y="90" width="1410" height="900" fill="#F2F4F7" stroke="#667085"/>
+<text x="745" y="544" font-size="12" text-anchor="middle"></text>
+<rect x="60" y="100" width="330" height="40" fill="none" stroke="none"/>
+<text x="66" y="127" font-size="18">DigiBank / SmartCity bridge</text>
+<rect x="390" y="100" width="400" height="40" fill="none" stroke="none"/>
+<text x="396" y="125" font-size="13">Network security and performance monitor</text>
+<rect x="1000" y="105" width="260" height="30" fill="#FEF0C7" stroke="#F79009"/>
+<text x="1130" y="124" font-size="12" text-anchor="middle">⚠ 3 conditions need attention</text>
+<rect x="1270" y="100" width="160" height="40" fill="none" stroke="none"/>
+<text x="1350" y="124" font-size="12" text-anchor="middle">yyyy-MM-dd  HH:mm:ss</text>
+<rect x="60" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="66" y="199" font-size="12">Latency p50</text>
+<text x="66" y="214" font-size="12">000 ms</text>
+<text x="66" y="229" font-size="12">median</text>
+<rect x="210" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="216" y="199" font-size="12">Latency p95</text>
+<text x="216" y="214" font-size="12">000 ms</text>
+<text x="216" y="229" font-size="12">✔ within 250 ms</text>
+<rect x="360" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="366" y="199" font-size="12">Latency p99</text>
+<text x="366" y="214" font-size="12">000 ms</text>
+<text x="366" y="229" font-size="12">tail</text>
+<rect x="520" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="526" y="199" font-size="12">Offered</text>
+<text x="526" y="214" font-size="12">000 req/s</text>
+<text x="526" y="229" font-size="12">at the public API</text>
+<rect x="670" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="676" y="199" font-size="12">Successful</text>
+<text x="676" y="214" font-size="12">000 req/s</text>
+<text x="676" y="229" font-size="12">00% of offered</text>
+<rect x="830" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="836" y="199" font-size="12">Error rate</text>
+<text x="836" y="214" font-size="12">0.00 %</text>
+<text x="836" y="229" font-size="12">failed / offered</text>
+<rect x="980" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="986" y="199" font-size="12">Legit. rejected</text>
+<text x="986" y="214" font-size="12">0.0 %</text>
+<text x="986" y="229" font-size="12">429 and 503</text>
+<rect x="1140" y="150" width="140" height="120" fill="#FEF0C7" stroke="#F79009"/>
+<text x="1146" y="199" font-size="12">Emergency avail.</text>
+<text x="1146" y="214" font-size="12">00.00 %</text>
+<text x="1146" y="229" font-size="12">⚠ below 99.5%</text>
+<rect x="1290" y="150" width="140" height="120" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="1296" y="199" font-size="12">Telemetry avail.</text>
+<text x="1296" y="214" font-size="12">000.00 %</text>
+<text x="1296" y="229" font-size="12">✔ meets 99.5%</text>
+<rect x="60" y="280" width="680" height="310" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="66" y="297" font-size="13">Payment latency  ms, last 120 s</text>
+<rect x="460" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="466" y="298" font-size="10">── p50</text>
+<rect x="550" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="556" y="298" font-size="10">── p95</text>
+<rect x="640" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="646" y="298" font-size="10">── p99</text>
+<rect x="120" y="330" width="520" height="220" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="126" y="347" font-size="13"></text>
+<rect x="70" y="540" width="40" height="20" fill="none" stroke="none"/>
+<text x="90" y="553" font-size="10" text-anchor="middle">0</text>
+<rect x="70" y="467" width="40" height="20" fill="none" stroke="none"/>
+<text x="90" y="480" font-size="10" text-anchor="middle">200</text>
+<rect x="70" y="394" width="40" height="20" fill="none" stroke="none"/>
+<text x="90" y="407" font-size="10" text-anchor="middle">400</text>
+<rect x="70" y="320" width="40" height="20" fill="none" stroke="none"/>
+<text x="90" y="333" font-size="10" text-anchor="middle">600</text>
+<rect x="90" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="120" y="573" font-size="10" text-anchor="middle">-120 s</text>
+<rect x="220" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="250" y="573" font-size="10" text-anchor="middle">-90 s</text>
+<rect x="350" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="380" y="573" font-size="10" text-anchor="middle">-60 s</text>
+<rect x="480" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="510" y="573" font-size="10" text-anchor="middle">-30 s</text>
+<rect x="610" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="640" y="573" font-size="10" text-anchor="middle">now</text>
+<rect x="650" y="505" width="90" height="20" fill="none" stroke="none"/>
+<text x="656" y="518" font-size="10">p50 000</text>
+<rect x="650" y="439" width="90" height="20" fill="none" stroke="none"/>
+<text x="656" y="452" font-size="10">p95 000</text>
+<rect x="650" y="373" width="90" height="20" fill="none" stroke="none"/>
+<text x="656" y="386" font-size="10">p99 000</text>
+<rect x="750" y="280" width="680" height="310" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="756" y="297" font-size="13">Throughput  requests/s, last 120 s</text>
+<rect x="1150" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="1156" y="298" font-size="10">── offered</text>
+<rect x="1240" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="1246" y="298" font-size="10">── successful</text>
+<rect x="1330" y="285" width="90" height="20" fill="none" stroke="none"/>
+<text x="1336" y="298" font-size="10">── rejected</text>
+<rect x="810" y="330" width="520" height="220" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="816" y="347" font-size="13"></text>
+<rect x="760" y="540" width="40" height="20" fill="none" stroke="none"/>
+<text x="780" y="553" font-size="10" text-anchor="middle">0</text>
+<rect x="760" y="467" width="40" height="20" fill="none" stroke="none"/>
+<text x="780" y="480" font-size="10" text-anchor="middle">200</text>
+<rect x="760" y="394" width="40" height="20" fill="none" stroke="none"/>
+<text x="780" y="407" font-size="10" text-anchor="middle">400</text>
+<rect x="760" y="320" width="40" height="20" fill="none" stroke="none"/>
+<text x="780" y="333" font-size="10" text-anchor="middle">600</text>
+<rect x="780" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="810" y="573" font-size="10" text-anchor="middle">-120 s</text>
+<rect x="910" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="940" y="573" font-size="10" text-anchor="middle">-90 s</text>
+<rect x="1040" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="1070" y="573" font-size="10" text-anchor="middle">-60 s</text>
+<rect x="1170" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="1200" y="573" font-size="10" text-anchor="middle">-30 s</text>
+<rect x="1300" y="560" width="60" height="20" fill="none" stroke="none"/>
+<text x="1330" y="573" font-size="10" text-anchor="middle">now</text>
+<rect x="1340" y="351" width="90" height="20" fill="none" stroke="none"/>
+<text x="1346" y="364" font-size="10">offered 000</text>
+<rect x="1340" y="461" width="90" height="20" fill="none" stroke="none"/>
+<text x="1346" y="474" font-size="10">successful 000</text>
+<rect x="1340" y="430" width="90" height="20" fill="none" stroke="none"/>
+<text x="1346" y="443" font-size="10">rejected 000</text>
+<rect x="60" y="600" width="470" height="260" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="66" y="617" font-size="13">Zones</text>
+<rect x="290" y="605" width="230" height="26" fill="none" stroke="none"/>
+<text x="405" y="622" font-size="11" text-anchor="middle">stale after 3 s, down after 10 s</text>
+<rect x="60" y="640" width="470" height="44" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="295" y="666" font-size="12" text-anchor="middle"></text>
+<rect x="70" y="642" width="120" height="40" fill="none" stroke="none"/>
+<text x="76" y="659" font-size="12">✔ banking</text>
+<text x="76" y="674" font-size="12">    DMZ</text>
+<rect x="190" y="642" width="170" height="40" fill="none" stroke="none"/>
+<text x="196" y="659" font-size="11">127.0.10.1:8443</text>
+<text x="196" y="673" font-size="11">queue depth 00</text>
+<rect x="360" y="642" width="80" height="40" fill="none" stroke="none"/>
+<text x="366" y="659" font-size="11">UP</text>
+<text x="366" y="673" font-size="11">0.0 s ago</text>
+<rect x="440" y="642" width="85" height="40" fill="none" stroke="none"/>
+<text x="446" y="659" font-size="10">data</text>
+<text x="446" y="672" font-size="10">trusted</text>
+<rect x="60" y="684" width="470" height="44" fill="#FEF0C7" stroke="#EAECF0"/>
+<text x="295" y="710" font-size="12" text-anchor="middle"></text>
+<rect x="70" y="686" width="120" height="40" fill="none" stroke="none"/>
+<text x="76" y="703" font-size="12">⚠ crypto</text>
+<text x="76" y="718" font-size="12">    Sandbox</text>
+<rect x="190" y="686" width="170" height="40" fill="none" stroke="none"/>
+<text x="196" y="703" font-size="11">127.0.30.1:9100</text>
+<text x="196" y="717" font-size="11">third-party code</text>
+<rect x="360" y="686" width="80" height="40" fill="none" stroke="none"/>
+<text x="366" y="703" font-size="11">STALE</text>
+<text x="366" y="717" font-size="11">0.0 s ago</text>
+<rect x="440" y="686" width="85" height="40" fill="none" stroke="none"/>
+<text x="446" y="703" font-size="10">data</text>
+<text x="446" y="716" font-size="10">UNTRUSTED</text>
+<rect x="60" y="728" width="470" height="44" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="295" y="754" font-size="12" text-anchor="middle"></text>
+<rect x="70" y="730" width="120" height="40" fill="none" stroke="none"/>
+<text x="76" y="747" font-size="12">✔ city</text>
+<text x="76" y="762" font-size="12">    OT</text>
+<rect x="190" y="730" width="170" height="40" fill="none" stroke="none"/>
+<text x="196" y="747" font-size="11">127.0.40.1:9443, 9444</text>
+<text x="196" y="761" font-size="11">command p95 0.0 ms</text>
+<rect x="360" y="730" width="80" height="40" fill="none" stroke="none"/>
+<text x="366" y="747" font-size="11">UP</text>
+<text x="366" y="761" font-size="11">0.0 s ago</text>
+<rect x="440" y="730" width="85" height="40" fill="none" stroke="none"/>
+<text x="446" y="747" font-size="10">data</text>
+<text x="446" y="760" font-size="10">trusted</text>
+<rect x="60" y="772" width="470" height="44" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="295" y="798" font-size="12" text-anchor="middle"></text>
+<rect x="70" y="774" width="120" height="40" fill="none" stroke="none"/>
+<text x="76" y="791" font-size="12">✔ emergency</text>
+<text x="76" y="806" font-size="12">    Safety</text>
+<rect x="190" y="774" width="170" height="40" fill="none" stroke="none"/>
+<text x="196" y="791" font-size="11">127.0.20.1:9543</text>
+<text x="196" y="805" font-size="11">priority path</text>
+<rect x="360" y="774" width="80" height="40" fill="none" stroke="none"/>
+<text x="366" y="791" font-size="11">UP</text>
+<text x="366" y="805" font-size="11">0.0 s ago</text>
+<rect x="440" y="774" width="85" height="40" fill="none" stroke="none"/>
+<text x="446" y="791" font-size="10">data</text>
+<text x="446" y="804" font-size="10">trusted</text>
+<rect x="60" y="816" width="470" height="44" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="295" y="842" font-size="12" text-anchor="middle"></text>
+<rect x="70" y="818" width="120" height="40" fill="none" stroke="none"/>
+<text x="76" y="835" font-size="12">✔ monitor</text>
+<text x="76" y="850" font-size="12">    Management</text>
+<rect x="190" y="818" width="170" height="40" fill="none" stroke="none"/>
+<text x="196" y="835" font-size="11">127.0.50.1:9700, 9701</text>
+<text x="196" y="849" font-size="11">datagrams 0,000</text>
+<rect x="360" y="818" width="80" height="40" fill="none" stroke="none"/>
+<text x="366" y="835" font-size="11">UP</text>
+<text x="366" y="849" font-size="11">0.0 s ago</text>
+<rect x="440" y="818" width="85" height="40" fill="none" stroke="none"/>
+<text x="446" y="835" font-size="10">data</text>
+<text x="446" y="848" font-size="10">trusted</text>
+<rect x="60" y="870" width="470" height="100" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="66" y="887" font-size="13">Audit trail</text>
+<rect x="70" y="900" width="120" height="20" fill="none" stroke="none"/>
+<text x="76" y="913" font-size="10">Last record</text>
+<rect x="70" y="922" width="120" height="36" fill="none" stroke="none"/>
+<text x="76" y="946" font-size="16">#00,000</text>
+<rect x="190" y="900" width="180" height="20" fill="none" stroke="none"/>
+<text x="196" y="913" font-size="10">Witnessed checkpoint</text>
+<rect x="190" y="922" width="180" height="36" fill="none" stroke="none"/>
+<text x="196" y="946" font-size="16">#00,000 0.0 s ago</text>
+<rect x="370" y="900" width="160" height="20" fill="none" stroke="none"/>
+<text x="376" y="913" font-size="10">Verifier</text>
+<rect x="370" y="922" width="160" height="36" fill="none" stroke="none"/>
+<text x="376" y="945" font-size="13">✔ OK | MISMATCH</text>
+<rect x="540" y="600" width="890" height="370" fill="#FFFFFF" stroke="#D0D5DD"/>
+<text x="546" y="617" font-size="13">Intrusion alerts  newest first, 00 kept</text>
+<rect x="960" y="605" width="460" height="26" fill="none" stroke="none"/>
+<text x="1190" y="622" font-size="11" text-anchor="middle">gateway rejections 000    forged metric datagrams dropped 000</text>
+<rect x="550" y="640" width="80" height="26" fill="none" stroke="none"/>
+<text x="556" y="657" font-size="11">Time</text>
+<rect x="630" y="640" width="90" height="26" fill="none" stroke="none"/>
+<text x="636" y="657" font-size="11">Process</text>
+<rect x="720" y="640" width="170" height="26" fill="none" stroke="none"/>
+<text x="726" y="657" font-size="11">Alert</text>
+<rect x="890" y="640" width="430" height="26" fill="none" stroke="none"/>
+<text x="896" y="657" font-size="11">Detail</text>
+<rect x="1320" y="640" width="100" height="26" fill="none" stroke="none"/>
+<text x="1326" y="657" font-size="11">Source</text>
+<rect x="540" y="670" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="692" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="673" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="692" font-size="11">HH:mm:ss</text>
+<rect x="630" y="673" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="692" font-size="11">city</text>
+<rect x="720" y="673" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="692" font-size="11">✖ bad_signature</text>
+<rect x="890" y="673" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="692" font-size="11">UNLOCK_CHARGER charger-07 signature does not verify</text>
+<rect x="1320" y="673" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="692" font-size="11">trusted</text>
+<rect x="540" y="706" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="728" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="709" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="728" font-size="11">HH:mm:ss</text>
+<rect x="630" y="709" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="728" font-size="11">banking</text>
+<rect x="720" y="709" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="728" font-size="11">✖ bad_session</text>
+<rect x="890" y="709" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="728" font-size="11">expired or unknown session token from 198.51.100.23</text>
+<rect x="1320" y="709" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="728" font-size="11">trusted</text>
+<rect x="540" y="742" width="890" height="36" fill="#FEF0C7" stroke="#EAECF0"/>
+<text x="985" y="764" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="745" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="764" font-size="11">HH:mm:ss</text>
+<rect x="630" y="745" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="764" font-size="11">crypto</text>
+<rect x="720" y="745" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="764" font-size="11">⚠ crypto.provider</text>
+<rect x="890" y="745" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="764" font-size="11">literal text, HTML is never rendered</text>
+<rect x="1320" y="745" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="764" font-size="11">UNTRUSTED</text>
+<rect x="540" y="778" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="800" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="781" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="800" font-size="11">HH:mm:ss</text>
+<rect x="630" y="781" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="800" font-size="11">city</text>
+<rect x="720" y="781" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="800" font-size="11">✖ replay_nonce</text>
+<rect x="890" y="781" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="800" font-size="11">nonce seen before, seq=00000 from banking</text>
+<rect x="1320" y="781" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="800" font-size="11">trusted</text>
+<rect x="540" y="814" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="836" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="817" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="836" font-size="11">HH:mm:ss</text>
+<rect x="630" y="817" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="836" font-size="11">banking</text>
+<rect x="720" y="817" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="836" font-size="11">⚠ busy</text>
+<rect x="890" y="817" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="836" font-size="11">rate limit: 000 requests refused from 203.0.113.41</text>
+<rect x="1320" y="817" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="836" font-size="11">trusted</text>
+<rect x="540" y="850" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="872" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="853" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="872" font-size="11">HH:mm:ss</text>
+<rect x="630" y="853" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="872" font-size="11">monitor</text>
+<rect x="720" y="853" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="872" font-size="11">✖ forged_metric</text>
+<rect x="890" y="853" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="872" font-size="11">datagram claims proc=city, sent from 127.0.30.1</text>
+<rect x="1320" y="853" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="872" font-size="11">trusted</text>
+<rect x="540" y="886" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="908" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="889" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="908" font-size="11">HH:mm:ss</text>
+<rect x="630" y="889" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="908" font-size="11">banking</text>
+<rect x="720" y="889" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="908" font-size="11">⚠ bad_input</text>
+<rect x="890" y="889" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="908" font-size="11">login rejected: user=' OR 1=1 -- from 203.0.113.41</text>
+<rect x="1320" y="889" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="908" font-size="11">trusted</text>
+<rect x="540" y="922" width="890" height="36" fill="#FFFFFF" stroke="#EAECF0"/>
+<text x="985" y="944" font-size="12" text-anchor="middle"></text>
+<rect x="550" y="925" width="80" height="30" fill="none" stroke="none"/>
+<text x="556" y="944" font-size="11">HH:mm:ss</text>
+<rect x="630" y="925" width="90" height="30" fill="none" stroke="none"/>
+<text x="636" y="944" font-size="11">city</text>
+<rect x="720" y="925" width="170" height="30" fill="none" stroke="none"/>
+<text x="726" y="944" font-size="11">✖ out_of_scope</text>
+<rect x="890" y="925" width="430" height="30" fill="none" stroke="none"/>
+<text x="896" y="944" font-size="11">EMERGENCY_OVERRIDE is not served on this listener</text>
+<rect x="1320" y="925" width="100" height="30" fill="none" stroke="none"/>
+<text x="1326" y="944" font-size="11">trusted</text>
+<rect x="1490" y="90" width="380" height="110" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="105" font-size="11">A. Header</text>
+<text x="1496" y="119" font-size="11">Attention badge counts tiles and zones in a warning state.</text>
+<text x="1496" y="133" font-size="11">Clock of the monitor host.</text>
+<rect x="1490" y="210" width="380" height="200" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="225" font-size="11">B. Metric tiles (9, four groups)</text>
+<text x="1496" y="239" font-size="11">Latency p50/p95/p99 of pay.latency with the 250 ms target;</text>
+<text x="1496" y="253" font-size="11">offered and successful throughput; error rate; share of</text>
+<text x="1496" y="267" font-size="11">legitimate requests answered 429/503; Emergency Override and</text>
+<text x="1496" y="281" font-size="11">Grid Telemetry availability against 99.5%. Availability comes</text>
+<text x="1496" y="295" font-size="11">from AvailabilityProbe (measured from outside), never from</text>
+<text x="1496" y="309" font-size="11">self-reported metrics.</text>
+<rect x="1490" y="420" width="380" height="110" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="435" font-size="11">C. Charts</text>
+<text x="1496" y="449" font-size="11">Rolling 120 s, one sample per second: payment latency with</text>
+<text x="1496" y="463" font-size="11">the dotted 250 ms line; offered, successful and rejected</text>
+<text x="1496" y="477" font-size="11">requests/s.</text>
+<rect x="1490" y="540" width="380" height="170" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="555" font-size="11">D. Zones</text>
+<text x="1496" y="569" font-size="11">One row per process and zone with its address and ports; UP /</text>
+<text x="1496" y="583" font-size="11">STALE (3 s) / DOWN (10 s) from the last authenticated</text>
+<text x="1496" y="597" font-size="11">datagram. crypto is always shown as UNTRUSTED data.</text>
+<rect x="1490" y="720" width="380" height="130" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="735" font-size="11">E. Audit trail</text>
+<text x="1496" y="749" font-size="11">Last audit index reported by the city, last checkpoint stored</text>
+<text x="1496" y="763" font-size="11">by the witness and its age, verifier status (OK or MISMATCH</text>
+<text x="1496" y="777" font-size="11">after a conflicting checkpoint).</text>
+<rect x="1490" y="860" width="380" height="130" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="1496" y="875" font-size="11">F. Intrusion alerts</text>
+<text x="1496" y="889" font-size="11">Newest first; time, process, alert name (reject reason),</text>
+<text x="1496" y="903" font-size="11">detail, source trust. Text from the network is painted</text>
+<text x="1496" y="917" font-size="11">literally. Counters of gateway rejections and of forged</text>
+<text x="1496" y="931" font-size="11">metric datagrams dropped by the collector.</text>
+<polyline points="120,533 432,533 463,515 640,515" fill="none" stroke="#12B76A" stroke-width="1"/>
+<polyline points="120,506 432,506 463,449 640,449" fill="none" stroke="#2E7FE0" stroke-width="3"/>
+<polyline points="120,489 432,489 463,383 640,383" fill="none" stroke="#F2642B" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="120,458 640,458" fill="none" stroke="#1D2939" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="166" y="439" width="114" height="17" fill="white" opacity="0.9"/>
+<text x="224" y="450" font-size="10" text-anchor="middle" fill="#1D2939">250 ms target (p95)</text>
+<polyline points="810,478 1122,478 1153,361 1330,361" fill="none" stroke="#2E7FE0" stroke-width="3"/>
+<polyline points="810,478 1122,478 1153,471 1330,471" fill="none" stroke="#12B76A" stroke-width="1"/>
+<polyline points="810,550 1122,550 1153,440 1330,440" fill="none" stroke="#F2642B" stroke-width="1" stroke-dasharray="6 4"/>
+</svg>

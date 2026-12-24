@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1050" viewBox="0 0 1800 1050" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="200" width="310" height="200" fill="#FFFFFF" stroke="#333333"/>
+<line x1="40" y1="226" x2="350" y2="226" stroke="#333333"/>
+<text x="195" y="217" font-size="12" text-anchor="middle">SecurityGateway</text>
+<text x="46" y="241" font-size="11">- Holder.INSTANCE: SecurityGateway {static}</text>
+<text x="46" y="255" font-size="11">- trust: Trust(keys, authority) {volatile}</text>
+<line x1="40" y1="270" x2="350" y2="270" stroke="#000"/>
+<text x="46" y="274" font-size="12"></text>
+<text x="46" y="289" font-size="11">- SecurityGateway()</text>
+<text x="46" y="303" font-size="11">+ getInstance(): SecurityGateway {static}</text>
+<text x="46" y="317" font-size="11">+ init(keys: KeyRegistry, authority: PublicKey)</text>
+<text x="46" y="331" font-size="11">+ verifyToken(e, peer): CapabilityToken</text>
+<text x="46" y="345" font-size="11">+ checkToken(e, peer): CapabilityToken</text>
+<text x="46" y="359" font-size="11">+ checkSignature(e: Envelope)</text>
+<text x="46" y="373" font-size="11">+ resetForTests()</text>
+<rect x="460" y="200" width="380" height="420" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="460" y1="258" x2="840" y2="258" stroke="#D79B00"/>
+<text x="650" y="217" font-size="12" text-anchor="middle">{abstract}</text>
+<text x="650" y="232" font-size="12" text-anchor="middle">«AbstractClass»</text>
+<text x="650" y="247" font-size="12" text-anchor="middle">SecureCommandProcessor</text>
+<text x="466" y="273" font-size="11">- replay: ReplayGuard</text>
+<text x="466" y="287" font-size="11">- audit: AuditLog</text>
+<text x="466" y="301" font-size="11">- receiptKey: PrivateKey</text>
+<text x="466" y="315" font-size="11">- allowedPeers: Set&lt;InetAddress&gt;</text>
+<text x="466" y="329" font-size="11">- listener: RejectionListener</text>
+<line x1="460" y1="350" x2="840" y2="350" stroke="#000"/>
+<text x="466" y="354" font-size="12"></text>
+<text x="466" y="369" font-size="11">+ process(line, peer): String {final}  // template method</text>
+<text x="466" y="383" font-size="11"># verifyTransportSession(peer)  // step 1</text>
+<text x="466" y="397" font-size="11"># checkRBAC(e, peer)  // step 3 (after strict parse)</text>
+<text x="466" y="411" font-size="11"># validateNonceAndSignature(e)  // step 4</text>
+<text x="466" y="425" font-size="11"># executeAndAudit(e, cmdHash, peer): String  // step 5</text>
+<text x="466" y="439" font-size="11"># allowedPeerCns(): Set&lt;String&gt; {abstract}</text>
+<text x="466" y="453" font-size="11"># allowedTypes(): Set&lt;String&gt; {abstract}</text>
+<text x="466" y="467" font-size="11"># auditPriority(): boolean  // hook</text>
+<text x="466" y="481" font-size="11"># idempotencyKey(e): String  // hook</text>
+<text x="466" y="495" font-size="11"># hasRecordedOutcome(e): boolean  // hook</text>
+<text x="466" y="509" font-size="11"># answerWithoutActuation(e, cmdHash, peer): String  // hook</text>
+<text x="466" y="523" font-size="11"># beforeActuation(e, command)  // hook</text>
+<text x="466" y="537" font-size="11"># afterActuation(e, receipt)  // hook</text>
+<text x="466" y="551" font-size="11"># receipt(...): Receipt {final}</text>
+<text x="466" y="565" font-size="11"># audit(...): long {final}</text>
+<text x="466" y="579" font-size="11">+ setRejectionListener(l) {final}</text>
+<rect x="950" y="200" width="260" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="950" y1="226" x2="1210" y2="226" stroke="#333333"/>
+<text x="1080" y="217" font-size="12" text-anchor="middle">ReplayGuard</text>
+<text x="956" y="241" font-size="11">windowMs: long</text>
+<text x="956" y="255" font-size="11">seqWindow: int</text>
+<text x="956" y="269" font-size="11">per issuer: nonces, highest seq, bitmap</text>
+<line x1="950" y1="286" x2="1210" y2="286" stroke="#000"/>
+<text x="956" y="290" font-size="12"></text>
+<text x="956" y="305" font-size="11">+ accept(issuer, nonce, seq, ts, nowMs)</text>
+<text x="956" y="319" font-size="11">+ flush()</text>
+<rect x="1320" y="200" width="220" height="170" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1320" y1="226" x2="1540" y2="226" stroke="#333333"/>
+<text x="1430" y="217" font-size="12" text-anchor="middle">AuditLog</text>
+<text x="1326" y="241" font-size="11">line: idx|ts|prevHash|record|hash</text>
+<text x="1326" y="255" font-size="11">one writer thread, two queues</text>
+<text x="1326" y="269" font-size="11">checkpointEvery, checkpointMs</text>
+<line x1="1320" y1="286" x2="1540" y2="286" stroke="#000"/>
+<text x="1326" y="290" font-size="12"></text>
+<text x="1326" y="305" font-size="11">+ append(record, priority): long</text>
+<text x="1326" y="319" font-size="11">+ lastIdx(): long</text>
+<text x="1326" y="333" font-size="11">+ queued(): int</text>
+<text x="1326" y="347" font-size="11">+ close()</text>
+<rect x="40" y="730" width="240" height="130" fill="#FFFFFF" stroke="#333333"/>
+<line x1="40" y1="756" x2="280" y2="756" stroke="#333333"/>
+<text x="160" y="747" font-size="12" text-anchor="middle">OutcomeStore</text>
+<text x="46" y="771" font-size="11">journal: BEGIN / DONE per paymentId</text>
+<line x1="40" y1="784" x2="280" y2="784" stroke="#000"/>
+<text x="46" y="788" font-size="12"></text>
+<text x="46" y="803" font-size="11">+ find(paymentId): Optional&lt;Receipt&gt;</text>
+<text x="46" y="817" font-size="11">+ inDoubt(paymentId): boolean</text>
+<text x="46" y="831" font-size="11">+ begin(paymentId, command)</text>
+<text x="46" y="845" font-size="11">+ put(paymentId, r: Receipt)</text>
+<rect x="390" y="730" width="310" height="260" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="390" y1="772" x2="700" y2="772" stroke="#D79B00"/>
+<text x="545" y="747" font-size="12" text-anchor="middle">«ConcreteClass»</text>
+<text x="545" y="762" font-size="12" text-anchor="middle">PaymentCommandProcessor</text>
+<text x="396" y="787" font-size="11">- outcomes: OutcomeStore</text>
+<text x="396" y="801" font-size="11">listener 9443, peer CN banking</text>
+<line x1="390" y1="816" x2="700" y2="816" stroke="#000"/>
+<text x="396" y="820" font-size="12"></text>
+<text x="396" y="835" font-size="11"># allowedPeerCns(): {banking}</text>
+<text x="396" y="849" font-size="11"># allowedTypes(): UNLOCK_CHARGER,</text>
+<text x="396" y="863" font-size="11">    OPEN_TRANSIT_GATE, THROTTLE_METER,</text>
+<text x="396" y="877" font-size="11">    QUERY_OUTCOME</text>
+<text x="396" y="891" font-size="11"># checkRBAC(e, peer)</text>
+<text x="396" y="905" font-size="11"># idempotencyKey(e): paymentId</text>
+<text x="396" y="919" font-size="11"># hasRecordedOutcome(e)</text>
+<text x="396" y="933" font-size="11"># answerWithoutActuation(...)</text>
+<text x="396" y="947" font-size="11"># beforeActuation(e, command)  // BEGIN marker</text>
+<text x="396" y="961" font-size="11"># afterActuation(e, receipt)  // DONE + receipt</text>
+<rect x="810" y="730" width="280" height="180" fill="#FFE6CC" stroke="#D79B00"/>
+<line x1="810" y1="772" x2="1090" y2="772" stroke="#D79B00"/>
+<text x="950" y="747" font-size="12" text-anchor="middle">«ConcreteClass»</text>
+<text x="950" y="762" font-size="12" text-anchor="middle">EmergencyCommandProcessor</text>
+<text x="816" y="787" font-size="11">listener 9444, peer CN emergency | monitor</text>
+<line x1="810" y1="800" x2="1090" y2="800" stroke="#000"/>
+<text x="816" y="804" font-size="12"></text>
+<text x="816" y="819" font-size="11"># allowedPeerCns(): {emergency, monitor}</text>
+<text x="816" y="833" font-size="11"># allowedTypes(): EMERGENCY_OVERRIDE,</text>
+<text x="816" y="847" font-size="11">    TOGGLE_STREETLIGHT, GET_TELEMETRY</text>
+<text x="816" y="861" font-size="11"># auditPriority(): true</text>
+<text x="816" y="875" font-size="11"># answerWithoutActuation(...)  // telemetry</text>
+<text x="816" y="889" font-size="11">+ setAuditPriority(on)</text>
+<rect x="1200" y="730" width="220" height="230" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1200" y1="772" x2="1420" y2="772" stroke="#333333"/>
+<text x="1310" y="747" font-size="12" text-anchor="middle">«record»</text>
+<text x="1310" y="762" font-size="12" text-anchor="middle">TelemetryReply</text>
+<text x="1206" y="787" font-size="11">cmdId: String</text>
+<text x="1206" y="801" font-size="11">cmdHash: String</text>
+<text x="1206" y="815" font-size="11">status: String</text>
+<text x="1206" y="829" font-size="11">readings: Map&lt;String, Object&gt;</text>
+<text x="1206" y="843" font-size="11">auditIdx: long</text>
+<text x="1206" y="857" font-size="11">ts: long</text>
+<text x="1206" y="871" font-size="11">sig: String</text>
+<line x1="1200" y1="896" x2="1420" y2="896" stroke="#000"/>
+<text x="1206" y="900" font-size="12"></text>
+<text x="1206" y="915" font-size="11">+ create(..., key: PrivateKey)</text>
+<text x="1206" y="929" font-size="11">+ verify(key: PublicKey): boolean</text>
+<text x="1206" y="943" font-size="11">+ toJson(): String</text>
+<rect x="1530" y="730" width="210" height="90" fill="#FFFFFF" stroke="#333333"/>
+<line x1="1530" y1="772" x2="1740" y2="772" stroke="#333333"/>
+<text x="1635" y="747" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1635" y="762" font-size="12" text-anchor="middle">RejectionListener</text>
+<line x1="1530" y1="776" x2="1740" y2="776" stroke="#000"/>
+<text x="1536" y="780" font-size="12"></text>
+<text x="1536" y="795" font-size="11">+ onRejected(processor, reason,</text>
+<text x="1536" y="809" font-size="11">    detail, peer: PeerInfo)</text>
+<rect x="40" y="20" width="900" height="30" fill="none" stroke="none"/>
+<text x="46" y="41" font-size="16">Template Method pattern: SecureCommandProcessor.process()</text>
+<rect x="40" y="60" width="1700" height="110" fill="#FFF6EA" stroke="#D79B00"/>
+<text x="46" y="75" font-size="11">Intent here. The order of the security checks is fixed once, in a final method, so no listener can skip a check or run one late: verifyTransportSession (1), strict parse (2), checkRBAC (3), validateNonceAndSignature (4, signature before replay state), executeAndAudit (5). Every</text>
+<text x="46" y="89" font-size="11">outcome, executed or refused, is audited and answered with a signed receipt.</text>
+<text x="46" y="103" font-size="11">Roles. AbstractClass = SecureCommandProcessor; template method = process() {final}; primitive operations = allowedPeerCns(), allowedTypes(); hooks = auditPriority(), idempotencyKey(), hasRecordedOutcome(), answerWithoutActuation(), beforeActuation(), afterActuation(). ConcreteClass =</text>
+<text x="46" y="117" font-size="11">PaymentCommandProcessor (listener 9443: idempotency per payment id, QUERY_OUTCOME) and EmergencyCommandProcessor (listener 9444: priority audit, GET_TELEMETRY).</text>
+<text x="46" y="131" font-size="11">Orange = Template Method participants; white = collaborators.</text>
+<polyline points="470,730 470,620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M476 632 L470 620 L464 632 Z" fill="white" stroke="#000000"/>
+<polyline points="820,730 820,620" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M826 632 L820 620 L814 632 Z" fill="white" stroke="#000000"/>
+<polyline points="460,210 350,210" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M358 214 L350 210 L358 206 " fill="none" stroke="#000000"/>
+<rect x="361" y="195" width="86" height="30" fill="white" opacity="0.9"/>
+<text x="405" y="206" font-size="10" text-anchor="middle" fill="#000000">checkToken,</text>
+<text x="405" y="219" font-size="10" text-anchor="middle" fill="#000000">checkSignature</text>
+<polyline points="840,210 950,210" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M942 206 L950 210 L942 214 " fill="none" stroke="#000000"/>
+<rect x="868" y="201" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="895" y="212" font-size="10" text-anchor="middle" fill="#000000">accept()</text>
+<polyline points="840,610 1540,610 1540,730" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1536 722 L1540 730 L1544 722 " fill="none" stroke="#000000"/>
+<rect x="1163" y="601" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1190" y="612" font-size="10" text-anchor="middle" fill="#000000">listener</text>
+<polyline points="390,740 280,740" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M288 744 L280 740 L288 736 " fill="none" stroke="#000000"/>
+<rect x="300" y="731" width="69" height="17" fill="white" opacity="0.9"/>
+<text x="335" y="742" font-size="10" text-anchor="middle" fill="#000000">idempotency</text>
+<polyline points="1090,740 1200,740" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1192 736 L1200 740 L1192 744 " fill="none" stroke="#000000"/>
+<rect x="1118" y="731" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1145" y="742" font-size="10" text-anchor="middle" fill="#000000">«create»</text>
+<polyline points="840,360 1320,360" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1312 356 L1320 360 L1312 364 " fill="none" stroke="#000000"/>
+<rect x="1053" y="351" width="52" height="17" fill="white" opacity="0.9"/>
+<text x="1080" y="362" font-size="10" text-anchor="middle" fill="#000000">append()</text>
+</svg>

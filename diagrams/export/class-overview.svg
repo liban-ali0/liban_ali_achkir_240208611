@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2190" height="1800" viewBox="0 0 2190 1800" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="60" y="160" width="430" height="160" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="66" y="177" font-size="13">tr.smartcity.tools</text>
+<rect x="90" y="210" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="229" font-size="12" text-anchor="middle">AttackClient</text>
+<rect x="290" y="210" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="229" font-size="12" text-anchor="middle">LoadClient</text>
+<rect x="90" y="260" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="279" font-size="12" text-anchor="middle">AvailabilityProbe</text>
+<rect x="290" y="260" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="279" font-size="12" text-anchor="middle">Provision</text>
+<rect x="810" y="160" width="430" height="200" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="816" y="177" font-size="13">tr.smartcity.gui</text>
+<rect x="840" y="210" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="925" y="232" font-size="12" text-anchor="middle">JFrame</text>
+<text x="925" y="247" font-size="12" text-anchor="middle">Dashboard</text>
+<rect x="1040" y="210" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="232" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1125" y="247" font-size="12" text-anchor="middle">DashboardModel</text>
+<rect x="840" y="280" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="925" y="302" font-size="12" text-anchor="middle">JPanel</text>
+<text x="925" y="317" font-size="12" text-anchor="middle">DashboardPanel</text>
+<rect x="1040" y="280" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="302" font-size="12" text-anchor="middle">JPanel</text>
+<text x="1125" y="317" font-size="12" text-anchor="middle">ChartPanel</text>
+<rect x="1640" y="160" width="470" height="220" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1646" y="177" font-size="13">tr.smartcity.legacy (bonus)</text>
+<rect x="1670" y="210" width="170" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1755" y="232" font-size="12" text-anchor="middle">«Observer: Subject»</text>
+<text x="1755" y="247" font-size="12" text-anchor="middle">LegacyFileWatcher</text>
+<rect x="1870" y="210" width="170" height="60" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1955" y="229" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1955" y="244" font-size="12" text-anchor="middle">«Observer: Observer»</text>
+<text x="1955" y="259" font-size="12" text-anchor="middle">FileEventObserver</text>
+<rect x="1670" y="290" width="190" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1765" y="304" font-size="12" text-anchor="middle">«Observer:</text>
+<text x="1765" y="319" font-size="12" text-anchor="middle">ConcreteObserver»</text>
+<text x="1765" y="334" font-size="12" text-anchor="middle">EmailObserver</text>
+<rect x="1890" y="290" width="190" height="60" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1985" y="302" font-size="12" text-anchor="middle">«Observer:</text>
+<text x="1985" y="317" font-size="12" text-anchor="middle">ConcreteObserver»</text>
+<text x="1985" y="332" font-size="12" text-anchor="middle">(decorator: rate limit)</text>
+<text x="1985" y="347" font-size="12" text-anchor="middle">CoalescingObserver</text>
+<rect x="60" y="520" width="430" height="230" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="66" y="537" font-size="13">tr.smartcity.banking</text>
+<rect x="90" y="570" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="592" font-size="12" text-anchor="middle">HttpHandler</text>
+<text x="175" y="607" font-size="12" text-anchor="middle">ApiHandlers</text>
+<rect x="290" y="570" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="589" font-size="12" text-anchor="middle">RateLimiter</text>
+<rect x="90" y="640" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="659" font-size="12" text-anchor="middle">PaymentService</text>
+<rect x="290" y="640" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="659" font-size="12" text-anchor="middle">Reconciler</text>
+<rect x="90" y="690" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="709" font-size="12" text-anchor="middle">CityLink</text>
+<rect x="290" y="690" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="709" font-size="12" text-anchor="middle">DelinquencyJob</text>
+<rect x="810" y="520" width="470" height="330" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="816" y="537" font-size="13">tr.smartcity.monitoring</text>
+<rect x="840" y="570" width="170" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="925" y="592" font-size="12" text-anchor="middle">«Observer: Subject»</text>
+<text x="925" y="607" font-size="12" text-anchor="middle">SecurityEventBus</text>
+<rect x="1040" y="570" width="190" height="60" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1135" y="589" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1135" y="604" font-size="12" text-anchor="middle">«Observer: Observer»</text>
+<text x="1135" y="619" font-size="12" text-anchor="middle">SecurityEventObserver</text>
+<rect x="840" y="650" width="190" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="935" y="664" font-size="12" text-anchor="middle">«Observer:</text>
+<text x="935" y="679" font-size="12" text-anchor="middle">ConcreteObserver»</text>
+<text x="935" y="694" font-size="12" text-anchor="middle">MetricsObserver</text>
+<rect x="1060" y="650" width="190" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1155" y="664" font-size="12" text-anchor="middle">«Observer:</text>
+<text x="1155" y="679" font-size="12" text-anchor="middle">ConcreteObserver»</text>
+<text x="1155" y="694" font-size="12" text-anchor="middle">AlertObserver</text>
+<rect x="840" y="720" width="190" height="50" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="935" y="734" font-size="12" text-anchor="middle">«Observer:</text>
+<text x="935" y="749" font-size="12" text-anchor="middle">ConcreteObserver»</text>
+<text x="935" y="764" font-size="12" text-anchor="middle">AuditObserver</text>
+<rect x="1060" y="720" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1145" y="739" font-size="12" text-anchor="middle">MetricEmitter</text>
+<rect x="840" y="790" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="925" y="809" font-size="12" text-anchor="middle">MetricCollector</text>
+<rect x="1040" y="790" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="809" font-size="12" text-anchor="middle">MonitorMain</text>
+<rect x="1640" y="520" width="430" height="160" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1646" y="537" font-size="13">tr.smartcity.emergency</text>
+<rect x="1670" y="570" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1755" y="589" font-size="12" text-anchor="middle">EmergencyMain</text>
+<rect x="1670" y="620" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1755" y="639" font-size="12" text-anchor="middle">OfficerAuth</text>
+<rect x="1870" y="620" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1955" y="639" font-size="12" text-anchor="middle">OverrideService</text>
+<rect x="60" y="990" width="550" height="210" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="66" y="1007" font-size="13">tr.smartcity.crypto</text>
+<rect x="90" y="1040" width="190" height="60" fill="#D5E8D4" stroke="#82B366"/>
+<text x="185" y="1059" font-size="12" text-anchor="middle">«interface»</text>
+<text x="185" y="1074" font-size="12" text-anchor="middle">«Adapter: Target»</text>
+<text x="185" y="1089" font-size="12" text-anchor="middle">CryptoPaymentProvider</text>
+<rect x="310" y="1040" width="200" height="60" fill="#D5E8D4" stroke="#82B366"/>
+<text x="410" y="1052" font-size="12" text-anchor="middle">«interface»</text>
+<text x="410" y="1067" font-size="12" text-anchor="middle">«Adapter: Adaptee»</text>
+<text x="410" y="1082" font-size="12" text-anchor="middle">(untrusted)</text>
+<text x="410" y="1097" font-size="12" text-anchor="middle">ThirdPartyCryptoApi</text>
+<rect x="90" y="1120" width="180" height="50" fill="#D5E8D4" stroke="#82B366"/>
+<text x="180" y="1142" font-size="12" text-anchor="middle">«Adapter: Adapter»</text>
+<text x="180" y="1157" font-size="12" text-anchor="middle">CryptoGatewayAdapter</text>
+<rect x="300" y="1120" width="280" height="50" fill="#D5E8D4" stroke="#82B366"/>
+<text x="440" y="1134" font-size="12" text-anchor="middle">«Adapter: Client» (in the banking</text>
+<text x="440" y="1149" font-size="12" text-anchor="middle">process)</text>
+<text x="440" y="1164" font-size="12" text-anchor="middle">CryptoClient</text>
+<rect x="810" y="990" width="530" height="280" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="816" y="1007" font-size="13">tr.smartcity.gateway</text>
+<rect x="840" y="1040" width="170" height="50" fill="#FFF2CC" stroke="#D6B656"/>
+<text x="925" y="1062" font-size="12" text-anchor="middle">«Singleton»</text>
+<text x="925" y="1077" font-size="12" text-anchor="middle">SecurityGateway</text>
+<rect x="1040" y="1040" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="1059" font-size="12" text-anchor="middle">ReplayGuard</text>
+<rect x="840" y="1110" width="220" height="60" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="950" y="1129" font-size="12" text-anchor="middle">«Template Method: AbstractClass»</text>
+<text x="950" y="1144" font-size="12" text-anchor="middle">«Command: Invoker»</text>
+<text x="950" y="1159" font-size="12" text-anchor="middle">SecureCommandProcessor</text>
+<rect x="840" y="1190" width="220" height="50" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="950" y="1212" font-size="12" text-anchor="middle">«Template Method: ConcreteClass»</text>
+<text x="950" y="1227" font-size="12" text-anchor="middle">PaymentCommandProcessor</text>
+<rect x="1090" y="1190" width="220" height="50" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="1200" y="1212" font-size="12" text-anchor="middle">«Template Method: ConcreteClass»</text>
+<text x="1200" y="1227" font-size="12" text-anchor="middle">EmergencyCommandProcessor</text>
+<rect x="1640" y="990" width="490" height="430" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="1646" y="1007" font-size="13">tr.smartcity.city</text>
+<rect x="1670" y="1040" width="170" height="60" fill="#FFF2CC" stroke="#D6B656"/>
+<text x="1755" y="1059" font-size="12" text-anchor="middle">«Singleton»</text>
+<text x="1755" y="1074" font-size="12" text-anchor="middle">«Command: Receiver»</text>
+<text x="1755" y="1089" font-size="12" text-anchor="middle">CityController</text>
+<rect x="1870" y="1040" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1955" y="1059" font-size="12" text-anchor="middle">CityMain</text>
+<rect x="1670" y="1120" width="170" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1755" y="1139" font-size="12" text-anchor="middle">«interface»</text>
+<text x="1755" y="1154" font-size="12" text-anchor="middle">«Command: Command»</text>
+<text x="1755" y="1169" font-size="12" text-anchor="middle">ActuationCommand</text>
+<rect x="1870" y="1120" width="230" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1985" y="1134" font-size="12" text-anchor="middle">«Command: Client (simple</text>
+<text x="1985" y="1149" font-size="12" text-anchor="middle">factory)»</text>
+<text x="1985" y="1164" font-size="12" text-anchor="middle">CommandFactory</text>
+<rect x="1670" y="1200" width="180" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1760" y="1214" font-size="12" text-anchor="middle">«Command:</text>
+<text x="1760" y="1229" font-size="12" text-anchor="middle">ConcreteCommand»</text>
+<text x="1760" y="1244" font-size="12" text-anchor="middle">UnlockChargerCommand</text>
+<rect x="1880" y="1200" width="200" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1980" y="1222" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="1980" y="1237" font-size="12" text-anchor="middle">OpenTransitGateCommand</text>
+<rect x="1670" y="1270" width="180" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1760" y="1284" font-size="12" text-anchor="middle">«Command:</text>
+<text x="1760" y="1299" font-size="12" text-anchor="middle">ConcreteCommand»</text>
+<text x="1760" y="1314" font-size="12" text-anchor="middle">ThrottleMeterCommand</text>
+<rect x="1880" y="1270" width="210" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1985" y="1292" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="1985" y="1307" font-size="12" text-anchor="middle">ToggleStreetlightCommand</text>
+<rect x="1670" y="1340" width="210" height="50" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1775" y="1362" font-size="12" text-anchor="middle">«Command: ConcreteCommand»</text>
+<text x="1775" y="1377" font-size="12" text-anchor="middle">EmergencyOverrideCommand</text>
+<rect x="1910" y="1340" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1995" y="1359" font-size="12" text-anchor="middle">OutcomeStore</text>
+<rect x="60" y="1560" width="430" height="180" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="66" y="1577" font-size="13">tr.smartcity.audit</text>
+<rect x="90" y="1610" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="1629" font-size="12" text-anchor="middle">AuditLog</text>
+<rect x="290" y="1610" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="1629" font-size="12" text-anchor="middle">Checkpoint</text>
+<rect x="90" y="1660" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="175" y="1682" font-size="12" text-anchor="middle">Consumer</text>
+<text x="175" y="1697" font-size="12" text-anchor="middle">WitnessClient</text>
+<rect x="290" y="1660" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="375" y="1679" font-size="12" text-anchor="middle">WitnessStore</text>
+<rect x="810" y="1560" width="1320" height="180" fill="#F8F9FA" stroke="#5F6B7A"/>
+<text x="816" y="1577" font-size="13">tr.smartcity.common</text>
+<rect x="840" y="1610" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="925" y="1629" font-size="12" text-anchor="middle">Envelope</text>
+<rect x="1040" y="1610" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="1629" font-size="12" text-anchor="middle">Receipt</text>
+<rect x="1240" y="1610" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1325" y="1629" font-size="12" text-anchor="middle">CapabilityToken</text>
+<rect x="840" y="1660" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="925" y="1679" font-size="12" text-anchor="middle">LineServer</text>
+<rect x="1040" y="1660" width="170" height="30" fill="#FFFFFF" stroke="#333333"/>
+<text x="1125" y="1679" font-size="12" text-anchor="middle">LineClient</text>
+<rect x="1240" y="1660" width="170" height="50" fill="#FFFFFF" stroke="#333333"/>
+<text x="1325" y="1682" font-size="12" text-anchor="middle">«utility»</text>
+<text x="1325" y="1697" font-size="12" text-anchor="middle">Crypto</text>
+<rect x="40" y="20" width="760" height="70" fill="none" stroke="none"/>
+<text x="46" y="40" font-size="16">DigiBank / SmartCity IT-OT bridge: class overview</text>
+<text x="46" y="59" font-size="16">Packages with their design-pattern participants and main classes only; members are in</text>
+<text x="46" y="78" font-size="16">class.drawio and pattern-*.drawio.</text>
+<rect x="820" y="10" width="1280" height="100" fill="#FFFFFF" stroke="#5F6B7A"/>
+<text x="826" y="26" font-size="12">Legend</text>
+<rect x="840" y="50" width="130" height="30" fill="#FFF2CC" stroke="#D6B656"/>
+<text x="905" y="69" font-size="11" text-anchor="middle">Singleton</text>
+<rect x="990" y="50" width="130" height="30" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="1055" y="69" font-size="11" text-anchor="middle">Command</text>
+<rect x="1140" y="50" width="130" height="30" fill="#D5E8D4" stroke="#82B366"/>
+<text x="1205" y="69" font-size="11" text-anchor="middle">Adapter</text>
+<rect x="1290" y="50" width="130" height="30" fill="#E1D5E7" stroke="#9673A6"/>
+<text x="1355" y="69" font-size="11" text-anchor="middle">Observer</text>
+<rect x="1440" y="50" width="130" height="30" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="1505" y="69" font-size="11" text-anchor="middle">Template Method</text>
+<rect x="1590" y="15" width="500" height="90" fill="none" stroke="none"/>
+<text x="1596" y="50" font-size="10">Dashed black arrow: compile-time package dependency (taken from the import statements).</text>
+<text x="1596" y="63" font-size="10">Red dashed arrow «remote»: run-time call across a process and zone boundary.</text>
+<text x="1596" y="76" font-size="10">Every package except gui and legacy also depends on tr.smartcity.common (not drawn).</text>
+<polyline points="290,750 290,990" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M286 982 L290 990 L294 982 " fill="none" stroke="#000000"/>
+<polyline points="490,640 810,640" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M802 636 L810 640 L802 644 " fill="none" stroke="#000000"/>
+<polyline points="1640,1200 1340,1200" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1348 1204 L1340 1200 L1348 1196 " fill="none" stroke="#000000"/>
+<polyline points="1340,1130 1640,1130" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1632 1126 L1640 1130 L1632 1134 " fill="none" stroke="#000000"/>
+<polyline points="1640,1410 480,1410 480,1560" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M476 1552 L480 1560 L484 1552 " fill="none" stroke="#000000"/>
+<polyline points="1650,990 1650,840 1280,840" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1288 844 L1280 840 L1288 836 " fill="none" stroke="#000000"/>
+<polyline points="810,1260 460,1260 460,1560" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M456 1552 L460 1560 L464 1552 " fill="none" stroke="#000000"/>
+<polyline points="600,990 600,840 810,840" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M802 836 L810 840 L802 844 " fill="none" stroke="#000000"/>
+<polyline points="1640,670 1330,670 1330,990" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1326 982 L1330 990 L1334 982 " fill="none" stroke="#000000"/>
+<polyline points="1640,620 1280,620" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1288 624 L1280 620 L1288 616 " fill="none" stroke="#000000"/>
+<polyline points="1030,360 1030,520" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1026 512 L1030 520 L1034 512 " fill="none" stroke="#000000"/>
+<polyline points="1050,520 1050,360" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1054 368 L1050 360 L1046 368 " fill="none" stroke="#000000"/>
+<polyline points="810,820 640,820 640,1570 490,1570" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M498 1574 L490 1570 L498 1566 " fill="none" stroke="#000000"/>
+<polyline points="1050,850 1050,990" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M1046 982 L1050 990 L1054 982 " fill="none" stroke="#000000"/>
+<polyline points="810,530 520,530 520,310 490,310" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M498 314 L490 310 L498 306 " fill="none" stroke="#000000"/>
+<polyline points="490,290 780,290 780,550 810,550" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M802 546 L810 550 L802 554 " fill="none" stroke="#000000"/>
+<polyline points="270,320 270,520" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M266 512 L270 520 L274 512 " fill="none" stroke="#000000"/>
+<polyline points="490,270 770,270 770,1000 810,1000" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M802 996 L810 1000 L802 1004 " fill="none" stroke="#000000"/>
+<polyline points="60,310 30,310 30,1570 60,1570" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M52 1566 L60 1570 L52 1574 " fill="none" stroke="#000000"/>
+<polyline points="490,740 760,740 760,1020 810,1020" fill="none" stroke="#B85450" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M802 1016 L810 1020 L802 1024 " fill="none" stroke="#B85450"/>
+<rect x="553" y="725" width="142" height="30" fill="white" opacity="0.9"/>
+<text x="625" y="736" font-size="10" text-anchor="middle" fill="#B85450">«remote» signed Envelope</text>
+<text x="625" y="749" font-size="10" text-anchor="middle" fill="#B85450">mTLS 9443 (city process)</text>
+<polyline points="1640,650 1310,650 1310,990" fill="none" stroke="#B85450" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M1306 982 L1310 990 L1314 982 " fill="none" stroke="#B85450"/>
+<rect x="1403" y="635" width="142" height="30" fill="white" opacity="0.9"/>
+<text x="1475" y="646" font-size="10" text-anchor="middle" fill="#B85450">«remote» signed Envelope</text>
+<text x="1475" y="659" font-size="10" text-anchor="middle" fill="#B85450">mTLS 9444 (city process)</text>
+<polyline points="320,750 320,990" fill="none" stroke="#B85450" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M316 982 L320 990 L324 982 " fill="none" stroke="#B85450"/>
+<rect x="251" y="855" width="136" height="30" fill="white" opacity="0.9"/>
+<text x="320" y="866" font-size="10" text-anchor="middle" fill="#B85450">«remote» QUOTE / SETTLE</text>
+<text x="320" y="879" font-size="10" text-anchor="middle" fill="#B85450">TLS 9100</text>
+<polyline points="490,1590 780,1590 780,800 810,800" fill="none" stroke="#B85450" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M802 796 L810 800 L802 804 " fill="none" stroke="#B85450"/>
+<rect x="575" y="1575" width="120" height="30" fill="white" opacity="0.9"/>
+<text x="635" y="1586" font-size="10" text-anchor="middle" fill="#B85450">«remote» checkpoints</text>
+<text x="635" y="1599" font-size="10" text-anchor="middle" fill="#B85450">mTLS 9701</text>
+</svg>

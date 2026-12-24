@@ -1,0 +1,193 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Command-pattern:-ActuationCommand-hierarchy" name="Command pattern: ActuationCommand hierarchy">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1680" pageHeight="1200" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="Envelope" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;b&gt;Envelope&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="200" width="260" height="360" as="geometry"/>
+    </mxCell>
+    <mxCell id="Envelope.attrs" value="v: int&lt;br&gt;type: String&lt;br&gt;target: String&lt;br&gt;params: Map&amp;lt;String, Object&amp;gt;&lt;br&gt;issuer: String&lt;br&gt;keyId: String&lt;br&gt;cap: String&lt;br&gt;nonce: String&lt;br&gt;seq: long&lt;br&gt;ts: long&lt;br&gt;sig: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="Envelope">
+     <mxGeometry x="0" y="42" width="260" height="184" as="geometry"/>
+    </mxCell>
+    <mxCell id="Envelope.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="Envelope">
+     <mxGeometry x="0" y="226" width="260" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="Envelope.ops" value="+ create(type, target, params, issuer,&lt;br&gt;    keyId, cap, seq, ts, key): Envelope&lt;br&gt;+ canonicalBytes(): byte[]&lt;br&gt;+ cmdId(): String&lt;br&gt;+ verify(key: PublicKey): boolean&lt;br&gt;+ toJson(): String&lt;br&gt;+ fromJson(json): Envelope" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="Envelope">
+     <mxGeometry x="0" y="234" width="260" height="126" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor" value="&lt;i&gt;{abstract}&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Invoker»&lt;/i&gt;&lt;br&gt;&lt;b&gt;&lt;i&gt;SecureCommandProcessor&lt;/i&gt;&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="410" y="200" width="380" height="420" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.attrs" value="- replay: ReplayGuard&lt;br&gt;- audit: AuditLog&lt;br&gt;- receiptKey: PrivateKey&lt;br&gt;- allowedPeers: Set&amp;lt;InetAddress&amp;gt;&lt;br&gt;- listener: RejectionListener" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="58" width="380" height="88" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="146" width="380" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SecureCommandProcessor.ops" value="+ process(line, peer): String {final}  // template method&lt;br&gt;# verifyTransportSession(peer)  // step 1&lt;br&gt;# checkRBAC(e, peer)  // step 3 (after strict parse)&lt;br&gt;# validateNonceAndSignature(e)  // step 4&lt;br&gt;# executeAndAudit(e, cmdHash, peer): String  // step 5&lt;br&gt;# allowedPeerCns(): Set&amp;lt;String&amp;gt; {abstract}&lt;br&gt;# allowedTypes(): Set&amp;lt;String&amp;gt; {abstract}&lt;br&gt;# auditPriority(): boolean  // hook&lt;br&gt;# idempotencyKey(e): String  // hook&lt;br&gt;# hasRecordedOutcome(e): boolean  // hook&lt;br&gt;# answerWithoutActuation(e, cmdHash, peer): String  // hook&lt;br&gt;# beforeActuation(e, command)  // hook&lt;br&gt;# afterActuation(e, receipt)  // hook&lt;br&gt;# receipt(...): Receipt {final}&lt;br&gt;# audit(...): long {final}&lt;br&gt;+ setRejectionListener(l) {final}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SecureCommandProcessor">
+     <mxGeometry x="0" y="154" width="380" height="266" as="geometry"/>
+    </mxCell>
+    <mxCell id="CommandFactory" value="&lt;i&gt;«Client (simple factory)»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CommandFactory&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="900" y="200" width="300" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="CommandFactory.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CommandFactory">
+     <mxGeometry x="0" y="42" width="300" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CommandFactory.ops" value="+ from(e: Envelope): ActuationCommand {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CommandFactory">
+     <mxGeometry x="0" y="50" width="300" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityController" value="&lt;i&gt;«Receiver»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CityController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1310" y="200" width="310" height="260" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityController.attrs" value="- Holder.INSTANCE: CityController {static}&lt;br&gt;- devices: Map&amp;lt;String, Device&amp;gt;  // one lock each" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CityController">
+     <mxGeometry x="0" y="42" width="310" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityController.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CityController">
+     <mxGeometry x="0" y="82" width="310" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CityController.ops" value="- CityController()&lt;br&gt;+ getInstance(): CityController {static}&lt;br&gt;+ unlockCharger(id): String&lt;br&gt;+ openGate(id): String&lt;br&gt;+ throttleMeter(id, percent): String&lt;br&gt;+ setStreetlight(id, on): String&lt;br&gt;+ emergencyOverride(corridor): String&lt;br&gt;+ telemetry(segment): Map&amp;lt;String, Object&amp;gt;&lt;br&gt;+ hasDevice(id): boolean&lt;br&gt;+ deviceState(id): String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CityController">
+     <mxGeometry x="0" y="90" width="310" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="ActuationCommand" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Command»&lt;/i&gt;&lt;br&gt;&lt;b&gt;ActuationCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="730" width="240" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="ActuationCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ActuationCommand">
+     <mxGeometry x="0" y="58" width="240" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ActuationCommand.ops" value="+ type(): String&lt;br&gt;+ target(): String&lt;br&gt;+ execute(c: CityController): String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ActuationCommand">
+     <mxGeometry x="0" y="66" width="240" height="64" as="geometry"/>
+    </mxCell>
+    <mxCell id="UnlockChargerCommand" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«ConcreteCommand»&lt;/i&gt;&lt;br&gt;&lt;b&gt;UnlockChargerCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="970" width="200" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="UnlockChargerCommand.attrs" value="target: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="UnlockChargerCommand">
+     <mxGeometry x="0" y="58" width="200" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="UnlockChargerCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="UnlockChargerCommand">
+     <mxGeometry x="0" y="82" width="200" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="UnlockChargerCommand.ops" value="+ type(): String&lt;br&gt;+ execute(c): String&lt;br&gt;    // c.unlockCharger(target)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="UnlockChargerCommand">
+     <mxGeometry x="0" y="90" width="200" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="OpenTransitGateCommand" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«ConcreteCommand»&lt;/i&gt;&lt;br&gt;&lt;b&gt;OpenTransitGateCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="350" y="970" width="200" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="OpenTransitGateCommand.attrs" value="target: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="OpenTransitGateCommand">
+     <mxGeometry x="0" y="58" width="200" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="OpenTransitGateCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="OpenTransitGateCommand">
+     <mxGeometry x="0" y="82" width="200" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="OpenTransitGateCommand.ops" value="+ type(): String&lt;br&gt;+ execute(c): String&lt;br&gt;    // c.openGate(target)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="OpenTransitGateCommand">
+     <mxGeometry x="0" y="90" width="200" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThrottleMeterCommand" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«ConcreteCommand»&lt;/i&gt;&lt;br&gt;&lt;b&gt;ThrottleMeterCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="660" y="970" width="260" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThrottleMeterCommand.attrs" value="target: String&lt;br&gt;percent: int" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ThrottleMeterCommand">
+     <mxGeometry x="0" y="58" width="260" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThrottleMeterCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ThrottleMeterCommand">
+     <mxGeometry x="0" y="98" width="260" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThrottleMeterCommand.ops" value="+ type(): String&lt;br&gt;+ execute(c): String&lt;br&gt;    // c.throttleMeter(target, percent)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ThrottleMeterCommand">
+     <mxGeometry x="0" y="106" width="260" height="64" as="geometry"/>
+    </mxCell>
+    <mxCell id="ToggleStreetlightCommand" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«ConcreteCommand»&lt;/i&gt;&lt;br&gt;&lt;b&gt;ToggleStreetlightCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1030" y="970" width="230" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="ToggleStreetlightCommand.attrs" value="target: String&lt;br&gt;on: boolean" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ToggleStreetlightCommand">
+     <mxGeometry x="0" y="58" width="230" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="ToggleStreetlightCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ToggleStreetlightCommand">
+     <mxGeometry x="0" y="98" width="230" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ToggleStreetlightCommand.ops" value="+ type(): String&lt;br&gt;+ execute(c): String&lt;br&gt;    // c.setStreetlight(target, on)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ToggleStreetlightCommand">
+     <mxGeometry x="0" y="106" width="230" height="64" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyOverrideCommand" value="&lt;i&gt;«record»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«ConcreteCommand»&lt;/i&gt;&lt;br&gt;&lt;b&gt;EmergencyOverrideCommand&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#DAE8FC;strokeColor=#6C8EBF;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="1370" y="970" width="230" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyOverrideCommand.attrs" value="target: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmergencyOverrideCommand">
+     <mxGeometry x="0" y="58" width="230" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyOverrideCommand.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="EmergencyOverrideCommand">
+     <mxGeometry x="0" y="82" width="230" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="EmergencyOverrideCommand.ops" value="+ type(): String&lt;br&gt;+ execute(c): String&lt;br&gt;    // c.emergencyOverride(target)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="EmergencyOverrideCommand">
+     <mxGeometry x="0" y="90" width="230" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;Command pattern: ActuationCommand hierarchy&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="note" value="&lt;b&gt;Intent here.&lt;/b&gt; A verified request to change a device is an object, decoupled from the code that received and checked it. The request travels as a signed Envelope (Ed25519 signature, nonce, sequence number, capability token); only after all checks is it turned into a command object.&lt;br&gt;&lt;b&gt;Roles.&lt;/b&gt; Command = ActuationCommand. ConcreteCommand = UnlockChargerCommand, OpenTransitGateCommand, ThrottleMeterCommand, ToggleStreetlightCommand, EmergencyOverrideCommand (records). Client = CommandFactory (validates target and parameters, creates the command). Invoker = SecureCommandProcessor.executeAndAudit(). Receiver = CityController.&lt;br&gt;Blue = Command participants; white = collaborators." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=16;fontSize=11;fillColor=#F2F7FF;strokeColor=#6C8EBF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="60" width="1580" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.05;exitY=0;exitDx=0;exitDy=0;entryX=0.0416667;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="UnlockChargerCommand" target="ActuationCommand">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.05;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.923077;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="OpenTransitGateCommand" target="ActuationCommand">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="360" y="850"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0384615;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.923077;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="ThrottleMeterCommand" target="ActuationCommand">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="670" y="850"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0434783;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.923077;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="ToggleStreetlightCommand" target="ActuationCommand">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1040" y="850"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0434783;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.923077;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="EmergencyOverrideCommand" target="ActuationCommand">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1380" y="850"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e6" value="«create»" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0333333;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.0769231;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CommandFactory" target="ActuationCommand">
+     <mxGeometry x="0.422" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="910" y="740"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e7" value="receiver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.230769;exitDx=0;exitDy=0;entryX=0.0322581;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="ActuationCommand" target="CityController">
+     <mxGeometry x="-0.224" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1320" y="760"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e8" value="invokes execute()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.97619;exitDx=0;exitDy=0;entryX=0.958333;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="ActuationCommand">
+     <mxGeometry x="0.538" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="270" y="610"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e9" value="from(Envelope)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0238095;exitDx=0;exitDy=0;entryX=0;entryY=0.125;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="SecureCommandProcessor" target="CommandFactory">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.1;exitY=1;exitDx=0;exitDy=0;entryX=0.961538;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CommandFactory" target="Envelope">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="930" y="650"/>
+       <mxPoint x="290" y="650"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>

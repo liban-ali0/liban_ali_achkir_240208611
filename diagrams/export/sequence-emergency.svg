@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2710" height="1410" viewBox="0 0 2710 1410" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="20" y="170" width="720" height="310" fill="none" stroke="#B85450"/>
+<text x="26" y="185" font-size="11">par: flood on the public path (does not interfere)</text>
+<rect x="1480" y="630" width="850" height="320" fill="none" stroke="#D79B00"/>
+<text x="1486" y="645" font-size="11">Template Method: process(), same fixed order</text>
+<rect x="40" y="90" width="160" height="60" fill="#F5F5F5" stroke="#B85450"/>
+<text x="120" y="117" font-size="11" text-anchor="middle">Attacker</text>
+<text x="120" y="131" font-size="11" text-anchor="middle">(Kali, WAN)</text>
+<rect x="250" y="90" width="160" height="60" fill="#DAE8FC" stroke="#6C8EBF"/>
+<text x="330" y="117" font-size="11" text-anchor="middle">banking :8443</text>
+<text x="330" y="131" font-size="11" text-anchor="middle">ApiHandlers, RateLimiter</text>
+<rect x="460" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="540" y="110" font-size="11" text-anchor="middle">city normal listener</text>
+<text x="540" y="124" font-size="11" text-anchor="middle">:9443, own pool and</text>
+<text x="540" y="138" font-size="11" text-anchor="middle">queue</text>
+<rect x="670" y="90" width="160" height="60" fill="#FFFFFF" stroke="#333333"/>
+<text x="750" y="110" font-size="11" text-anchor="middle">Officer station</text>
+<text x="750" y="124" font-size="11" text-anchor="middle">Safety LAN, cert</text>
+<text x="750" y="138" font-size="11" text-anchor="middle">officer-01</text>
+<rect x="880" y="90" width="160" height="60" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="960" y="117" font-size="11" text-anchor="middle">EmergencyMain</text>
+<text x="960" y="131" font-size="11" text-anchor="middle">emergency :9543</text>
+<rect x="1090" y="90" width="160" height="60" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="1170" y="124" font-size="11" text-anchor="middle">OfficerAuth</text>
+<rect x="1300" y="90" width="160" height="60" fill="#FFE6CC" stroke="#D79B00"/>
+<text x="1380" y="117" font-size="11" text-anchor="middle">OverrideService</text>
+<text x="1380" y="131" font-size="11" text-anchor="middle">emergency key</text>
+<rect x="1510" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="1590" y="103" font-size="11" text-anchor="middle">EmergencyCommandProcesso</text>
+<text x="1590" y="117" font-size="11" text-anchor="middle">r</text>
+<text x="1590" y="131" font-size="11" text-anchor="middle">city :9444 (priority</text>
+<text x="1590" y="145" font-size="11" text-anchor="middle">listener)</text>
+<rect x="1720" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="1800" y="117" font-size="11" text-anchor="middle">SecurityGateway,</text>
+<text x="1800" y="131" font-size="11" text-anchor="middle">ReplayGuard</text>
+<rect x="1930" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="2010" y="124" font-size="11" text-anchor="middle">CityController</text>
+<rect x="2140" y="90" width="160" height="60" fill="#F8CECC" stroke="#B85450"/>
+<text x="2220" y="117" font-size="11" text-anchor="middle">AuditLog</text>
+<text x="2220" y="131" font-size="11" text-anchor="middle">(two queues, one writer)</text>
+<rect x="40" y="20" width="1200" height="40" fill="none" stroke="none"/>
+<text x="46" y="46" font-size="16">Sequence: Emergency Override on the priority channel while the public portal is flooded</text>
+<rect x="380" y="270" width="140" height="50" fill="none" stroke="none"/>
+<text x="386" y="284" font-size="10">nftables limits, SYN</text>
+<text x="386" y="297" font-size="10">cookies; RateLimiter:</text>
+<text x="386" y="310" font-size="10">429; full queue: 503</text>
+<rect x="590" y="400" width="140" height="50" fill="none" stroke="none"/>
+<text x="596" y="414" font-size="10">bounded queue full:</text>
+<text x="596" y="427" font-size="10">BUSY;</text>
+<text x="596" y="440" font-size="10">never grows, never</text>
+<text x="596" y="453" font-size="10">borrows priority</text>
+<text x="596" y="466" font-size="10">workers</text>
+<rect x="1430" y="500" width="140" height="60" fill="none" stroke="none"/>
+<text x="1436" y="514" font-size="10">7. next seq, nonce, ts;</text>
+<text x="1436" y="527" font-size="10">Ed25519-sign Envelope</text>
+<text x="1436" y="540" font-size="10">EMERGENCY_OVERRIDE with</text>
+<text x="1436" y="553" font-size="10">capability token</text>
+<rect x="1640" y="680" width="140" height="60" fill="none" stroke="none"/>
+<text x="1646" y="694" font-size="10">9.</text>
+<text x="1646" y="707" font-size="10">verifyTransportSession:</text>
+<text x="1646" y="720" font-size="10">CN emergency; parse</text>
+<text x="1646" y="733" font-size="10">(strict)</text>
+<rect x="1430" y="1020" width="140" height="40" fill="none" stroke="none"/>
+<text x="1436" y="1034" font-size="10">15. verify receipt</text>
+<text x="1436" y="1047" font-size="10">signature and cmdId</text>
+<rect x="800" y="1190" width="140" height="50" fill="none" stroke="none"/>
+<text x="806" y="1204" font-size="10">18. verify receipt;</text>
+<text x="806" y="1217" font-size="10">SHA-256(command) =</text>
+<text x="806" y="1230" font-size="10">cmdHash</text>
+<rect x="2370" y="200" width="300" height="190" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="2376" y="214" font-size="10">Why the flood does not interfere</text>
+<text x="2376" y="227" font-size="10">Separate processes and zones (banking, emergency,</text>
+<text x="2376" y="240" font-size="10">city); in the city, each listener has its own</text>
+<text x="2376" y="253" font-size="10">acceptor, worker pool, bounded queue, processor</text>
+<text x="2376" y="266" font-size="10">instance and replay state. Shared: the device table</text>
+<text x="2376" y="279" font-size="10">(one lock per device) and the audit writer, which</text>
+<text x="2376" y="292" font-size="10">drains the priority queue first. In the netns</text>
+<text x="2376" y="305" font-size="10">profile: tc band 0 for 9444 and 9543, dedicated</text>
+<text x="2376" y="318" font-size="10">cores.</text>
+<rect x="2370" y="420" width="300" height="150" fill="#FFFBEA" stroke="#D6B656"/>
+<text x="2376" y="434" font-size="10">Measured (dev profile)</text>
+<text x="2376" y="447" font-size="10">64 threads saturating the normal listener for 10 s:</text>
+<text x="2376" y="460" font-size="10">override ok 100/100, p99 55.3 ms; telemetry ok</text>
+<text x="2376" y="473" font-size="10">100/100, p99 50.4 ms. With the split switched off and</text>
+<text x="2376" y="486" font-size="10">160 threads: override ok 24/30.</text>
+<text x="2376" y="499" font-size="10">Source: evidence/phase3/priority-isolation.txt</text>
+<polyline points="120,230 330,230" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M318 224 L330 230 L318 236 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="103" y="211" width="243" height="17" fill="white" opacity="0.9"/>
+<text x="225" y="222" font-size="10" text-anchor="middle" fill="#B85450">SYN flood / HTTP flood on 8443 (whole run)</text>
+<polyline points="330,280 370,280 370,300 330,300" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M342 306 L330 300 L342 294 Z" fill="#B85450" stroke="#B85450"/>
+<polyline points="330,360 540,360" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M528 354 L540 360 L528 366 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="296" y="341" width="276" height="17" fill="white" opacity="0.9"/>
+<text x="435" y="352" font-size="10" text-anchor="middle" fill="#B85450">admitted payment commands, mTLS 9443 (tc band 1)</text>
+<polyline points="540,410 580,410 580,430 540,430" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M552 436 L540 430 L552 424 Z" fill="#B85450" stroke="#B85450"/>
+<polyline points="750,210 960,210" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M948 204 L960 210 L948 216 Z" fill="#000000" stroke="#000000"/>
+<rect x="677" y="191" width="355" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="202" font-size="10" text-anchor="middle" fill="#000000">1. {"op":"LOGIN", user, password}  mutual TLS 9543 (tc band 0)</text>
+<polyline points="960,260 1170,260" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1158 254 L1170 260 L1158 266 Z" fill="#000000" stroke="#000000"/>
+<rect x="957" y="241" width="215" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="252" font-size="10" text-anchor="middle" fill="#000000">2. login(user, password, peer): token</text>
+<polyline points="960,310 750,310" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M758 314 L750 310 L758 306 " fill="#000000" stroke="#000000"/>
+<rect x="786" y="291" width="136" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="302" font-size="10" text-anchor="middle" fill="#000000">3. {"ok":true, "token"}</text>
+<polyline points="750,360 960,360" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M948 354 L960 360 L948 366 Z" fill="#000000" stroke="#000000"/>
+<rect x="708" y="341" width="293" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="352" font-size="10" text-anchor="middle" fill="#000000">4. {"op":"OVERRIDE", token, corridor: "corridor-a"}</text>
+<polyline points="960,410 1170,410" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1158 404 L1170 410 L1158 416 Z" fill="#000000" stroke="#000000"/>
+<rect x="887" y="391" width="355" height="17" fill="white" opacity="0.9"/>
+<text x="1065" y="402" font-size="10" text-anchor="middle" fill="#000000">5. officer(token)  [unknown: unauthorized + BAD_SESSION event]</text>
+<polyline points="960,460 1380,460" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1368 454 L1380 460 L1368 466 Z" fill="#000000" stroke="#000000"/>
+<rect x="1096" y="441" width="148" height="17" fill="white" opacity="0.9"/>
+<text x="1170" y="452" font-size="10" text-anchor="middle" fill="#000000">6. override("corridor-a")</text>
+<polyline points="1380,510 1420,510 1420,530 1380,530" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1392 536 L1380 530 L1392 524 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1380,600 1590,600" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1578 594 L1590 600 L1578 606 Z" fill="#000000" stroke="#000000"/>
+<rect x="1301" y="581" width="366" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="592" font-size="10" text-anchor="middle" fill="#000000">8. signed Envelope, own kept-alive mTLS pool to 9444 (tc band 0)</text>
+<polyline points="1590,690 1630,690 1630,710 1590,710" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1602 716 L1590 710 L1602 704 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1590,780 1800,780" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1788 774 L1800 780 L1788 786 Z" fill="#000000" stroke="#000000"/>
+<rect x="1517" y="761" width="355" height="17" fill="white" opacity="0.9"/>
+<text x="1695" y="772" font-size="10" text-anchor="middle" fill="#000000">10. checkRBAC: checkToken, scope EMERGENCY_OVERRIDE:corridor-*</text>
+<polyline points="1590,830 1800,830" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1788 824 L1800 830 L1788 836 Z" fill="#000000" stroke="#000000"/>
+<rect x="1509" y="811" width="372" height="17" fill="white" opacity="0.9"/>
+<text x="1695" y="822" font-size="10" text-anchor="middle" fill="#000000">11. validateNonceAndSignature: checkSignature; ReplayGuard.accept</text>
+<polyline points="1590,880 2010,880" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1998 874 L2010 880 L1998 886 Z" fill="#000000" stroke="#000000"/>
+<rect x="1555" y="861" width="489" height="17" fill="white" opacity="0.9"/>
+<text x="1800" y="872" font-size="10" text-anchor="middle" fill="#000000">12. executeAndAudit: EmergencyOverrideCommand.execute: emergencyOverride("corridor-a")</text>
+<polyline points="1590,930 2220,930" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M2208 924 L2220 930 L2208 936 Z" fill="#000000" stroke="#000000"/>
+<rect x="1691" y="911" width="428" height="17" fill="white" opacity="0.9"/>
+<text x="1905" y="922" font-size="10" text-anchor="middle" fill="#000000">13. append(record, priority = true): written ahead of queued normal records</text>
+<polyline points="1590,980 1380,980" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M1388 984 L1380 980 L1388 976 " fill="#000000" stroke="#000000"/>
+<rect x="1352" y="961" width="265" height="17" fill="white" opacity="0.9"/>
+<text x="1485" y="972" font-size="10" text-anchor="middle" fill="#000000">14. signed Receipt EXECUTED (city-receipt key)</text>
+<polyline points="1380,1030 1420,1030 1420,1050 1380,1050" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M1392 1056 L1380 1050 L1392 1044 Z" fill="#000000" stroke="#000000"/>
+<polyline points="1380,1100 960,1100" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M968 1104 L960 1100 L968 1096 " fill="#000000" stroke="#000000"/>
+<rect x="1093" y="1081" width="153" height="17" fill="white" opacity="0.9"/>
+<text x="1170" y="1092" font-size="10" text-anchor="middle" fill="#000000">16. Sent(receipt, command)</text>
+<polyline points="960,1150 750,1150" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
+<path d="M758 1154 L750 1150 L758 1146 " fill="#000000" stroke="#000000"/>
+<rect x="747" y="1131" width="215" height="17" fill="white" opacity="0.9"/>
+<text x="855" y="1142" font-size="10" text-anchor="middle" fill="#000000">17. {"ok":true, "receipt", "command"}</text>
+<polyline points="750,1200 790,1200 790,1220 750,1220" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M762 1226 L750 1220 L762 1214 Z" fill="#000000" stroke="#000000"/>
+<polyline points="540,1300 2220,1300" fill="none" stroke="#B85450" stroke-width="1"/>
+<path d="M2208 1294 L2220 1300 L2208 1306 Z" fill="#B85450" stroke="#B85450"/>
+<rect x="1087" y="1281" width="584" height="17" fill="white" opacity="0.9"/>
+<text x="1380" y="1292" font-size="10" text-anchor="middle" fill="#B85450">append(record, priority = false): waits in the normal queue; the writer serves the priority queue first</text>
+<polyline points="120,150 120,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="330,150 330,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="540,150 540,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="750,150 750,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="960,150 960,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1170,150 1170,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1380,150 1380,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1590,150 1590,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="1800,150 1800,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="2010,150 2010,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="2220,150 2220,1370" fill="none" stroke="#888888" stroke-width="1" stroke-dasharray="6 4"/>
+</svg>

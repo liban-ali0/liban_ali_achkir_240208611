@@ -1,0 +1,304 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Sequence:-Emergency-Override-on-the-priority-channel-while-the-public-portal-is-flooded" name="Sequence: Emergency Override on the priority channel while the public portal is flooded">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2710" pageHeight="1410" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="fr14" value="par: flood on the public path (does not interfere)" style="shape=umlFrame;whiteSpace=wrap;html=1;width=340;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=6;fontSize=11;fontStyle=1;container=1;collapsible=0;pointerEvents=0;fillColor=none;strokeColor=#B85450;swimlaneFillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="20" y="170" width="720" height="310" as="geometry"/>
+    </mxCell>
+    <mxCell id="fr19" value="Template Method: process(), same fixed order" style="shape=umlFrame;whiteSpace=wrap;html=1;width=300;height=30;boundedLbl=1;verticalAlign=middle;align=left;spacingLeft=6;fontSize=11;fontStyle=1;container=1;collapsible=0;pointerEvents=0;fillColor=none;strokeColor=#D79B00;swimlaneFillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="1480" y="630" width="850" height="320" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.att" value="&lt;b&gt;Attacker&lt;/b&gt;&lt;br&gt;(Kali, WAN)" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F5F5F5;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="40" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.bank" value="&lt;b&gt;banking :8443&lt;/b&gt;&lt;br&gt;ApiHandlers, RateLimiter" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#DAE8FC;strokeColor=#6C8EBF;" vertex="1" parent="1">
+     <mxGeometry x="250" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.norm" value="&lt;b&gt;city normal listener&lt;/b&gt;&lt;br&gt;:9443, own pool and queue" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="460" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.off" value="&lt;b&gt;Officer station&lt;/b&gt;&lt;br&gt;Safety LAN, cert officer-01" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="1">
+     <mxGeometry x="670" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.em" value="&lt;b&gt;EmergencyMain&lt;/b&gt;&lt;br&gt;emergency :9543" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#FFE6CC;strokeColor=#D79B00;" vertex="1" parent="1">
+     <mxGeometry x="880" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.auth" value="&lt;b&gt;OfficerAuth&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#FFE6CC;strokeColor=#D79B00;" vertex="1" parent="1">
+     <mxGeometry x="1090" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.ovr" value="&lt;b&gt;OverrideService&lt;/b&gt;&lt;br&gt;emergency key" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#FFE6CC;strokeColor=#D79B00;" vertex="1" parent="1">
+     <mxGeometry x="1300" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.prio" value="&lt;b&gt;EmergencyCommandProcessor&lt;/b&gt;&lt;br&gt;city :9444 (priority listener)" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="1510" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.gw" value="&lt;b&gt;SecurityGateway,&lt;br&gt;ReplayGuard&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="1720" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.ctl" value="&lt;b&gt;CityController&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="1930" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="p.aud" value="&lt;b&gt;AuditLog&lt;/b&gt;&lt;br&gt;(two queues, one writer)" style="rounded=0;whiteSpace=wrap;html=1;fontSize=11;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="2140" y="90" width="160" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;Sequence: Emergency Override on the priority channel while the public portal is flooded&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="1200" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="t12" value="nftables limits, SYN&lt;br&gt;cookies; RateLimiter:&lt;br&gt;429; full queue: 503" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#B85450;" vertex="1" parent="fr14">
+     <mxGeometry x="360" y="100" width="140" height="50" as="geometry"/>
+    </mxCell>
+    <mxCell id="t13" value="bounded queue full: BUSY;&lt;br&gt;never grows, never&lt;br&gt;borrows priority workers" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#B85450;" vertex="1" parent="fr14">
+     <mxGeometry x="570" y="230" width="140" height="50" as="geometry"/>
+    </mxCell>
+    <mxCell id="t15" value="7. next seq, nonce, ts;&lt;br&gt;Ed25519-sign Envelope&lt;br&gt;EMERGENCY_OVERRIDE with&lt;br&gt;capability token" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#000000;" vertex="1" parent="1">
+     <mxGeometry x="1430" y="500" width="140" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="t16" value="9.&lt;br&gt;verifyTransportSession:&lt;br&gt;CN emergency; parse&lt;br&gt;(strict)" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#000000;" vertex="1" parent="fr19">
+     <mxGeometry x="160" y="50" width="140" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="t17" value="15. verify receipt&lt;br&gt;signature and cmdId" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#000000;" vertex="1" parent="1">
+     <mxGeometry x="1430" y="1020" width="140" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="t18" value="18. verify receipt;&lt;br&gt;SHA-256(command) =&lt;br&gt;cmdHash" style="text;html=1;align=left;verticalAlign=top;fontSize=10;strokeColor=none;fillColor=none;whiteSpace=wrap;fontColor=#000000;" vertex="1" parent="1">
+     <mxGeometry x="800" y="1190" width="140" height="50" as="geometry"/>
+    </mxCell>
+    <mxCell id="n20" value="&lt;b&gt;Why the flood does not interfere&lt;/b&gt;&lt;br&gt;Separate processes and zones (banking, emergency, city); in the city, each listener has its own acceptor, worker pool, bounded queue, processor instance and replay state. Shared: the device table (one lock per device) and the audit writer, which drains the priority queue first. In the netns profile: tc band 0 for 9444 and 9543, dedicated cores." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=12;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;spacingRight=12;fontSize=10;fillColor=#FFFBEA;strokeColor=#D6B656;" vertex="1" parent="1">
+     <mxGeometry x="2370" y="200" width="300" height="190" as="geometry"/>
+    </mxCell>
+    <mxCell id="n21" value="&lt;b&gt;Measured (dev profile)&lt;/b&gt;&lt;br&gt;64 threads saturating the normal listener for 10 s: override ok 100/100, p99 55.3 ms; telemetry ok 100/100, p99 50.4 ms. With the split switched off and 160 threads: override ok 24/30.&lt;br&gt;Source: evidence/phase3/priority-isolation.txt" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=12;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;spacingRight=12;fontSize=10;fillColor=#FFFBEA;strokeColor=#D6B656;" vertex="1" parent="1">
+     <mxGeometry x="2370" y="420" width="300" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="f1" value="SYN flood / HTTP flood on 8443 (whole run)" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#B85450;fontColor=#B85450;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="120" y="230" as="sourcePoint"/>
+      <mxPoint x="330" y="230" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f2" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#B85450;fontColor=#B85450;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="330" y="280" as="sourcePoint"/>
+      <mxPoint x="330" y="300" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="370" y="280"/>
+       <mxPoint x="370" y="300"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f3" value="admitted payment commands, mTLS 9443 (tc band 1)" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#B85450;fontColor=#B85450;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="330" y="360" as="sourcePoint"/>
+      <mxPoint x="540" y="360" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f4" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#B85450;fontColor=#B85450;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="540" y="410" as="sourcePoint"/>
+      <mxPoint x="540" y="430" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="580" y="410"/>
+       <mxPoint x="580" y="430"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f5" value='1. {"op":"LOGIN", user, password}  mutual TLS 9543 (tc band 0)' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="750" y="210" as="sourcePoint"/>
+      <mxPoint x="960" y="210" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f6" value="2. login(user, password, peer): token" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="260" as="sourcePoint"/>
+      <mxPoint x="1170" y="260" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f7" value='3. {"ok":true, "token"}' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="310" as="sourcePoint"/>
+      <mxPoint x="750" y="310" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f8" value='4. {"op":"OVERRIDE", token, corridor: "corridor-a"}' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="750" y="360" as="sourcePoint"/>
+      <mxPoint x="960" y="360" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f9" value="5. officer(token)  [unknown: unauthorized + BAD_SESSION event]" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="410" as="sourcePoint"/>
+      <mxPoint x="1170" y="410" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f10" value='6. override("corridor-a")' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="460" as="sourcePoint"/>
+      <mxPoint x="1380" y="460" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f11" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1380" y="510" as="sourcePoint"/>
+      <mxPoint x="1380" y="530" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="1420" y="510"/>
+       <mxPoint x="1420" y="530"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f12" value="8. signed Envelope, own kept-alive mTLS pool to 9444 (tc band 0)" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1380" y="600" as="sourcePoint"/>
+      <mxPoint x="1590" y="600" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f13" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="690" as="sourcePoint"/>
+      <mxPoint x="1590" y="710" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="1630" y="690"/>
+       <mxPoint x="1630" y="710"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f14" value="10. checkRBAC: checkToken, scope EMERGENCY_OVERRIDE:corridor-*" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="780" as="sourcePoint"/>
+      <mxPoint x="1800" y="780" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f15" value="11. validateNonceAndSignature: checkSignature; ReplayGuard.accept" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="830" as="sourcePoint"/>
+      <mxPoint x="1800" y="830" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f16" value='12. executeAndAudit: EmergencyOverrideCommand.execute: emergencyOverride("corridor-a")' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="880" as="sourcePoint"/>
+      <mxPoint x="2010" y="880" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f17" value="13. append(record, priority = true): written ahead of queued normal records" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="930" as="sourcePoint"/>
+      <mxPoint x="2220" y="930" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f18" value="14. signed Receipt EXECUTED (city-receipt key)" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="980" as="sourcePoint"/>
+      <mxPoint x="1380" y="980" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f19" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1380" y="1030" as="sourcePoint"/>
+      <mxPoint x="1380" y="1050" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="1420" y="1030"/>
+       <mxPoint x="1420" y="1050"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f20" value="16. Sent(receipt, command)" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1380" y="1100" as="sourcePoint"/>
+      <mxPoint x="960" y="1100" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f21" value='17. {"ok":true, "receipt", "command"}' style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="1150" as="sourcePoint"/>
+      <mxPoint x="750" y="1150" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f22" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#000000;fontColor=#000000;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="750" y="1200" as="sourcePoint"/>
+      <mxPoint x="750" y="1220" as="targetPoint"/>
+      <Array as="points">
+       <mxPoint x="790" y="1200"/>
+       <mxPoint x="790" y="1220"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f23" value="append(record, priority = false): waits in the normal queue; the writer serves the priority queue first" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#B85450;fontColor=#B85450;verticalAlign=bottom;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="540" y="1300" as="sourcePoint"/>
+      <mxPoint x="2220" y="1300" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f24" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="120" y="150" as="sourcePoint"/>
+      <mxPoint x="120" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f25" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="330" y="150" as="sourcePoint"/>
+      <mxPoint x="330" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f26" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="540" y="150" as="sourcePoint"/>
+      <mxPoint x="540" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f27" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="750" y="150" as="sourcePoint"/>
+      <mxPoint x="750" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f28" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="960" y="150" as="sourcePoint"/>
+      <mxPoint x="960" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f29" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1170" y="150" as="sourcePoint"/>
+      <mxPoint x="1170" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f30" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1380" y="150" as="sourcePoint"/>
+      <mxPoint x="1380" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f31" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1590" y="150" as="sourcePoint"/>
+      <mxPoint x="1590" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f32" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="1800" y="150" as="sourcePoint"/>
+      <mxPoint x="1800" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f33" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="2010" y="150" as="sourcePoint"/>
+      <mxPoint x="2010" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="f34" value="" style="rounded=0;html=1;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;dashed=1;strokeColor=#888888;" edge="1" parent="1">
+     <mxGeometry relative="1" as="geometry">
+      <mxPoint x="2220" y="150" as="sourcePoint"/>
+      <mxPoint x="2220" y="1370" as="targetPoint"/>
+     </mxGeometry>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>

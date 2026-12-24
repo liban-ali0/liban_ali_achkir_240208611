@@ -1,0 +1,163 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Adapter-pattern:-CryptoGatewayAdapter-in-the-crypto-sandbox" name="Adapter pattern: CryptoGatewayAdapter in the crypto sandbox">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1520" pageHeight="1020" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="PaymentService" value="&lt;b&gt;PaymentService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="200" width="310" height="180" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentService.attrs" value="FINAL_REASONS: Set&amp;lt;String&amp;gt;&lt;br&gt;states: RESERVED, SENT, COMMITTED,&lt;br&gt;  RELEASED, PENDING_RECONCILE" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="PaymentService">
+     <mxGeometry x="0" y="26" width="310" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentService.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="PaymentService">
+     <mxGeometry x="0" y="82" width="310" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="PaymentService.ops" value="+ pay(s: Session, q: PayRequest): PaymentResult&lt;br&gt;+ find(s, paymentId): Optional&amp;lt;PaymentResult&amp;gt;&lt;br&gt;+ balance(s): Balance&lt;br&gt;+ history(s): List&amp;lt;HistoryEntry&amp;gt;&lt;br&gt;+ refundState(paymentId): String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="PaymentService">
+     <mxGeometry x="0" y="90" width="310" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoPaymentProvider" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Target»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CryptoPaymentProvider&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="460" y="200" width="290" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoPaymentProvider.attrs" value="Quote(quoteId, asset, assetUnits, expiresTs)&lt;br&gt;Settlement(quoteId, confirmed)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoPaymentProvider">
+     <mxGeometry x="0" y="58" width="290" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoPaymentProvider.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CryptoPaymentProvider">
+     <mxGeometry x="0" y="98" width="290" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoPaymentProvider.ops" value="+ quote(asset, fiatMinor): Quote&lt;br&gt;+ settle(quoteId, txRef): Settlement" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoPaymentProvider">
+     <mxGeometry x="0" y="106" width="290" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThirdPartyCryptoApi" value="&lt;i&gt;«interface»&lt;/i&gt;&lt;br&gt;&lt;i&gt;«Adaptee (untrusted)»&lt;/i&gt;&lt;br&gt;&lt;b&gt;ThirdPartyCryptoApi&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=58;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="860" y="200" width="270" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThirdPartyCryptoApi.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="ThirdPartyCryptoApi">
+     <mxGeometry x="0" y="58" width="270" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="ThirdPartyCryptoApi.ops" value='+ call(method, rawArgs): String&lt;br&gt;    // "OK;key=value;..." or "ERR;reason"' style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="ThirdPartyCryptoApi">
+     <mxGeometry x="0" y="66" width="270" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoClient" value="&lt;i&gt;«Client side: remote Target»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CryptoClient&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="490" width="340" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoClient.attrs" value="TIMEOUT_MS = 100&lt;br&gt;circuit breaker&lt;br&gt;re-validates every reply field" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoClient">
+     <mxGeometry x="0" y="42" width="340" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoClient.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CryptoClient">
+     <mxGeometry x="0" y="98" width="340" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoClient.ops" value="+ connect(ctx, local, remote): CryptoClient {static}&lt;br&gt;+ quote(asset, fiatMinor): Quote&lt;br&gt;+ settle(quoteId, txRef): Settlement" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoClient">
+     <mxGeometry x="0" y="106" width="340" height="64" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoGatewayAdapter" value="&lt;i&gt;«Adapter»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CryptoGatewayAdapter&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="490" y="490" width="320" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoGatewayAdapter.attrs" value="- api: ThirdPartyCryptoApi&lt;br&gt;- clockMs: LongSupplier" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoGatewayAdapter">
+     <mxGeometry x="0" y="42" width="320" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoGatewayAdapter.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CryptoGatewayAdapter">
+     <mxGeometry x="0" y="82" width="320" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoGatewayAdapter.ops" value="+ quote(asset, fiatMinor): Quote&lt;br&gt;+ settle(quoteId, txRef): Settlement&lt;br&gt;- call(method, args, fields): Map&amp;lt;String, String&amp;gt;" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoGatewayAdapter">
+     <mxGeometry x="0" y="90" width="320" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="SimulatedCryptoApi" value="&lt;i&gt;«Adaptee implementation»&lt;/i&gt;&lt;br&gt;&lt;b&gt;SimulatedCryptoApi&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="920" y="490" width="210" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="SimulatedCryptoApi.attrs" value="assets: BTC, ETH, USDT&lt;br&gt;fault: Fault (test hook)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SimulatedCryptoApi">
+     <mxGeometry x="0" y="42" width="210" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="SimulatedCryptoApi.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="SimulatedCryptoApi">
+     <mxGeometry x="0" y="82" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="SimulatedCryptoApi.ops" value="+ call(method, rawArgs): String&lt;br&gt;+ setFault(fault)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="SimulatedCryptoApi">
+     <mxGeometry x="0" y="90" width="210" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoMain" value="&lt;i&gt;«Client (sandbox process)»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CryptoMain&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#D5E8D4;strokeColor=#82B366;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="40" y="770" width="350" height="170" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoMain.attrs" value="LineServer :9100, allowed CN banking&lt;br&gt;no command key, no token" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoMain">
+     <mxGeometry x="0" y="42" width="350" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoMain.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CryptoMain">
+     <mxGeometry x="0" y="82" width="350" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoMain.ops" value="+ handler(provider, faultTarget): LineHandler {static}&lt;br&gt;+ start()&lt;br&gt;+ stop()&lt;br&gt;+ main(args) {static}" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoMain">
+     <mxGeometry x="0" y="90" width="350" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="Sanitizer" value="&lt;i&gt;«utility»&lt;/i&gt;&lt;br&gt;&lt;b&gt;Sanitizer&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="500" y="770" width="220" height="190" as="geometry"/>
+    </mxCell>
+    <mxCell id="Sanitizer.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="Sanitizer">
+     <mxGeometry x="0" y="42" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="Sanitizer.ops" value="+ asset(v): String&lt;br&gt;+ txRef(v): String&lt;br&gt;+ quoteId(v): String&lt;br&gt;+ fiatMinor(v): long&lt;br&gt;+ assetUnits(v): long&lt;br&gt;+ expiry(expiresTs, nowMs): long&lt;br&gt;+ reply(v): String&lt;br&gt;+ number(v): long" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="Sanitizer">
+     <mxGeometry x="0" y="50" width="220" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoException" value="&lt;i&gt;«exception»&lt;/i&gt;&lt;br&gt;&lt;b&gt;CryptoException&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#333333;swimlaneFillColor=#FFFFFF;" vertex="1" parent="1">
+     <mxGeometry x="830" y="770" width="260" height="100" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoException.attrs" value="code: Code (BAD_REQUEST, BAD_REPLY, ...)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoException">
+     <mxGeometry x="0" y="42" width="260" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoException.sep" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;" vertex="1" parent="CryptoException">
+     <mxGeometry x="0" y="66" width="260" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="CryptoException.ops" value="+ code(): Code" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" vertex="1" parent="CryptoException">
+     <mxGeometry x="0" y="74" width="260" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;Adapter pattern: CryptoGatewayAdapter in the crypto sandbox&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="note" value="&lt;b&gt;Intent here.&lt;/b&gt; The third-party cryptocurrency API is stringly typed and untrusted. The adapter offers the bank a clean, typed interface and is the single place where every foreign reply is sanitised; anything unexpected becomes a CryptoException.&lt;br&gt;&lt;b&gt;Roles.&lt;/b&gt; Target = CryptoPaymentProvider. Adapter = CryptoGatewayAdapter. Adaptee = ThirdPartyCryptoApi (SimulatedCryptoApi stands in for the vendor). Clients = CryptoMain (hosts the adapter in the sandbox process, port 9100) and, across the process boundary, CryptoClient, which implements the same Target inside the banking process (remote proxy with 100 ms deadline, circuit breaker and a second validation) so that PaymentService never sees the foreign API.&lt;br&gt;Green = Adapter participants; white = collaborators." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=16;fontSize=11;fillColor=#F1F9F0;strokeColor=#82B366;" vertex="1" parent="1">
+     <mxGeometry x="40" y="60" width="1420" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.03125;exitY=0;exitDx=0;exitDy=0;entryX=0.137931;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CryptoGatewayAdapter" target="CryptoPaymentProvider">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0588235;exitDx=0;exitDy=0;entryX=0.0344828;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CryptoClient" target="CryptoPaymentProvider">
+     <mxGeometry relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="470" y="500"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.047619;exitY=0;exitDx=0;exitDy=0;entryX=0.259259;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=block;endSize=12;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="SimulatedCryptoApi" target="ThirdPartyCryptoApi">
+     <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e4" value="adaptee" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.96875;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.909091;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="CryptoGatewayAdapter" target="ThirdPartyCryptoApi">
+     <mxGeometry x="-0.24" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="800" y="300"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e5" value="validates" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0625;exitY=1;exitDx=0;exitDy=0;entryX=0.0454545;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CryptoGatewayAdapter" target="Sanitizer">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e6" value="hosts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0588235;exitDx=0;exitDy=0;entryX=0;entryY=0.933333;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="CryptoMain" target="CryptoGatewayAdapter">
+     <mxGeometry x="-0.72" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="460" y="780"/>
+       <mxPoint x="460" y="630"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e7" value="re-validates" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.941176;exitDx=0;exitDy=0;entryX=0;entryY=0.105263;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#000000;" edge="1" parent="1" source="CryptoClient" target="Sanitizer">
+     <mxGeometry x="0.292" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="450" y="650"/>
+       <mxPoint x="450" y="790"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e8" value="«remote»&lt;br&gt;TLS 9100" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0294118;exitY=1;exitDx=0;exitDy=0;entryX=0.0285714;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;dashed=1;strokeColor=#B85450;fontColor=#B85450;" edge="1" parent="1" source="CryptoClient" target="CryptoMain">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e9" value="method = CRYPTO" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0555556;exitDx=0;exitDy=0;entryX=0;entryY=0.0666667;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;endFill=0;strokeColor=#000000;" edge="1" parent="1" source="PaymentService" target="CryptoPaymentProvider">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>
