@@ -6,9 +6,11 @@ import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,6 +20,10 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
+
+import tr.smartcity.common.Config;
+import tr.smartcity.monitoring.MetricEmitter;
 
 /**
  * Measures the availability of one service from outside it: a call is made
@@ -38,6 +44,10 @@ import java.util.concurrent.locks.LockSupport;
  * Availability is ok / attempts, so late and failed both count against it.
  */
 public final class AvailabilityProbe {
+    /** Process name under which the command-line probe reports to the monitor. */
+    public static final String PROC = "probe";
+    /** Prefix of the four gauges that carry the emergency probe's running totals. */
+    public static final String GAUGE_PREFIX = "probe.emergency.";
     /** Threads for calls in flight; with all of them held, further slots count as failed. */
     static final int POOL_SIZE = 8;
 
@@ -202,8 +212,25 @@ public final class AvailabilityProbe {
      */
     public static List<Result> runAll(Map<String, Callable<Boolean>> calls, int hz, int deadlineMs,
             Duration duration, PrintStream out) throws InterruptedException {
+        return runAll(calls, hz, deadlineMs, duration, out, null, totals -> { });
+    }
+
+    /**
+     * As above; with a {@code csvDir} each probe also writes its rows to
+     * {@code <csvDir>/<name>.csv}, and {@code report} is given the running
+     * totals every second and the final ones at the end.
+     */
+    private static List<Result> runAll(Map<String, Callable<Boolean>> calls, int hz, int deadlineMs,
+            Duration duration, PrintStream out, Path csvDir, Consumer<List<Result>> report)
+            throws InterruptedException {
         List<AvailabilityProbe> probes = new ArrayList<>();
-        calls.forEach((name, call) -> probes.add(new AvailabilityProbe(name, call, hz, deadlineMs)));
+        calls.forEach((name, call) -> {
+            AvailabilityProbe p = new AvailabilityProbe(name, call, hz, deadlineMs);
+            if (csvDir != null) {
+                p.setCsv(csvDir.resolve(name + ".csv"));
+            }
+            probes.add(p);
+        });
         List<Result> results = new ArrayList<>();
         long start = System.nanoTime();
         long end = start + duration.toNanos();
@@ -215,15 +242,95 @@ public final class AvailabilityProbe {
                 if (tick == end) {
                     break;
                 }
+                List<Result> totals = probes.stream().map(AvailabilityProbe::current).toList();
                 StringBuilder line = new StringBuilder(String.format(Locale.ROOT, "t=%ds", second));
-                probes.forEach(p -> line.append("  ").append(format(p.current())));
+                totals.forEach(r -> line.append("  ").append(format(r)));
                 out.println(line);
+                report.accept(totals);
             }
         } finally {
             probes.forEach(p -> results.add(p.stop()));
         }
         results.forEach(r -> out.println("SUMMARY " + format(r)));
+        report.accept(results);
         return results;
+    }
+
+    /**
+     * Probes the priority services of a deployment from outside them, for
+     * the given time, at {@code probe.hz} with {@code probe.deadlineMs}:
+     * Emergency Override on {@code corridor-a} as a logged-in officer (see
+     * {@link OfficerOverrideCall}; run it on the Safety LAN) and, only if
+     * {@code telemetry} is set, GET_TELEMETRY on the city's priority port
+     * under the monitor identity (possible only in the management zone).
+     * Output is that of {@link #runAll}; with a {@code csvDir} the per-probe
+     * rows go to {@code emergency.csv} and {@code telemetry.csv} there.
+     *
+     * <p>The running totals of the emergency probe are also reported to the
+     * monitor every second, as the gauges {@code probe.emergency.attempts},
+     * {@code .ok}, {@code .late} and {@code .failed} of the process
+     * {@code probe}: authenticated datagrams from {@code probe.host} under
+     * the key in {@code <runDir>/officer/metrics.key}. The dashboard's
+     * Emergency availability is built from them, so it never rests on what
+     * the emergency service says about itself.
+     */
+    public static List<Result> probeServices(Config cfg, Duration duration, Path csvDir, boolean telemetry,
+            PrintStream out) throws IOException, GeneralSecurityException, InterruptedException {
+        Path officerDir = Path.of(cfg.get("runDir")).resolve("officer");
+        try (OfficerOverrideCall officer = new OfficerOverrideCall(cfg);
+                TelemetryCall grid = telemetry ? new TelemetryCall(cfg, 1) : null;
+                MetricEmitter emitter = MetricEmitter.forService(cfg, PROC, officerDir.resolve("metrics.key"))) {
+            officer.login(); // wrong credentials or an unreachable service end the run here, with the reason
+            Map<String, Callable<Boolean>> calls = new LinkedHashMap<>();
+            calls.put("emergency", officer);
+            if (grid != null) {
+                calls.put("telemetry", grid);
+            }
+            return runAll(calls, cfg.getInt("probe.hz"), cfg.getInt("probe.deadlineMs"), duration, out, csvDir,
+                    totals -> {
+                        Result r = totals.get(0);
+                        emitter.gauge(GAUGE_PREFIX + "attempts", r.attempts());
+                        emitter.gauge(GAUGE_PREFIX + "ok", r.ok());
+                        emitter.gauge(GAUGE_PREFIX + "late", r.late());
+                        emitter.gauge(GAUGE_PREFIX + "failed", r.failed());
+                    });
+        }
+    }
+
+    /**
+     * Command line:
+     * {@code AvailabilityProbe --config <file> --seconds N [--csv dir] [--telemetry]}.
+     * See {@link #probeServices}. Exits 2 on bad usage and 1 if the probes could not be run.
+     */
+    public static void main(String[] args) {
+        Path config = null;
+        Path csv = null;
+        int seconds = 0;
+        boolean telemetry = false;
+        try {
+            for (int i = 0; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--config" -> config = Path.of(args[++i]);
+                    case "--seconds" -> seconds = Integer.parseInt(args[++i]);
+                    case "--csv" -> csv = Path.of(args[++i]);
+                    case "--telemetry" -> telemetry = true;
+                    default -> throw new IllegalArgumentException(args[i]);
+                }
+            }
+        } catch (RuntimeException e) {
+            config = null;
+        }
+        if (config == null || seconds < 1) {
+            System.err.println("usage: AvailabilityProbe --config <file> --seconds N [--csv dir] [--telemetry]");
+            System.exit(2);
+        }
+        try {
+            probeServices(Config.load(config), Duration.ofSeconds(seconds), csv, telemetry, System.out);
+            System.exit(0);
+        } catch (Exception e) {
+            System.err.println("probe: " + e);
+            System.exit(1);
+        }
     }
 
     private static String format(Result r) {

@@ -6,6 +6,8 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
+import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
 import tr.smartcity.common.Json;
 
@@ -122,19 +125,52 @@ public final class MetricEmitter implements AutoCloseable {
      * collector checks that each process uses its own address); null means any.
      */
     public MetricEmitter(String proc, byte[] key, InetSocketAddress monitor, InetAddress localBind) {
+        this(proc, key, monitor, localBind, true);
+    }
+
+    /** As above; with {@code enabled} false nothing is ever sent and no thread or socket is created. */
+    private MetricEmitter(String proc, byte[] key, InetSocketAddress monitor, InetAddress localBind,
+            boolean enabled) {
         this.proc = proc;
         this.key = key.clone();
         this.monitor = monitor;
         DatagramSocket s = null;
         try {
-            s = new DatagramSocket(new InetSocketAddress(localBind, 0));
+            s = enabled ? new DatagramSocket(new InetSocketAddress(localBind, 0)) : null;
         } catch (IOException | RuntimeException e) {
             dropped.increment(); // the service runs on without metrics
         }
         this.socket = s;
         sender = new Thread(this::sendLoop, "metric-emitter-" + proc);
         sender.setDaemon(true);
-        sender.start();
+        closed = !enabled;
+        if (enabled) {
+            sender.start();
+        }
+    }
+
+    /**
+     * Creates the emitter of a service from its profile: the monitor is at
+     * {@code monitor.host}:{@code monitor.metrics.port}, datagrams leave from
+     * {@code <proc>.host} (the address the collector expects for this
+     * process) and are signed with the base64 key in {@code keyFile}. If
+     * {@code monitor.host} is not configured, or the key or an address cannot
+     * be read, the result is a switched-off emitter: every method still
+     * returns at once and nothing is sent, so the service runs the same
+     * without a monitor.
+     */
+    public static MetricEmitter forService(Config cfg, String proc, Path keyFile) {
+        if (cfg.get("monitor.host", null) != null) {
+            try {
+                byte[] key = Crypto.unb64(Files.readString(keyFile).trim());
+                return new MetricEmitter(proc, key, new InetSocketAddress(
+                        InetAddress.getByName(cfg.get("monitor.host")), cfg.getInt("monitor.metrics.port")),
+                        InetAddress.getByName(cfg.get(proc + ".host")));
+            } catch (IOException | RuntimeException e) {
+                System.err.println(proc + ": metrics are off: " + e);
+            }
+        }
+        return new MetricEmitter(proc, new byte[0], null, null, false);
     }
 
     /** Adds one to the named counter. */

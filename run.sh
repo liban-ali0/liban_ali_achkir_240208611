@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Starts the SmartCity services with plain java (no build tool).
 #   ./run.sh <service> [profile] [args...]   one service in the foreground
+#   ./run.sh monitor [profile] --headless    the monitor without its dashboard window
 #   ./run.sh all [profile]                   all five in the background, logs in <runDir>/logs/
 #   ./run.sh stop [profile]                  stops what "all" started (only the PIDs it recorded)
-#   ./run.sh provision [--force]           creates keys and certificates in <runDir>
+#   ./run.sh probe [profile] --seconds N [--csv dir] [--telemetry]
+#                                            availability probe; needs the services running
+#   ./run.sh provision [profile] [--force]   creates keys and certificates in <runDir>
 # service: monitor | city | crypto | emergency | banking
-# profile: hardened (default) | baseline, i.e. config/<profile>.properties
+# profile: hardened (default) | baseline, i.e. config/<profile>.properties, or a path
+#          to another properties file (for example one with its own runDir)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -19,7 +23,7 @@ declare -A MAIN=(
   [banking]=tr.smartcity.banking.BankingMain
 )
 
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Prints the value of one key of the profile's config file.
 cfg() { sed -n "s/^$1=//p" "$CONFIG" | tail -n 1; }
@@ -35,9 +39,11 @@ ours() { [ -r "/proc/$1/cmdline" ] && tr '\0' ' ' < "/proc/$1/cmdline" | grep -q
 
 [ $# -ge 1 ] || usage
 WHAT=$1
-PROFILE=${2:-hardened}
-if [ "$WHAT" = provision ]; then PROFILE=hardened; fi   # both profiles share one runDir
-CONFIG="config/$PROFILE.properties"
+shift
+# The profile is optional: the next word is one unless it is an option.
+PROFILE=hardened
+if [ $# -ge 1 ] && [ "${1#-}" = "$1" ]; then PROFILE=$1; shift; fi
+if [ -f "$PROFILE" ]; then CONFIG=$PROFILE; else CONFIG="config/$PROFILE.properties"; fi
 [ -f "$CONFIG" ] || { echo "Unknown profile: $PROFILE (no $CONFIG)" >&2; exit 2; }
 RUN=$(cfg runDir)
 RUN=${RUN:-run}
@@ -46,7 +52,7 @@ JAVA=(java "-Xmx$(cfg limit.heapMb)m" -cp "$CP")
 case "$WHAT" in
   provision)
     [ -d out/main ] || ./build.sh
-    exec java -cp "$CP" tr.smartcity.tools.Provision "$RUN" "${@:2}"
+    exec java -cp "$CP" tr.smartcity.tools.Provision "$RUN" "$@"
     ;;
   all)
     ready
@@ -65,11 +71,13 @@ case "$WHAT" in
       nohup "${JAVA[@]}" "${MAIN[$svc]}" "$CONFIG" "${extra[@]}" > "$RUN/logs/$svc.log" 2>&1 &
       echo $! > "$RUN/logs/$svc.pid"
       echo "started $svc (pid $!), log $RUN/logs/$svc.log"
-      sleep 0.3
+      sleep 0.5   # the monitor and the city are listening before their clients start
     done
     ;;
   stop)
-    for svc in "${ORDER[@]}"; do
+    # Reverse start order: the monitor goes last, so the city's final checkpoint is still witnessed.
+    for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do
+      svc=${ORDER[$i]}
       pidfile="$RUN/logs/$svc.pid"
       [ -f "$pidfile" ] || continue
       pid=$(cat "$pidfile")
@@ -80,9 +88,13 @@ case "$WHAT" in
       rm -f "$pidfile"
     done
     ;;
+  probe)
+    ready
+    exec java -cp "$CP" tr.smartcity.tools.AvailabilityProbe --config "$CONFIG" "$@"
+    ;;
   *)
     [ -n "${MAIN[$WHAT]:-}" ] || usage
     ready
-    exec "${JAVA[@]}" "${MAIN[$WHAT]}" "$CONFIG" "${@:3}"
+    exec "${JAVA[@]}" "${MAIN[$WHAT]}" "$CONFIG" "$@"
     ;;
 esac

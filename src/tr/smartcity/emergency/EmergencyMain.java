@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLContext;
@@ -24,6 +25,12 @@ import tr.smartcity.common.LineServer;
 import tr.smartcity.common.PeerInfo;
 import tr.smartcity.common.Receipt;
 import tr.smartcity.common.TlsContexts;
+import tr.smartcity.gateway.Reason;
+import tr.smartcity.monitoring.AlertObserver;
+import tr.smartcity.monitoring.MetricEmitter;
+import tr.smartcity.monitoring.MetricsObserver;
+import tr.smartcity.monitoring.SecurityEvent;
+import tr.smartcity.monitoring.SecurityEventBus;
 
 /**
  * The {@code emergency} process of the Safety zone: Public Safety officers
@@ -47,12 +54,24 @@ import tr.smartcity.common.TlsContexts;
  * {@code in_doubt}, {@code city_unavailable}, {@code internal} or (queue
  * full) {@code busy}.
  *
+ * <p>Monitoring, when {@code monitor.host} is configured: a
+ * {@link MetricEmitter} bound to this service's own address reports the
+ * timing {@code override.latency} and the counters {@code override.ok} and
+ * {@code override.err}; a failed login or an unknown session token is
+ * published on a {@link SecurityEventBus} as a BAD_SESSION rejection, which
+ * its observers turn into the counter {@code reject.bad_session} and a
+ * coalesced alert. These figures describe the service's own work only; its
+ * availability is measured from outside by the availability probe.
+ *
  * <p>Files, all under {@code <runDir>/emergency/}: the provisioned
  * {@code tls.p12}, {@code tls.pass}, {@code trust.p12}, {@code emergency.key}
  * and {@code cap-emergency.token}; and the service's own {@code officers.txt},
  * {@code seed-officers.txt} and {@code seq.state}.
  */
 public final class EmergencyMain {
+    /** Process name in metrics and security events. */
+    public static final String PROC = "emergency";
+
     private static final String OFFICER_CN = "officer-01";
     private static final Pattern CORRIDOR = Pattern.compile("corridor-[a-z0-9]{1,16}");
     private static final Pattern LIGHT = Pattern.compile("light-[a-z0-9]{1,16}");
@@ -63,6 +82,8 @@ public final class EmergencyMain {
     private OfficerAuth auth;
     private OverrideService overrides;
     private LineServer server;
+    private MetricEmitter emitter;
+    private SecurityEventBus bus;
 
     /** Creates the service from a profile; nothing is opened until {@link #start}. */
     public EmergencyMain(Config cfg) {
@@ -105,6 +126,10 @@ public final class EmergencyMain {
         }
         try {
             auth = new OfficerAuth(dir, System::currentTimeMillis);
+            emitter = MetricEmitter.forService(cfg, PROC, dir.resolve("metrics.key"));
+            bus = new SecurityEventBus();
+            bus.subscribe(new MetricsObserver(emitter));
+            bus.subscribe(new AlertObserver(emitter));
             allowedPeers = new HashSet<>();
             for (String a : cfg.get("emergency.allowedPeers").split(",")) {
                 if (!a.isBlank()) {
@@ -139,6 +164,12 @@ public final class EmergencyMain {
         if (overrides != null) {
             overrides.close();
         }
+        if (bus != null) {
+            bus.close();
+        }
+        if (emitter != null) {
+            emitter.close();
+        }
     }
 
     /** The address the listener binds to. */
@@ -161,6 +192,7 @@ public final class EmergencyMain {
         Runtime.getRuntime().addShutdownHook(new Thread(service::stop, "emergency-shutdown"));
         service.start();
         System.out.println("emergency: listening on " + service.host().getHostAddress() + ":" + service.port());
+        new CountDownLatch(1).await(); // every thread of the service is a daemon: keep the process alive
     }
 
     /**
@@ -179,15 +211,18 @@ public final class EmergencyMain {
                     Json.requireKeys(m, "op", "user", "password");
                     String token = auth.login(Json.getString(m, "user"), Json.getString(m, "password"),
                             peer.address().getHostAddress() + "/" + peer.certCn());
-                    return token == null ? error("unauthorized") : Json.write(reply("token", token));
+                    if (token == null) {
+                        return unauthorized("officer login failed for user '" + Json.getString(m, "user") + "'", peer);
+                    }
+                    return Json.write(reply("token", token));
                 }
                 case "OVERRIDE": {
                     Json.requireKeys(m, "op", "token", "corridor");
                     String token = Json.getString(m, "token");
                     String corridor = matching(m, "corridor", CORRIDOR);
                     String officer = auth.officer(token);
-                    return officer == null ? error("unauthorized")
-                            : outcome(officer, "OVERRIDE " + corridor, overrides.override(corridor));
+                    return officer == null ? unauthorized("OVERRIDE with an unknown or expired session", peer)
+                            : outcome(officer, "OVERRIDE " + corridor, timedOverride(corridor));
                 }
                 case "STREETLIGHT": {
                     Json.requireKeys(m, "op", "token", "light", "on");
@@ -197,7 +232,7 @@ public final class EmergencyMain {
                         throw new JsonException("field 'on' must be true or false");
                     }
                     String officer = auth.officer(token);
-                    return officer == null ? error("unauthorized")
+                    return officer == null ? unauthorized("STREETLIGHT with an unknown or expired session", peer)
                             : outcome(officer, "STREETLIGHT " + light + " " + on, overrides.streetlight(light, on));
                 }
                 case "LOGOUT": {
@@ -216,6 +251,27 @@ public final class EmergencyMain {
             System.err.println("emergency: request failed: " + e);
             return error("internal");
         }
+    }
+
+    /** Sends the override and reports how long it took and whether the city executed it. */
+    private Receipt timedOverride(String corridor) throws IOException {
+        long start = System.nanoTime();
+        boolean executed = false;
+        try {
+            Receipt r = overrides.override(corridor);
+            executed = "EXECUTED".equals(r.status());
+            return r;
+        } finally {
+            emitter.timing("override.latency", (System.nanoTime() - start) / 1000);
+            emitter.count(executed ? "override.ok" : "override.err");
+        }
+    }
+
+    /** Publishes a failed authentication as a security event and returns the reply for it. */
+    private String unauthorized(String what, PeerInfo peer) {
+        bus.publish(SecurityEvent.rejected(PROC, Reason.BAD_SESSION,
+                what + " (from " + peer.address().getHostAddress() + ")"));
+        return error("unauthorized");
     }
 
     /** Turns the city's verified receipt into the reply and notes who asked for what. */

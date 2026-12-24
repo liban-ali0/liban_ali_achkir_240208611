@@ -20,12 +20,21 @@ import tr.smartcity.common.LineServer;
 import tr.smartcity.common.TlsContexts;
 import tr.smartcity.crypto.CryptoPaymentProvider.Quote;
 import tr.smartcity.crypto.CryptoPaymentProvider.Settlement;
+import tr.smartcity.monitoring.MetricEmitter;
 
 /**
  * The crypto sandbox process. It hosts the untrusted provider behind the
  * adapter and serves QUOTE and SETTLE as single-line JSON over TLS to the one
  * client it accepts, the bank. It owns TLS material only: no command key, no
  * capability token, and no code path to the city.
+ *
+ * <p>If {@code monitor.host} is configured it reports to the monitor with
+ * the key in {@code <runDir>/crypto/metrics.key}: the counters
+ * {@code crypto.quote}, {@code crypto.settle}, {@code crypto.error} and
+ * {@code crypto.bad_request}, and the alerts {@code crypto.alert.provider}
+ * (a provider failure, coalesced) and {@code crypto.alert.fault} (the test
+ * hook was used). Every name starts with {@code crypto.}: the monitor accepts
+ * nothing else from this process and shows all of it as untrusted.
  */
 public final class CryptoMain {
     /** Reply to a connection that found the queue full. */
@@ -46,6 +55,7 @@ public final class CryptoMain {
     }
 
     private final LineServer server;
+    private final MetricEmitter metrics;
 
     /**
      * Builds the sandbox from a configuration (keys crypto.host,
@@ -56,10 +66,12 @@ public final class CryptoMain {
         Settings s = Settings.from(cfg);
         char[] pw = Files.readString(s.dir().resolve("tls.pass"), StandardCharsets.UTF_8).strip().toCharArray();
         SSLContext ctx = TlsContexts.server(s.dir().resolve("tls.p12"), pw, s.dir().resolve("trust.p12"), pw);
+        metrics = MetricEmitter.forService(cfg, "crypto", s.dir().resolve("metrics.key"));
         SimulatedCryptoApi api = new SimulatedCryptoApi(System::currentTimeMillis);
         CryptoPaymentProvider provider = new CryptoGatewayAdapter(api, System::currentTimeMillis);
         server = new LineServer("crypto", ctx, new InetSocketAddress(InetAddress.getByName(s.host()), s.port()),
-                true, Set.of(ALLOWED_CN), WORKERS, QUEUE, BUSY_REPLY, handler(provider, s.testFaults() ? api : null));
+                true, Set.of(ALLOWED_CN), WORKERS, QUEUE, BUSY_REPLY,
+                handler(provider, s.testFaults() ? api : null, metrics));
     }
 
     /** Starts listening. */
@@ -67,9 +79,10 @@ public final class CryptoMain {
         server.start();
     }
 
-    /** Stops listening and closes every connection. */
+    /** Stops listening, closes every connection and sends a last metrics report. */
     public void stop() {
         server.stop();
+        metrics.close();
     }
 
     /** The port actually bound (useful when configured with port 0). */
@@ -85,21 +98,37 @@ public final class CryptoMain {
      * {@code {op:"FAULT",mode}} switches that provider's fault mode.
      */
     public static LineHandler handler(CryptoPaymentProvider provider, SimulatedCryptoApi faultTarget) {
+        return handler(provider, faultTarget, null);
+    }
+
+    /** As above, reporting counts and provider failures through {@code metrics} (null: no reporting). */
+    public static LineHandler handler(CryptoPaymentProvider provider, SimulatedCryptoApi faultTarget,
+            MetricEmitter metrics) {
         return (line, peer) -> {
             try {
-                return Json.write(dispatch(Json.parseObject(line), provider, faultTarget));
+                return Json.write(dispatch(Json.parseObject(line), provider, faultTarget, metrics));
             } catch (CryptoException e) {
-                return error(e.code().name());
+                return failure(metrics, e.code().name());
             } catch (JsonException | IllegalArgumentException e) {
+                count(metrics, "crypto.bad_request");
                 return error("BAD_REQUEST");
             } catch (RuntimeException e) {
-                return error("INTERNAL");
+                return failure(metrics, "INTERNAL");
             }
         };
     }
 
+    /** Counts a provider failure, raises the (coalesced) alert for it and returns the error reply. */
+    private static String failure(MetricEmitter metrics, String code) {
+        if (metrics != null) {
+            metrics.count("crypto.error");
+            metrics.alertCoalesced("crypto.alert.provider", "provider call failed: " + code);
+        }
+        return error(code);
+    }
+
     private static Map<String, Object> dispatch(Map<String, Object> req, CryptoPaymentProvider provider,
-            SimulatedCryptoApi faultTarget) {
+            SimulatedCryptoApi faultTarget, MetricEmitter metrics) {
         Map<String, Object> reply = new LinkedHashMap<>();
         reply.put("ok", true);
         switch (Json.getString(req, "op")) {
@@ -110,12 +139,14 @@ public final class CryptoMain {
                 reply.put("asset", q.asset());
                 reply.put("assetUnits", q.assetUnits());
                 reply.put("expiresTs", q.expiresTs());
+                count(metrics, "crypto.quote");
             }
             case "SETTLE" -> {
                 Json.requireKeys(req, "op", "quoteId", "txRef");
                 Settlement s = provider.settle(Json.getString(req, "quoteId"), Json.getString(req, "txRef"));
                 reply.put("quoteId", s.quoteId());
                 reply.put("confirmed", s.confirmed());
+                count(metrics, "crypto.settle");
             }
             case "FAULT" -> {
                 if (faultTarget == null) {
@@ -123,10 +154,19 @@ public final class CryptoMain {
                 }
                 Json.requireKeys(req, "op", "mode");
                 faultTarget.setFault(SimulatedCryptoApi.Fault.valueOf(Json.getString(req, "mode")));
+                if (metrics != null) {
+                    metrics.alert("crypto.alert.fault", "test hook set fault mode " + Json.getString(req, "mode"));
+                }
             }
             default -> throw new IllegalArgumentException("unknown op");
         }
         return reply;
+    }
+
+    private static void count(MetricEmitter metrics, String name) {
+        if (metrics != null) {
+            metrics.count(name);
+        }
     }
 
     private static String error(String code) {

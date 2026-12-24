@@ -1,0 +1,116 @@
+package tr.smartcity.tools;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.PublicKey;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+
+import tr.smartcity.common.Config;
+import tr.smartcity.common.Crypto;
+import tr.smartcity.common.Json;
+import tr.smartcity.common.LineClient;
+import tr.smartcity.common.Receipt;
+import tr.smartcity.common.TlsContexts;
+
+/**
+ * One Emergency Override as an {@link AvailabilityProbe} call, made the way
+ * an officer's station makes it: from the Safety LAN, over mutual TLS with
+ * the officer certificate in {@code <runDir>/officer/}, after a password
+ * login. The service is therefore measured from outside, through its whole
+ * path (emergency listener, signing, the city's priority listener, audit),
+ * and the answer counts only if it carries the city's signed EXECUTED receipt.
+ *
+ * <p>The officer's name and password come from the environment variables
+ * {@code PROBE_OFFICER_USER} and {@code PROBE_OFFICER_PASS}; when they are
+ * not set, the first line of {@code <runDir>/emergency/seed-officers.txt} is
+ * used (readable only where the emergency service's files are). A session
+ * that expired is renewed by the next call; the call that met the expiry
+ * counts as a failure.
+ */
+final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
+    /** The corridor every probe overrides; repeating an override only extends its hold. */
+    static final String CORRIDOR = "corridor-a";
+
+    private static final int TIMEOUT_MS = 1000;
+
+    private final String user;
+    private final String password;
+    private final PublicKey cityReceiptKey;
+    private final LineClient client;
+    private volatile String token;
+
+    /** Loads the officer certificate and the credentials; nothing is dialled before {@link #login}. */
+    OfficerOverrideCall(Config cfg) throws IOException, GeneralSecurityException {
+        Path run = Path.of(cfg.get("runDir"));
+        String u = System.getenv("PROBE_OFFICER_USER");
+        String p = System.getenv("PROBE_OFFICER_PASS");
+        if (u == null || p == null) {
+            Path seed = run.resolve("emergency").resolve("seed-officers.txt");
+            List<String> lines = Files.readAllLines(seed);
+            String[] first = lines.isEmpty() ? new String[0] : lines.get(0).trim().split(" ");
+            if (first.length != 2) {
+                throw new IOException("no officer credentials: set PROBE_OFFICER_USER and PROBE_OFFICER_PASS");
+            }
+            u = first[0];
+            p = first[1];
+        }
+        this.user = u;
+        this.password = p;
+        this.cityReceiptKey = Crypto.loadPublic(run.resolve("pub").resolve("city-receipt.pub"));
+        Path dir = run.resolve("officer");
+        char[] pass = Files.readString(dir.resolve("tls.pass")).trim().toCharArray();
+        // No source address is forced: the station's own address on the Safety LAN is used.
+        this.client = new LineClient(TlsContexts.client(dir.resolve("tls.p12"), pass, dir.resolve("trust.p12"), pass),
+                null, new InetSocketAddress(InetAddress.getByName(cfg.get("emergency.host")),
+                        cfg.getInt("emergency.port")), TIMEOUT_MS);
+    }
+
+    /** Opens a session unless one is open; throws IOException if the service refuses or cannot be reached. */
+    synchronized void login() throws IOException {
+        if (token != null) {
+            return;
+        }
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("op", "LOGIN");
+        request.put("user", user);
+        request.put("password", password);
+        Map<String, Object> reply = Json.parseObject(client.request(Json.write(request)));
+        if (!Boolean.TRUE.equals(reply.get("ok"))) {
+            throw new IOException("officer login refused: " + reply.get("error"));
+        }
+        token = Json.getString(reply, "token");
+    }
+
+    /** Requests one override; true if the reply carries the city's signed EXECUTED receipt. */
+    @Override
+    public Boolean call() throws IOException {
+        login();
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("op", "OVERRIDE");
+        request.put("token", token);
+        request.put("corridor", CORRIDOR);
+        Map<String, Object> reply = Json.parseObject(client.request(Json.write(request)));
+        if (!Boolean.TRUE.equals(reply.get("ok"))) {
+            if ("unauthorized".equals(reply.get("error"))) {
+                token = null; // session expired: the next call logs in again
+            }
+            return false;
+        }
+        Receipt r = Receipt.fromJson(Json.write(reply.get("receipt")));
+        return r.verify(cityReceiptKey) && "EXECUTED".equals(r.status());
+    }
+
+    /** Closes the connection to the emergency service. */
+    @Override
+    public void close() {
+        client.close();
+    }
+}
