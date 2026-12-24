@@ -191,7 +191,12 @@ public final class LineServer {
             InputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
             while (running) {
-                int first = in.read(); // idle wait, bounded by the socket timeout
+                // The idle wait gets its own absolute deadline: the socket timeout alone
+                // restarts on every raw byte, so a peer trickling a partial TLS record
+                // (which yields no plaintext) could otherwise hold this worker for ever.
+                deadline = deadline(raw, READ_TIMEOUT_MS);
+                int first = in.read();
+                deadline.cancel(false);
                 if (first == -1) {
                     return;
                 }
