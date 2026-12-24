@@ -323,6 +323,24 @@ public final class AuditLogTest implements Suite {
             Files.createDirectory(unreadable.resolve(Checkpoint.FILE));
             T.throwsEx(java.io.UncheckedIOException.class, () -> Checkpoint.readAll(unreadable));
             T.check(!AuditVerifier.verify(base.log, unreadable, KEYS.getPublic()).ok(), "unreadable witness passed");
+            // Lines that parse but attest nothing must not count as a witness.
+            Path negative = tempDir();
+            Files.writeString(negative.resolve(Checkpoint.FILE),
+                    new Checkpoint(-1, "ab".repeat(32), 1L, "AAAA").toJson() + "\n");
+            T.throwsEx(JsonException.class, () -> Checkpoint.readAll(negative));
+            T.check(!AuditVerifier.verify(base.log, negative, KEYS.getPublic()).ok(), "negative index passed");
+            Path unsigned = tempDir();
+            Files.writeString(unsigned.resolve(Checkpoint.FILE),
+                    new Checkpoint(5, "ab".repeat(32), 1L, "AAAA").toJson() + "\n");
+            T.check(!AuditVerifier.verify(base.log, unsigned, KEYS.getPublic()).ok(), "bad signature passed");
+            // An empty log has nothing a witness could attest: only the chain-only mode accepts it.
+            Path emptyLog = tempDir().resolve("audit.log");
+            Files.writeString(emptyLog, "");
+            for (Path witness : new Path[] {null, nowhere, emptyFile}) {
+                AuditVerifier.Result e = AuditVerifier.verify(emptyLog, witness, KEYS.getPublic());
+                T.check(!e.ok() && e.detail().contains("no witnessed checkpoint"), witness + " -> " + e);
+            }
+            T.check(AuditVerifier.verifyChainOnly(emptyLog).ok(), "empty chain should pass chain-only");
             // Chain errors are still found in chain-only mode.
             bad(5, AuditVerifier.verifyChainOnly(tampered(base, l -> {
                 l.remove(5);

@@ -55,18 +55,18 @@ public final class AuditVerifier {
 
     /**
      * Verifies the log against the witness directory. Never throws for bad
-     * input. A non-empty log with no witnessed checkpoint at all (missing
-     * directory, missing or empty file) fails: an absent witness must not
-     * look like a verified log. Use {@link #verifyChainOnly} to check the
+     * input. It passes only if at least one checkpoint was actually
+     * checked (signature and head hash) against a log record, so a missing
+     * directory, a missing or empty file, or an empty log all fail: an absent
+     * witness must not look like a verified log. Use {@link #verifyChainOnly} to check the
      * chain alone.
      */
     public static Result verify(Path log, Path witnessDir, PublicKey auditKey) {
         TreeMap<Long, List<Checkpoint>> witnessed = new TreeMap<>();
-        int total = 0;
+        int[] verified = {0}; // checkpoints whose signature and head hash matched a log record
         try {
             for (Checkpoint c : Checkpoint.readAll(witnessDir)) {
                 witnessed.computeIfAbsent(c.idx(), k -> new ArrayList<>()).add(c);
-                total++;
             }
         } catch (RuntimeException e) {
             return new Result(false, -1, "cannot read witness checkpoints: " + e.getMessage());
@@ -83,6 +83,7 @@ public final class AuditVerifier {
                     return "log differs from witnessed checkpoint " + idx + ": witness has " + c.headHash()
                             + ", log has " + hash;
                 }
+                verified[0]++;
             }
             return null;
         });
@@ -102,12 +103,12 @@ public final class AuditVerifier {
                 }
             }
         }
-        if (beyond == null && total == 0 && chain.count > 0) {
+        if (beyond == null && verified[0] == 0) {
             return new Result(false, -1, "no witnessed checkpoint found in " + witnessDir + " for a log of "
                     + chain.count + " records; the chain alone proves nothing (see --chain-only)");
         }
         return beyond != null ? beyond
-                : new Result(true, -1, chain.count + " records, " + total + " checkpoints verified");
+                : new Result(true, -1, chain.count + " records, " + verified[0] + " checkpoints verified");
     }
 
     /**
