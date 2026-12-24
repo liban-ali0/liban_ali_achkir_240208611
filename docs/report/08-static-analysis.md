@@ -3,9 +3,10 @@
 Brief, Task 2: "Run a static analyzer or fuzzer (SpotBugs/FindSecBugs or Atheris/Jazzer) on your
 Java codebase ... and document how you patched at least one detected flaw." Acceptance criterion 12.
 
-Status of this file: the **before** run and its triage are complete. No Java code has been changed
-yet. The fixes listed as planned are scheduled separately; after them the **after** run is made
-with the same script and section 5 is filled in.
+Status of this file: complete. The **before** run was made on the code as it stood when all
+services, tools and the bonus package were finished; every finding was triaged; the findings judged
+real were fixed, each with a regression test where the defect can be observed; the **after** run
+was made with the same script. Section 5 documents one patched flaw in full.
 
 ## 1. Method
 
@@ -13,12 +14,12 @@ with the same script and section 5 is filled in.
 |---|---|
 | Analyser | SpotBugs 4.10.5 (release of 2026-10-12) |
 | Security plugin | FindSecBugs 1.14.0 (`findsecbugs-plugin-1.14.0.jar`) |
-| Script | `scripts/spotbugs.sh before` and, after the fixes, `scripts/spotbugs.sh after` |
-| Input | all classes under `out/main` (compiled by `./build.sh` with `javac --release 21`) |
+| Script | `scripts/spotbugs.sh before`, and after the fixes `scripts/spotbugs.sh after` |
+| Input | all classes under `out/main` (compiled by `./build.sh` with `javac --release 21`), 11 packages |
 | Auxiliary class path | `lib/h2-2.3.232.jar` (referenced, not analysed) |
 | Settings | `-effort:max` (all detectors, interprocedural), `-low` (every confidence level is reported) |
-| Analysis JVM | OpenJDK 27.0.1; 0 analysis errors, 0 missing classes |
-| Reports | `evidence/phase6/spotbugs-before.html`, `.xml`, `.txt` (not committed; reproduced by the script) |
+| Analysis JVM | OpenJDK 27.0.1; 0 analysis errors, 0 missing classes in both runs |
+| Reports | `evidence/phase6/spotbugs-<label>.html`, `.xml`, `.txt`, and `spotbugs-<label>-filtered.txt` |
 
 Integrity of the tools. Both downloads are checked against SHA-256 values pinned in the script.
 The SpotBugs value is the digest GitHub records for the release asset `spotbugs-4.10.5.tgz`.
@@ -27,152 +28,301 @@ both, its SHA-256 was then computed and pinned, and the script checks the SHA-25
 SHA-1 on every run. With no hash pinned the script prints the computed one and refuses to run.
 
 The threshold is deliberately the lowest one. That produces many findings that are not defects;
-each was read against the source and classified below. Nothing was suppressed.
+each was read against the source and classified in section 3.
+
+What is committed. The `.txt` files (one line per finding and the counts per pattern) for both
+runs, the filtered lists, and `spotbugs-after.html`. `spotbugs-before.html` (324 KB) and the two
+`.xml` files (about 0.4 to 0.5 MB each) are not committed; `scripts/spotbugs.sh` reproduces them.
+The before run can be reproduced from commit `0720131`, the after run from the commit that
+contains this file.
+
+### 1.1 The exclude filter
+
+Nothing is suppressed in the code: there is no `@SuppressFBWarnings` (it would need a third-party
+annotation jar) and the three main reports are always written without a filter. The script makes a
+second run with `scripts/spotbugs-exclude.xml` only to produce the `-filtered.txt` list, so that
+the remaining findings can be read without three patterns that cannot apply to this project by
+construction. Each entry, with its reason:
+
+| Entry | Findings | Why the pattern cannot apply here |
+|---|---|---|
+| `SE_TRANSIENT_FIELD_NOT_RESTORED` in package `gui` | 4 | The pattern is about deserialisation. The classes are Swing components and a table model, `Serializable` only by inheritance; the project contains no `ObjectOutputStream` or `ObjectInputStream`, so no object is ever serialised. |
+| `USO_UNSAFE_METHOD_SYNCHRONIZATION` | 21 | The pattern assumes hostile code in the same JVM that takes the object's monitor. Every service is its own process and loads only this project's classes and H2: no plug-ins, no scripting, no deserialised objects. |
+| `THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION`, only on `main(String[])` | 8 | An entry point that fails at start is meant to end the process with the stack trace and has no caller that could handle a narrower type. The same pattern on other methods (12) is not excluded. |
+
+A finding that is a false positive for a reason found by reading the code (a constant SQL string,
+a socket that is wrapped in TLS two lines later) is **not** in the filter; it stays in every list
+and in the triage table.
 
 ## 2. Result of the before run
 
-92 findings in 10 packages: 3 of high confidence (priority 1), 52 of medium (2), 37 of low (3).
+182 findings in 11 packages: 3 of high confidence (priority 1), 119 of medium (2), 60 of low (3).
+The first triage, made when the code was smaller, had 92; the packages added since (`legacy`,
+`tools.AttackClient`, `tools.LoadClient`, `tools.RunExperiment`, `monitoring.MonitorMain`, the
+bank's two-stage admission) account for the rest, and every finding was triaged again.
 
-| Category | Findings |
-|---|---|
-| MALICIOUS_CODE (exposed internal state) | 21 |
-| SECURITY (FindSecBugs) | 20 |
-| MT_CORRECTNESS (threads) | 20 |
-| BAD_PRACTICE | 16 |
-| STYLE | 12 |
-| PERFORMANCE | 1 |
-| I18N | 1 |
-| CORRECTNESS | 1 |
+| Category | Before | After |
+|---|---|---|
+| SECURITY (24 FindSecBugs patterns, 21 lock-exposure reports of SpotBugs) | 45 | 44 |
+| MALICIOUS_CODE (exposed internal state) | 41 | 39 |
+| MT_CORRECTNESS (threads) | 34 | 17 |
+| BAD_PRACTICE | 33 | 31 |
+| STYLE | 24 | 21 |
+| CORRECTNESS | 3 | 3 |
+| I18N | 1 | 0 |
+| PERFORMANCE | 1 | 0 |
+| **Total** | **182** | **155** |
 
-| Pattern | Count | Pattern | Count |
-|---|---|---|---|
-| AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD | 17 | DCN_NULLPOINTER_EXCEPTION | 2 |
-| EI_EXPOSE_REP2 | 11 | FORMAT_STRING_MANIPULATION | 2 |
-| EI_EXPOSE_REP | 10 | BC_UNCONFIRMED_CAST_OF_RETURN_VALUE | 2 |
-| USO_UNSAFE_METHOD_SYNCHRONIZATION | 7 | DMI_RANDOM_USED_ONLY_ONCE | 2 |
-| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE | 6 | RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | 2 |
-| THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION | 5 | 16 further patterns | 1 each |
-| SE_TRANSIENT_FIELD_NOT_RESTORED | 4 | | |
-| IS2_INCONSISTENT_SYNC | 3 | | |
-| PREDICTABLE_RANDOM | 3 | | |
+Outcome of the triage: **no finding is an exploitable vulnerability.** 21 findings are real
+defects of low severity (four distinct defects, one of them reported 17 times in five classes) and
+are fixed; 6 are harmless but were cleaned up; the remaining 155 are false positives for this
+code or deliberate choices, each with its reason below.
 
-The 16 patterns with one finding each: COMMAND_INJECTION, SQL_INJECTION_JDBC,
-SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING, LDAP_INJECTION, IMPROPER_UNICODE,
-PATH_TRAVERSAL_IN, UNENCRYPTED_SOCKET, UNENCRYPTED_SERVER_SOCKET, NP_BOOLEAN_RETURN_NULL,
-DM_CONVERT_CASE, DE_MIGHT_IGNORE, URF_UNREAD_FIELD, THROWS_METHOD_THROWS_RUNTIMEEXCEPTION,
-FL_FLOATS_AS_LOOP_COUNTERS, DB_DUPLICATE_BRANCHES, BC_UNCONFIRMED_CAST. The SQL pair is one
-statement reported twice, and the LDAP and Unicode pair is one method.
+Real findings, all fixed (locations as in the before run, under `src/tr/smartcity/`):
 
-Outcome of the triage: **no finding is an exploitable vulnerability.** Seven findings are real
-defects of low severity and are scheduled for a fix (`CityController.java:80` and `:260`,
-`Db.java:192`, `WitnessClient.java:220`, `LineServer.java:126`, `EmergencyMain.java:111` and
-`:123`); six are harmless but worth a small clean-up; the remaining 79 are false positives for
-this code, each with its reason.
+| # | Pattern | Location | Defect | Fix, test |
+|---|---|---|---|---|
+| 1 | DM_CONVERT_CASE | `city/CityController.java:260` | Rejection text depends on the host's locale (Turkish dotless i). | `toLowerCase(Locale.ROOT)`; `CityControllerTest` under `tr-TR`. Section 5. |
+| 2 | FORMAT_STRING_MANIPULATION | `city/CityController.java:80` | Device ids are seeded with the digits of the default locale: under `ar-SA` the table holds `charger-٠١` and no id a client sends matches, so every command is refused. | Ids built with `Integer.toString` and zero padding (`deviceId`); `CityControllerTest` under `ar-SA`. |
+| 3 | RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | `banking/Db.java:207` | See section 3.2: the reported call cannot fail, but the method it sits in loses a pool slot for good when a broken connection cannot be replaced. | `Db.get` reopens missing slots, `release` closes what it does not pool; `DbTest` with a failing JDBC driver. |
+| 4 | NP_BOOLEAN_RETURN_NULL | `audit/WitnessClient.java:220` | A nullable `Boolean` as a three-valued result; a future caller that unboxes it gets a `NullPointerException`. | Private enum `Outcome` (STORED, REFUSED, UNKNOWN). Behaviour unchanged, covered by `WitnessTest`. |
+| 5 to 21 | IS2_INCONSISTENT_SYNC (17) | `common/LineServer.java:126`; `emergency/EmergencyMain.java:135` (2), `:139`, `:151`; `city/CityMain.java:248`, `:266`, `:269`, `:276`, `:282`, `:314`, `:412`; `monitoring/MonitorMain.java:178`, `:195`, `:206`, `:213`; `banking/BankingMain.java:321` | Fields assigned in the synchronised `start()` and read without the lock by worker, sampler, ticker and dashboard threads. | The fields are `volatile`. No test: see section 3.3. |
 
 ## 3. Triage table
 
-Locations are `file:line` under `src/tr/smartcity/`. "Real" means the code can misbehave;
-"FP" means false positive: the reported condition cannot occur or has no effect here.
+Locations are `file:line` under `src/tr/smartcity/`, as reported by the before run. "Real" means
+the code can misbehave; "FP" means false positive: the reported condition cannot occur or has no
+effect here; "Harmless" means the report is correct but nothing can go wrong.
 
-### 3.1 Security patterns (FindSecBugs)
+### 3.1 Security patterns (FindSecBugs), 24 findings
 
-| Pattern | Location | Real / FP | Reasoning and planned fix |
+| Pattern | Location | Real / FP | Reason, and fix if any |
 |---|---|---|---|
-| COMMAND_INJECTION | `tools/Provision.java:171` (`keytool`) | FP | `ProcessBuilder` is given an argument list, not a shell line; every argument is a constant or a path derived from the run directory named on the command line of this set-up tool. No running service starts a process. No fix. |
-| SQL_INJECTION_JDBC, SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING | `banking/Db.java:104`, `:105` (`migrate`) | FP | The statement text comes from the constant array `SCHEMA` (DDL only); the detector cannot see that a loop variable over a constant array is constant. No request data reaches it. No fix; the source scan test of Task 2.1 keeps guarding against concatenated SQL. |
-| LDAP_INJECTION, IMPROPER_UNICODE | `common/LineServer.java:305`, `:306` (`commonName`) | FP | `LdapName` is used only to parse the subject DN of a client certificate that the TLS layer has already verified against the project CA; no directory query is made. `equalsIgnoreCase("CN")` compares an attribute type, not user text. No fix. |
-| UNENCRYPTED_SERVER_SOCKET | `common/LineServer.java:92` | FP | The plain `ServerSocket` only accepts; every accepted socket is wrapped in an `SSLSocket` (TLS 1.3, client authentication where required) before a byte is read. The layering is deliberate so that the watchdog can close the raw socket. No fix. |
-| UNENCRYPTED_SOCKET | `common/LineClient.java:104` | FP | The raw socket exists to bind the zone's source address and apply the connect timeout; it is wrapped by `SSLSocketFactory.createSocket(raw, ...)` with endpoint identification before use. No fix. |
-| PATH_TRAVERSAL_IN | `gui/DashboardDemo.java:68` | FP | The path is the argument of a developer tool run by the user for a screenshot; it crosses no trust boundary. No fix. |
-| PREDICTABLE_RANDOM | `tools/SigBenchmark.java:101`, `:168`; `gui/DashboardDemo.java:169` | FP | `java.util.Random` with a fixed seed produces benchmark payloads and demo data, on purpose reproducible. All keys, nonces, salts, tokens and passwords come from `SecureRandom` (`Crypto`, `AuthService`, `Provision`). No fix. |
-| FORMAT_STRING_MANIPULATION | `city/CityController.java:80` (`seed`) | Real, low | The format argument is a constant passed by the caller, so there is no injection. But `String.format` without a locale formats digits with the default locale: on a host whose default locale uses other digits, the seeded device ids (`charger-01` ...) would not match the ids that clients send. Planned fix: `String.format(Locale.ROOT, ...)`. |
-| FORMAT_STRING_MANIPULATION | `gui/Figures.java:112` (`fmtPct`) | FP | The format is built from an `int` (number of decimals) and already uses `Locale.ROOT`. No fix. |
+| COMMAND_INJECTION | `tools/Provision.java:174` (`keytool`) | FP | `ProcessBuilder` gets an argument list, not a shell line; every argument is a constant or a path derived from the run directory named by the operator of this set-up tool. |
+| COMMAND_INJECTION (2) | `tools/RunExperiment.java:82`, `:330` | FP | The experiment tool starts the five services and the load client as child JVMs, again from an argument list built from its own command line and the profile file. It is an operator's tool. No running service starts a process (Global Constraints). |
+| SQL_INJECTION_JDBC, SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING | `banking/Db.java:119`, `:120` (`migrate`) | FP | One statement reported twice. Its text comes from the constant array `SCHEMA` (DDL only); the detector does not see that a loop variable over a constant array is constant. |
+| SQL_INJECTION_JDBC | `banking/PaymentService.java:755` (`update`) | FP | A private helper that prepares the text it is given and binds the arguments with `setObject`. All 15 callers pass a `static final String` constant with `?` placeholders. |
+| SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING | `banking/PaymentService.java:341` (`history`) | FP | The text is `merchant ? HISTORY_TARGETS : HISTORY_OWN`, a choice between two constants. For all four: `DbTest` scans the package's sources and fails on any SQL built by concatenation or formatting. |
+| LDAP_INJECTION, IMPROPER_UNICODE | `common/LineServer.java:305`, `:306` (`commonName`) | FP | `LdapName` only parses the subject of a client certificate that TLS has already verified against the project CA; no directory is queried. `equalsIgnoreCase("CN")` compares an attribute type, not user text. |
+| IMPROPER_UNICODE | `tools/LoadClient.java:560` | FP | The load tool lower-cases an HTTP response head (decoded as ISO-8859-1, with `Locale.ROOT`) to find `content-length`. No comparison of identities. |
+| UNENCRYPTED_SERVER_SOCKET | `common/LineServer.java:92` | FP | The plain `ServerSocket` only accepts; every accepted socket is wrapped in an `SSLSocket` (TLS 1.3, client certificate where required) before a byte is read. The layering lets the watchdog close the raw socket. |
+| UNENCRYPTED_SERVER_SOCKET (2) | `tools/LoadClient.java:658`, `tools/RunExperiment.java:280` | FP | Bound and closed at once to learn whether an address or port is free. Nothing is accepted or sent. |
+| UNENCRYPTED_SOCKET | `common/LineClient.java:104`, `tools/LoadClient.java:523` | FP | The raw socket exists to bind the zone's source address and apply the connect timeout; `SSLSocketFactory.createSocket(raw, ...)` wraps it before use. |
+| UNENCRYPTED_SOCKET | `legacy/SmtpClient.java:116` | FP | With implicit TLS the socket is wrapped before the greeting is read. With STARTTLS only `EHLO` and `STARTTLS` travel in clear, as the protocol requires; a server that does not offer STARTTLS is refused, and credentials and the message are sent after the handshake with host-name verification. |
+| UNENCRYPTED_SOCKET | `tools/RunExperiment.java:300` | FP | Connects and closes to see that a started service listens. No data. |
+| PATH_TRAVERSAL_IN | `gui/DashboardDemo.java:68` | FP | The output path of a developer tool, given by the person who runs it. |
+| PREDICTABLE_RANDOM (4) | `tools/SigBenchmark.java:101`, `:168`; `gui/DashboardDemo.java:169`; `tools/LoadClient.java:294` | FP | `java.util.Random` with a fixed seed for benchmark payloads, demo data and the workload mix, reproducible on purpose. Keys, nonces, salts, tokens and passwords come from `SecureRandom` (`Crypto`, `AuthService`, `Provision`). |
+| FORMAT_STRING_MANIPULATION | `city/CityController.java:80` (`seed`) | **Real, low** | Row 2 of section 2. Not an injection (the format is a constant of the caller), but `String.format` without a locale uses the default locale's digits. Fixed: no format string any more. |
+| FORMAT_STRING_MANIPULATION | `gui/Figures.java:112` (`fmtPct`) | FP | The format is built from an `int` (number of decimals) and already uses `Locale.ROOT`. |
+
+SpotBugs files its own `USO_UNSAFE_METHOD_SYNCHRONIZATION` (21) under SECURITY as well; it is a
+thread pattern and is listed in section 3.3. Exposed internal state (MALICIOUS_CODE) is section 3.4.
 
 ### 3.2 Correctness and robustness
 
-| Pattern | Location | Real / FP | Reasoning and planned fix |
+| Pattern | Location | Real / FP | Reason, and fix if any |
 |---|---|---|---|
-| DM_CONVERT_CASE | `city/CityController.java:260` (`device`) | **Real, low** | `kind.name().toLowerCase()` uses the default locale. Under a Turkish default locale `"LIGHT".toLowerCase()` is `"lıght"` (dotless i; `GRID` and `CORRIDOR` are affected the same way), so the rejection text for an unknown device differs by host and a test or log filter that matches the text fails. The test host has Turkish regional settings (`LC_NUMERIC`, `LC_TIME` = `tr_TR`) with `LANG=en_US`, so it does not show the defect as configured; a machine installed in Turkish, or `java -Duser.language=tr -Duser.country=TR`, does. No security effect: the text is not used for a decision. Planned fix: `toLowerCase(Locale.ROOT)`, with a regression test that runs the lookup under `Locale.forLanguageTag("tr-TR")`. **This is the finding chosen for the before/after documentation in section 5**, because it is reproducible with one JVM option and is a realistic deployment condition for this project. |
-| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | `banking/Db.java:192` (`release`) | **Real, low** | `idle.offer(back)` may return false, and when the pool is already closed the connection is not offered at all; in both cases the JDBC connection is neither pooled nor closed and leaks until the process ends. Planned fix: close the connection when the pool is closed or `offer` returns false; test: return a connection after `close()` and assert that it is closed. |
-| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | `audit/AuditLog.java:236` (`awaitBatch`) | FP | The remaining time returned by `awaitNanos` is not needed: the enclosing loop recomputes the deadline from the clock on every pass. No fix. |
-| NP_BOOLEAN_RETURN_NULL | `audit/WitnessClient.java:220` (`send`) | Real, low (design) | `Boolean` is used as a three-valued result (stored, refused, not delivered). The one caller handles null, so nothing fails today, but a future caller that unboxes it gets a `NullPointerException`. Planned fix: a three-valued enum. |
-| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE | `gateway/ReplayGuard.java:186`, `city/OutcomeStore.java:56` | FP | `getParent()` is null only for a root path; both files are made absolute in the constructor and are regular files below the run directory. No fix. |
-| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE | `common/KeyRegistry.java:30` | FP | `getFileName()` of an entry returned by a directory stream is never null. No fix. |
-| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE | `banking/AuthService.java:334`, `tools/AvailabilityProbe.java:131`, `tools/SigBenchmark.java:112` | FP | Each line is already inside an explicit `getParent() != null` test; the detector reports the second call of the pair because it does not know that two calls return the same value. Keeping the parent in a local variable would remove the three reports. |
-| DCN_NULLPOINTER_EXCEPTION | `audit/Checkpoint.java:42`, `common/CapabilityToken.java:81` | Harmless, clean-up | Catching `NullPointerException` to treat a missing base64 field as invalid input gives the right result (the token or checkpoint is rejected) but hides the intent. Planned clean-up: explicit null test before decoding. |
-| DE_MIGHT_IGNORE | `common/LineServer.java:296` (`closeQuietly`) | FP | Ignoring a failure of `close()` on a socket that is being discarded is the purpose of the helper and is commented. No fix. |
-| URF_UNREAD_FIELD | `gateway/ReplayGuard.java:75` (`startTimeMs`) | Harmless, clean-up | The value is used in the constructor to compute `tsFloorMs` (line 77), which is what the restart rule of spec section 7 needs; the field itself is never read afterwards. The start-time rejection is therefore implemented. Planned clean-up: drop the field. |
-| DB_DUPLICATE_BRANCHES | `gui/DashboardPanel.java:649` | Harmless, clean-up | Both branches of a conditional set the same colour (`Theme.INK`). Left over from a design change. Planned clean-up: remove the conditional. |
-| FL_FLOATS_AS_LOOP_COUNTERS | `gui/DashboardPanel.java:335` | FP | The loop steps a font size from 40 down to 20 in steps of 1.0, all exactly representable. No fix. |
-| BC_UNCONFIRMED_CAST_OF_RETURN_VALUE | `common/LineClient.java:112`, `common/LineServer.java:245` | FP | `SSLSocketFactory.createSocket` is specified to return an `SSLSocket`. No fix. |
-| BC_UNCONFIRMED_CAST | `gui/DashboardPanel.java:682` | FP | `Graphics` to `Graphics2D` in a Swing paint method, guaranteed by the toolkit. No fix. |
-| THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION (5) | `main` of `CityMain:243`, `CryptoMain:138`, `EmergencyMain:156`, `DashboardDemo:55`, `Provision:86` | FP | `main(String[]) throws Exception` ends the process with a stack trace on a start-up failure, which is the intended behaviour of an entry point. No fix. |
-| THROWS_METHOD_THROWS_RUNTIMEEXCEPTION | `gateway/SecureCommandProcessor.java:380` (`audit`) | FP | The method rethrows the exception it caught after recording that the audit failed, so the command is not acknowledged without an audit record. That is the required behaviour. No fix. |
-| DMI_RANDOM_USED_ONLY_ONCE (2, priority 1) | `tools/SigBenchmark.java:101`, `:168` | FP | One seeded `Random` per benchmark fills one payload; see PREDICTABLE_RANDOM. No fix. |
-| SE_TRANSIENT_FIELD_NOT_RESTORED (4) | `gui/AlertTableModel.java` (`rows`, `zone`), `gui/ChartPanel.java` (`samples`, `series`) | FP | Swing base classes are `Serializable`; these components are never serialised. No fix. |
+| DM_CONVERT_CASE | `city/CityController.java:260` (`device`) | **Real, low** | Row 1 of section 2 and section 5. |
+| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | `banking/Db.java:207` (`release`) | **Real, low** (next to the reported line) | The first triage called this a connection leak. Reading it again: `idle.offer(back)` cannot fail (the queue has one place per connection) and a connection returned after `close()` is closed by `close()` itself, which walks the list of all connections. The method does lose something else: when a returned connection is broken and the replacement cannot be opened either (database unreachable), the slot is dropped for good, so a short outage could leave the pool smaller or empty until restart, with every `get()` failing after five seconds. Fixed: `get()` opens missing slots again, and `release()` closes explicitly whatever it does not pool, so the invariant no longer depends on `close()`. Test: `DbTest` "pool slots lost while the database was unreachable are refilled once it is back" (a JDBC driver that can be told to fail; it failed with `no free database connection` before the fix). |
+| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | `audit/AuditLog.java:241` (`awaitBatch`) | FP | The time returned by `awaitNanos` is not needed: the loop recomputes the deadline from the clock on every pass. |
+| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE (2) | `tools/AttackClient.java:683`, `tools/RunExperiment.java:397` | Harmless | `File.delete()` while removing a temporary directory tree of a tool; a file that stays behind is in the temp directory and affects nothing. Kept. |
+| NP_BOOLEAN_RETURN_NULL | `audit/WitnessClient.java:220` (`send`) | **Real, low** (design) | Row 4 of section 2. Fixed with an enum. |
+| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE (2) | `gateway/ReplayGuard.java:186`, `city/OutcomeStore.java:56` | FP | `getParent()` is null only for a root path; both files are made absolute in the constructor and lie below the run directory. |
+| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE (7) | `common/KeyRegistry.java:30`, `legacy/EmailObserver.java:57`, `:71`, `legacy/SmtpClient.java:114`, `legacy/TimestampedExport.java:77`, `tools/RunExperiment.java:412`, `:423` | FP | `getFileName()` is null only for an empty or root path. These are entries of a directory stream or files that were just read or written. |
+| NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE (5) | `banking/AuthService.java:334`, `banking/CityLink.java:292`, `tools/AvailabilityProbe.java:141`, `tools/LoadClient.java:623`, `tools/SigBenchmark.java:112` | FP | Each line is inside an explicit `getParent() != null` test; the detector reports the second call of the pair because it does not know that both calls return the same value. |
+| DCN_NULLPOINTER_EXCEPTION (2) | `audit/Checkpoint.java:42`, `common/CapabilityToken.java:81` | Harmless, cleaned up | Catching `NullPointerException` to treat a missing base64 field as invalid gave the right result (rejected) but hid the intent. Now an explicit null test before decoding. |
+| DE_MIGHT_IGNORE | `common/LineServer.java:296` (`closeQuietly`) | FP | Ignoring a failed `close()` of a socket that is being discarded is the purpose of the helper, and commented. |
+| REC_CATCH_EXCEPTION | `tools/RunExperiment.java:348` | FP | The broad catch hands whatever the probe threw to a `CompletableFuture`, which rethrows it to the waiting thread. Nothing is swallowed. |
+| UC_USELESS_OBJECT | `legacy/SmtpClient.java:268` (`writeData`) | FP | The buffer is filled with the dot-stuffed message and then written with `buf.writeTo(out)`; the detector misses that use. |
+| UWF_UNWRITTEN_FIELD (2) | `banking/BankingMain.java:346`, `:369` | FP | `cryptoOverride` and `metricsOverride` are package-private test hooks, written by the tests (which SpotBugs does not analyse) before `start()`. |
+| URF_UNREAD_FIELD | `gateway/ReplayGuard.java:75` (`startTimeMs`) | Harmless, cleaned up | The value is used in the constructor to compute `tsFloorMs`, which implements the restart rule; the field itself was never read. Removed. |
+| DB_DUPLICATE_BRANCHES | `gui/DashboardPanel.java:649` | Harmless, cleaned up | Both branches of a conditional set the same colour. Conditional removed. |
+| FL_FLOATS_AS_LOOP_COUNTERS | `gui/DashboardPanel.java:335` | FP | The loop steps a font size from 40 to 20 in steps of 1.0, all exactly representable. |
+| BC_UNCONFIRMED_CAST_OF_RETURN_VALUE (4) | `common/LineClient.java:112`, `common/LineServer.java:245`, `legacy/SmtpClient.java:156`, `tools/LoadClient.java:529` | FP | `SSLSocketFactory.createSocket` is specified to return an `SSLSocket`. |
+| BC_UNCONFIRMED_CAST | `gui/DashboardPanel.java:682` | FP | `Graphics` to `Graphics2D` in a Swing paint method, guaranteed by the toolkit. |
+| THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION (8) | `main` of `BankingMain:224`, `CityMain:324`, `CryptoMain:178`, `EmergencyMain:190`, `MonitorMain:393`, `LegacyMain:68`, `DashboardDemo:55`, `Provision:89` | FP (in the exclude filter) | An entry point ends the process with a stack trace on a start-up failure. |
+| THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION (12) | `tools/AttackClient.java`: the `Attack.run` interface and the attack cases at `:252`, `:271`, `:290`, `:307`, `:329`, `:347`, `:567`, `:595`, `:632`, the helper `:943`; `tools/RunExperiment.java:319` | FP | Each attack case is a scripted sequence of network, crypto and file steps run by one loop that records any exception as the case's result; a list of checked types would add nothing. Same for the experiment step. Tools, not services. |
+| THROWS_METHOD_THROWS_RUNTIMEEXCEPTION | `gateway/SecureCommandProcessor.java:380` (`audit`) | FP | The method rethrows what it caught after recording that the audit failed, so no command is acknowledged without an audit record. Required behaviour. |
+| DMI_RANDOM_USED_ONLY_ONCE (2, priority 1) | `tools/SigBenchmark.java:101`, `:168` | FP | One seeded `Random` fills one benchmark payload; see PREDICTABLE_RANDOM. |
+| SE_TRANSIENT_FIELD_NOT_RESTORED (4) | `gui/AlertTableModel.java` (`rows`, `zone`), `gui/ChartPanel.java` (`samples`, `series`) | FP (in the exclude filter) | Swing base classes are `Serializable`; nothing is ever serialised. |
 
 ### 3.3 Threads
 
-| Pattern | Location | Real / FP | Reasoning and planned fix |
+| Pattern | Location | Real / FP | Reason, and fix if any |
 |---|---|---|---|
-| AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD (13) | `audit/AuditLog.java:213`, `:228` (2), `:240` (2), `:246`, `:249`, `:252` (2), `:273`, `:275`, `:283`, `:284` (`writeLoop`, `awaitBatch`, `commit`) | FP | The queues, counters and the file channel named in these reports are touched by the single writer thread or while the log's lock is held (`wake` is a condition of that lock). The detector does not model `ReentrantLock`/`Condition`. `AuditLogTest` and `PriorityIsolationTest` exercise the concurrency. No fix. |
-| AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD (4) | `tools/AvailabilityProbe.java:247`, `:261`, `:270`, `:277` (`timerLoop`, `fire`, `sweep`) | FP | `inFlight` and the counters are owned by the timer thread; results from pool threads arrive through `settle`, which is synchronised. No fix. |
-| IS2_INCONSISTENT_SYNC | `common/LineServer.java:126` (`serverSocket`) | Real, low | `serverSocket` is written under the lock in `start`/`stop` and read without it by the acceptor thread. The acceptor is started after the assignment, so it sees the value (thread start is a happens-before edge), but the invariant is not visible in the code. Planned fix: make the field `volatile` or hand the socket to the acceptor as a parameter. |
-| IS2_INCONSISTENT_SYNC (2) | `emergency/EmergencyMain.java:111` (`allowedPeers`), `:123` (`overrides`) | Real, low | Same shape: assigned in the synchronised `start`, read by handler threads without the lock. Safe today because the server that calls the handler is started after both assignments. Planned fix: `volatile`, or build both before the object is published and make them `final`. |
-| USO_UNSAFE_METHOD_SYNCHRONIZATION (7) | `city/CityMain.java:121`, `:181`, `:228`, `:233`; `emergency/EmergencyMain.java:103`, `:136`, `:151` | FP | Synchronising on `this` in a class whose instance is created in `main` and by tests, and handed to no untrusted code; nobody else can take the monitor. No fix. |
+| IS2_INCONSISTENT_SYNC (17) | `LineServer.serverSocket`; `EmergencyMain`: `allowedPeers`, `overrides`, `emitter`, `bus`; `CityMain`: `audit`, `bus`, `emitter`, `normal`, `priority`, `sharedPool`, `witness`; `MonitorMain`: `collector`, `csv`, `telemetry`, `witness`; `BankingMain.workers` | **Real, low** | Each field is assigned in the synchronised `start()` and read without the lock by another thread: the acceptor, a listener's workers, the metrics sampler, the monitor's ticker, the Swing thread through the `DashboardModel` methods, the queue-depth gauge. Most readers are threads started after the assignment, which the language guarantees to see it, so nothing fails today. That guarantee does not cover `MonitorMain.snapshot()`, `probes()` and `audit()`, which are public and documented as callable before `start()` from any thread, and nowhere is it visible in the code. Fixed: the fields are `volatile`; `MonitorMain.tick` also reads `csv` once, so a row is not written to a file that `stop()` has just closed. No regression test: a missing `volatile` cannot be made to fail on demand. `PriorityIsolationTest`, `MonitorIntegrationTest` and `EmergencyTest` exercise the paths. |
+| AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD (13) | `audit/AuditLog.java:218`, `:233` (2), `:245` (2), `:251`, `:254`, `:257` (2), `:278`, `:280`, `:288`, `:289` (`writeLoop`, `awaitBatch`, `commit`) | FP | The queues, counters and the file channel in these reports are touched by the single writer thread or while the log's lock is held (`wake` is a condition of that lock). The detector does not model `ReentrantLock` and `Condition`. `AuditLogTest` and `PriorityIsolationTest` exercise the concurrency. |
+| AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD (4) | `tools/AvailabilityProbe.java:354`, `:368`, `:377`, `:384` (`timerLoop`, `fire`, `sweep`) | FP | `inFlight` and the counters are owned by the timer thread; results from pool threads arrive through `settle`, which is synchronised. |
+| USO_UNSAFE_METHOD_SYNCHRONIZATION (21) | synchronised public methods of `BankingMain` (8), `CityMain` (4), `EmergencyMain` (3), `MonitorMain` (5), `MetricEmitter.flush` | FP (in the exclude filter) | Synchronising on `this` in an object that only `main` and the tests hold; no untrusted code runs in the process. |
 
 ### 3.4 Exposed internal representation
 
-| Pattern | Location | Real / FP | Reasoning and planned fix |
+| Pattern | Location | Real / FP | Reason, and fix if any |
 |---|---|---|---|
-| EI_EXPOSE_REP (7), EI_EXPOSE_REP2 (7) | `monitoring/MetricCollector.java:92` (`ProcView`: `counters`, `rates`, `gauges`, `timings`), `:105` (`Snapshot`: `procs`, `alerts`, `rejected`) | FP | The records are documented as immutable views, and `current()` (lines 222 to 239) builds every one of them from a fresh copy wrapped in `Collections.unmodifiableMap` or `List.copyOf`, so no live map of the collector leaves it. The detector looks at the record alone. Optional hardening: compact constructors that copy, which would make the guarantee local to the record and remove the 14 reports. |
-| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `common/PeerInfo.java:9` (`address`) | FP | `InetAddress` has no mutator. No fix. |
-| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `gui/ChartPanel.java:33` (`Series.dash`) | Harmless, clean-up | A `float[]` dash pattern is stored and returned without a copy; callers pass constants. Clean-up: clone in the compact constructor. |
-| EI_EXPOSE_REP | `gui/DashboardPanel.java:119` (`alertModel`) | FP | The table model is meant to be shared with the table. No fix. |
-| EI_EXPOSE_REP2 | `banking/AuthService.java:160` (`db`), `gateway/PaymentCommandProcessor.java:59` (`outcomes`) | FP | Constructor injection of a collaborator (`Db`, `OutcomeStore`); sharing the object is the design. No fix. |
+| EI_EXPOSE_REP (7), EI_EXPOSE_REP2 (7) | `monitoring/MetricCollector.java:92` (`ProcView`: `counters`, `rates`, `gauges`, `timings`), `:105` (`Snapshot`: `procs`, `alerts`, `rejected`) | FP | The records are documented as immutable views, and `current()` builds every one from a fresh copy wrapped in `Collections.unmodifiableMap` or `List.copyOf`, so no live map of the collector leaves it. The detector looks at the record alone. |
+| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `legacy/LegacyRecords.java:48` (`Summary.preview`) | FP | Both places that create a `Summary` pass `List.copyOf(...)`, which is immutable. |
+| EI_EXPOSE_REP (3), EI_EXPOSE_REP2 (3) | `tools/LoadClient.java:111` (`Options.mix`), `:152` (`Summary.flows`, `floodStatuses`) | Harmless | Maps of a command-line tool's options and results, built once and only read afterwards, inside one tool run. Kept. |
+| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `common/PeerInfo.java:9` (`address`) | FP | `InetAddress` has no mutator. |
+| EI_EXPOSE_REP, EI_EXPOSE_REP2 | `gui/ChartPanel.java:33` (`Series.dash`) | Harmless, cleaned up | A `float[]` was stored and returned without a copy; callers pass constants. Now cloned in the compact constructor and in the accessor. |
+| EI_EXPOSE_REP | `gui/DashboardPanel.java:119` (`alertModel`) | FP | The table model is meant to be shared with the table. |
+| EI_EXPOSE_REP (3) | `banking/BankingMain.java:194` (`db()`), `:204` (`payments()`), `monitoring/MonitorMain.java:298` (`witness()`) | FP | Accessors that hand the service's parts to the tests and to the embedding tools (`AttackClient`, `RunExperiment`); the parts are thread-safe objects, and handing them out is the purpose. |
+| EI_EXPOSE_REP2 (11) | constructors of `banking/ApiHandlers:108`, `AuthService:160`, `DelinquencyJob:68`, `PaymentService:216`, `:219`, `Reconciler:85`, `:86`; `gateway/PaymentCommandProcessor:59`; `legacy/ConsoleObserver:28`, `EmailObserver:48`; `monitoring/AuditObserver:50` | FP | Constructor injection of a collaborator (`Db`, `PaymentService`, `CityLink`, the crypto provider, `OutcomeStore`, `AuditLog`, an output stream). Sharing the object is the design; a copy would be wrong. |
 
-## 4. What the analysis does and does not show
+## 4. Before and after
 
-- It supports the injection claims of the threat model: the only SQL and command-execution
-  reports are a constant DDL array and the set-up tool's `keytool` call, and there is no report in
-  the request-handling paths of `banking`, `gateway`, `city`, `crypto` or `emergency`.
-- It does not prove their absence. SpotBugs works on patterns in byte code; the claims rest on
-  the tests (`AttackClient` cases, the source scan for concatenated SQL) and on the review.
-- "Memory safety" in the sense of the brief is given by the JVM (bounds-checked arrays, no manual
-  memory management). The input-safety part is the strict JSON codec (size and depth limits) and
-  the envelope field patterns, which SpotBugs does not judge; fuzzing the codec with Jazzer is the
-  optional complement named in spec section 8.
+| | Before | After | Difference |
+|---|---|---|---|
+| All findings (unfiltered reports) | 182 | 155 | 27 fewer, none new |
+| Priority 1 / 2 / 3 | 3 / 119 / 60 | 3 / 97 / 55 | |
+| With `scripts/spotbugs-exclude.xml` (section 1.1) | 149 | 122 | |
+| Judged real | 21 | 0 | all fixed |
+| Harmless, cleaned up | 6 | 0 | |
+| False positives and deliberate choices | 155 | 155 | unchanged, reasons in section 3 |
 
-## 5. The documented fix (to be completed after the fix is merged)
+Patterns that changed (every other pattern has the same count in both runs):
 
-Finding: `DM_CONVERT_CASE` at `city/CityController.java:260`.
+| Pattern | Before | After |
+|---|---|---|
+| IS2_INCONSISTENT_SYNC | 17 | 0 |
+| EI_EXPOSE_REP2 | 24 | 23 |
+| EI_EXPOSE_REP | 17 | 16 |
+| RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | 4 | 3 |
+| DCN_NULLPOINTER_EXCEPTION | 2 | 0 |
+| FORMAT_STRING_MANIPULATION | 2 | 1 |
+| DM_CONVERT_CASE | 1 | 0 |
+| NP_BOOLEAN_RETURN_NULL | 1 | 0 |
+| DB_DUPLICATE_BRANCHES | 1 | 0 |
+| URF_UNREAD_FIELD | 1 | 0 |
 
-Before (current code):
+The three priority-1 findings that remain are the two fixed-seed `Random` objects of
+`SigBenchmark` and the output path of `DashboardDemo`, all in developer tools (section 3).
+
+Test suite: 449 tests before the fixes, 457 after (43 suites, 0 failed); the eight new ones are the
+regression tests named in this file and those of the two loose ends fixed in the same pass (the
+crypto link's keep-warm and `./run.sh cacert`).
+
+## 5. The documented fix: a locale-dependent lower-casing (DM_CONVERT_CASE)
+
+**The finding.** SpotBugs, category I18N: "Consider using Locale parameterized version of invoked
+method" at `tr.smartcity.city.CityController.device(String, Kind)`, line 260.
+
+**The flaw.** `CityController.device` is the single place that rejects a command for a device
+that does not exist or is of the wrong kind. It builds the text of the rejection from the name of
+an enum constant:
 
 ```java
-throw new IllegalArgumentException("unknown " + (kind == null ? "device" : kind.name().toLowerCase())
-        + ": " + id);
+// before
+private Device device(String id, Kind kind) {
+    Device d = id == null ? null : devices.get(id);
+    if (d == null || (kind != null && d.kind != kind)) {
+        throw new IllegalArgumentException("unknown " + (kind == null ? "device" : kind.name().toLowerCase())
+                + ": " + id);
+    }
+    return d;
+}
 ```
 
-Planned after:
+`String.toLowerCase()` without an argument uses the default locale of the JVM. In Turkish the
+lower-case form of `I` is the dotless `ı` (U+0131), not `i`. On a host whose default locale is
+Turkish, `"LIGHT".toLowerCase()` is therefore `"lıght"`, and the same happens to `GRID` and
+`CORRIDOR`. The text differs from host to host, so a test, a log filter or an alert rule that
+matches `unknown light` works on one machine and fails on the next. For a project built and
+demonstrated in Turkey this is the expected deployment, not a corner case: the development host
+has Turkish regional settings (`LC_TIME`, `LC_NUMERIC` = `tr_TR`) and escaped only because its
+`LANG` is `en_US`. Severity is low: the text is not used for a decision, and the command is
+rejected either way.
+
+**The regression test, written before the fix** (`tests/tr/smartcity/city/CityControllerTest.java`):
 
 ```java
-throw new IllegalArgumentException("unknown " + (kind == null ? "device" : kind.name().toLowerCase(Locale.ROOT))
-        + ": " + id);
+t.test("the rejection text for an unknown device is the same under a Turkish default locale", () -> {
+    Locale saved = Locale.getDefault();
+    Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+    try {
+        T.eq("unknown light: nope", T.throwsEx(IllegalArgumentException.class,
+                () -> c.setStreetlight("nope", true)).getMessage());
+        T.eq("unknown corridor: gate-01", T.throwsEx(IllegalArgumentException.class,
+                () -> c.emergencyOverride("gate-01")).getMessage());
+        T.eq("unknown charger: charger-99", T.throwsEx(IllegalArgumentException.class,
+                () -> c.unlockCharger("charger-99")).getMessage());
+    } finally {
+        Locale.setDefault(saved);
+    }
+});
 ```
 
-To record here once done:
+Its output before the fix (`evidence/phase6/locale-test-before-fix.txt`, `./test.sh CityControllerTest`):
+
+```
+FAIL  the rejection text for an unknown device is the same under a Turkish default locale  -> java.lang.AssertionError: expected <unknown light: nope> but was <unknown lıght: nope>
+        at tr.smartcity.testkit.T.eq(T.java:55)
+        at tr.smartcity.city.CityControllerTest.lambda$run$17(CityControllerTest.java:146)
+...
+1 suites, 9 passed, 1 failed
+```
+
+**The patch** (commit `e796eb1`):
+
+```java
+// after
+private Device device(String id, Kind kind) {
+    Device d = id == null ? null : devices.get(id);
+    if (d == null || (kind != null && d.kind != kind)) {
+        // Locale.ROOT: with the default locale a Turkish host would turn LIGHT into "lıght" (dotless i).
+        String what = kind == null ? "device" : kind.name().toLowerCase(Locale.ROOT);
+        throw new IllegalArgumentException("unknown " + what + ": " + id);
+    }
+    return d;
+}
+```
+
+Output after the fix (`evidence/phase6/locale-test-after-fix.txt`):
+
+```
+PASS  the rejection text for an unknown device is the same under a Turkish default locale
+PASS  device ids are built with ASCII digits whatever the default locale
+...
+1 suites, 11 passed, 0 failed
+```
+
+**The neighbour found by the same reasoning.** The second locale report in the class
+(`FORMAT_STRING_MANIPULATION` in `seed`, row 2 of section 2) is the more serious of the two. The
+device table was filled with `String.format("charger-%02d", i)`, and `%d` prints the digits of the
+default locale. Checked on this JDK:
+
+```
+$ java -Duser.language=ar -Duser.country=SA ...  String.format("charger-%02d", 1)
+charger-٠١
+```
+
+On such a host the table would hold ids that no client can name, and the city would refuse every
+payment and every emergency command as "unknown device": a complete loss of service caused by a
+regional setting. The ids are now built by `CityController.deviceId` from `Integer.toString` and
+zero padding, which do not depend on a locale, and a second test runs under `ar-SA`. Because no
+format string is left, SpotBugs no longer reports the line.
 
 | Item | Value |
 |---|---|
-| Commit of the fix | _to fill_ |
-| Regression test (name, what it asserts) | _to fill_ |
-| Test output before the fix under `-Duser.language=tr -Duser.country=TR` | _to fill_ |
-| Findings in `spotbugs-before` / `spotbugs-after` | 92 / _to fill_ |
-| Patterns that disappeared in the after run | _to fill_ |
-| Screenshots | `spotbugs-before.html` summary and the DM_CONVERT_CASE entry; `spotbugs-after.html` summary |
+| Commit of the fix | `e796eb1` (test and patch together; the failing output above was recorded with the test alone) |
+| Regression tests | `CityControllerTest`: "the rejection text for an unknown device is the same under a Turkish default locale", "device ids are built with ASCII digits whatever the default locale" |
+| Reproduce the flaw by hand | check out `0720131`, `./build.sh`, then `java -Duser.language=tr -Duser.country=TR -cp out/main:out/test:lib/h2-2.3.232.jar tr.smartcity.testkit.TestMain CityControllerTest` after adding the test |
+| `DM_CONVERT_CASE` in `spotbugs-before` / `spotbugs-after` | 1 / 0 |
+| Screenshots to take | `spotbugs-before.html`: the summary and the DM_CONVERT_CASE entry (category "Internationalization"); `spotbugs-after.html`: the summary, where that category is gone |
 
-Other planned fixes from section 3, in order: `Db.release` connection leak; `IS2_INCONSISTENT_SYNC`
-in `LineServer` and `EmergencyMain`; `String.format(Locale.ROOT, ...)` in `CityController.seed`;
-`WitnessClient.send` result type; then the clean-ups (`DCN_NULLPOINTER_EXCEPTION` twice, the unread
-field, the duplicate branch, the `float[]` copy).
+## 6. What the analysis does and does not show
+
+- It supports the injection claims of the threat model: the only SQL and command-execution
+  reports are constant statements and the argument lists of two operator tools, and there is no
+  report of either kind in the request-handling paths of `banking`, `gateway`, `city`, `crypto` or
+  `emergency`.
+- It does not prove their absence. SpotBugs works on patterns in byte code; the claims rest on
+  the tests (`AttackClient` cases, the source scan for concatenated SQL) and on the review.
+- It found no concurrency defect that fails today, and its thread detectors do not understand
+  `ReentrantLock`; the concurrency claims rest on `AuditLogTest`, `ReplayGuardTest` and
+  `PriorityIsolationTest`.
+- Its most useful results here were two it ranked lowest: the locale reports of section 5, one of
+  which would have stopped the city on a host with Arabic regional settings.
+- "Memory safety" in the sense of the brief is given by the JVM (bounds-checked arrays, no manual
+  memory management). The input-safety part is the strict JSON codec (size and depth limits, which
+  are constants in the code) and the envelope field patterns, which SpotBugs does not judge;
+  fuzzing the codec with Jazzer is the optional complement named in spec section 8.

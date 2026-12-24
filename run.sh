@@ -7,6 +7,8 @@
 #   ./run.sh probe [profile] --seconds N [--csv dir] [--telemetry]
 #                                            availability probe; needs the services running
 #   ./run.sh provision [profile] [--force]   creates keys and certificates in <runDir>
+#   ./run.sh cacert [profile] <out.pem>      writes the project CA certificate (public) as PEM,
+#                                            e.g. for curl --cacert <out.pem> https://127.0.10.1:8443/...
 #   ./run.sh legacy [--dry-run] [--send-existing]
 #                                            bonus: mails BANKA.TXT when it changes (docs/report/12-legacy.md)
 # service: monitor | city | crypto | emergency | banking
@@ -25,7 +27,7 @@ declare -A MAIN=(
   [banking]=tr.smartcity.banking.BankingMain
 )
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Prints the value of one key of the profile's config file.
 cfg() { sed -n "s/^$1=//p" "$CONFIG" | tail -n 1; }
@@ -42,6 +44,8 @@ ours() { [ -r "/proc/$1/cmdline" ] && tr '\0' ' ' < "/proc/$1/cmdline" | grep -q
 [ $# -ge 1 ] || usage
 WHAT=$1
 shift
+# "cacert <out.pem>" has no profile word: the file name must not be taken for one.
+if [ "$WHAT" = cacert ] && [ $# -eq 1 ]; then set -- hardened "$1"; fi
 # The profile is optional: the next word is one unless it is an option.
 PROFILE=hardened
 if [ $# -ge 1 ] && [ "${1#-}" = "$1" ]; then PROFILE=$1; shift; fi
@@ -55,6 +59,14 @@ case "$WHAT" in
   provision)
     [ -d out/main ] || ./build.sh
     exec java -cp "$CP" tr.smartcity.tools.Provision "$RUN" "$@"
+    ;;
+  cacert)
+    # The CA certificate is public. It is read from the bank's trust store, whose
+    # password is in tls.pass beside it (passed to keytool as a file, never on the command line).
+    [ $# -eq 1 ] || usage
+    [ -f "$RUN/banking/trust.p12" ] || { echo "No keys in $RUN: run ./run.sh provision first" >&2; exit 1; }
+    keytool -exportcert -rfc -alias ca -storetype PKCS12 -keystore "$RUN/banking/trust.p12" \
+      -storepass:file "$RUN/banking/tls.pass" -file "$1"
     ;;
   all)
     ready

@@ -97,18 +97,20 @@ public final class CityMain {
     private volatile boolean sinkReplaced;
     private volatile RejectionListener rejectionListener = (processor, reason, detail, peer) -> { };
 
-    private AuditLog audit;
+    // Assigned by start() under the lock. The volatile ones are also read without it, by the
+    // worker threads (rejections, busy counts) and by the metrics sampler.
+    private volatile AuditLog audit;
     private OutcomeStore outcomes;
     private ReplayGuard normalReplay;
     private ReplayGuard priorityReplay;
-    private LineServer normal;
-    private LineServer priority;
+    private volatile LineServer normal;
+    private volatile LineServer priority;
     /** The one pool both listeners share when the priority split is off; null otherwise. */
-    private ThreadPoolExecutor sharedPool;
-    private MetricEmitter emitter;
-    private SecurityEventBus bus;
+    private volatile ThreadPoolExecutor sharedPool;
+    private volatile MetricEmitter emitter;
+    private volatile SecurityEventBus bus;
     /** The link to the monitor's witness; null while checkpoints go to another sink. */
-    private WitnessClient witness;
+    private volatile WitnessClient witness;
     private ScheduledExecutorService sampler;
     private long refusedSeen; // sampler thread only
 

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
@@ -28,6 +29,7 @@ public final class CityController {
     private static final int GATES = 10;
     private static final int METERS = 100;
 
+    /** What a device is; decides which commands may address it. */
     private enum Kind { CHARGER, GATE, METER, LIGHT, CORRIDOR, GRID }
 
     /** One simulated device; its monitor is the device lock and guards every mutable field. */
@@ -62,10 +64,10 @@ public final class CityController {
 
     private CityController() {
         Map<String, Device> m = new LinkedHashMap<>();
-        seed(m, Kind.CHARGER, "charger-%02d", 20);
-        seed(m, Kind.GATE, "gate-%02d", GATES);
-        seed(m, Kind.METER, "meter-%03d", METERS);
-        seed(m, Kind.LIGHT, "light-%02d", 50);
+        seed(m, Kind.CHARGER, "charger-", 2, 20);
+        seed(m, Kind.GATE, "gate-", 2, GATES);
+        seed(m, Kind.METER, "meter-", 3, METERS);
+        seed(m, Kind.LIGHT, "light-", 2, 50);
         for (char c : CORRIDORS.toCharArray()) {
             m.put("corridor-" + c, new Device(Kind.CORRIDOR));
         }
@@ -75,10 +77,22 @@ public final class CityController {
         devices = Collections.unmodifiableMap(m);
     }
 
-    private static void seed(Map<String, Device> m, Kind kind, String format, int count) {
+    private static void seed(Map<String, Device> m, Kind kind, String prefix, int digits, int count) {
         for (int i = 1; i <= count; i++) {
-            m.put(String.format(format, i), new Device(kind));
+            m.put(deviceId(prefix, digits, i), new Device(kind));
         }
+    }
+
+    /**
+     * The id of device {@code n} of a kind: the prefix and the number padded
+     * with zeros to {@code digits} places, e.g. {@code charger-07}. Always
+     * ASCII digits: {@code String.format("%02d")} would use the digits of the
+     * host's default locale (Arabic-Indic on an ar-SA host), and no id a
+     * client sends would match the table.
+     */
+    static String deviceId(String prefix, int digits, int n) {
+        String number = Integer.toString(n);
+        return prefix + "0".repeat(Math.max(0, digits - number.length())) + number;
     }
 
     /** Returns the single controller instance. */
@@ -257,8 +271,9 @@ public final class CityController {
     private Device device(String id, Kind kind) {
         Device d = id == null ? null : devices.get(id);
         if (d == null || (kind != null && d.kind != kind)) {
-            throw new IllegalArgumentException("unknown " + (kind == null ? "device" : kind.name().toLowerCase())
-                    + ": " + id);
+            // Locale.ROOT: with the default locale a Turkish host would turn LIGHT into "lıght" (dotless i).
+            String what = kind == null ? "device" : kind.name().toLowerCase(Locale.ROOT);
+            throw new IllegalArgumentException("unknown " + what + ": " + id);
         }
         return d;
     }

@@ -75,10 +75,13 @@ public record CapabilityToken(String id, String subject, String role, List<Strin
 
     /** Decodes a token; throws JsonException if it is not base64 JSON with exactly the expected fields. */
     public static CapabilityToken decode(String encoded) {
+        if (encoded == null) {
+            throw new JsonException("capability token is missing");
+        }
         byte[] raw;
         try {
             raw = Crypto.unb64(encoded);
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (IllegalArgumentException e) {
             throw new JsonException("capability token is not base64");
         }
         Map<String, Object> m = Json.parseObject(new String(raw, StandardCharsets.UTF_8));

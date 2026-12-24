@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -36,6 +37,7 @@ public final class LineClient implements Closeable {
     private InputStream in;
     private OutputStream out;
     private long lastUsedNanos;
+    private final AtomicInteger connects = new AtomicInteger();
 
     /**
      * Creates a client; nothing is connected until the first request. local is
@@ -87,6 +89,11 @@ public final class LineClient implements Closeable {
         }
     }
 
+    /** How many connections (TLS handshakes) this client has completed so far. */
+    public int connects() {
+        return connects.get();
+    }
+
     /** Closes the connection; a later request opens a new one. */
     @Override
     public synchronized void close() {
@@ -115,6 +122,7 @@ public final class LineClient implements Closeable {
             s.setSSLParameters(params);
             s.startHandshake();
             socket = s;
+            connects.incrementAndGet();
             in = new BufferedInputStream(s.getInputStream());
             out = s.getOutputStream();
         } catch (IOException e) {

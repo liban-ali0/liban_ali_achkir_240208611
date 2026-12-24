@@ -12,7 +12,12 @@
 #   evidence/phase6/spotbugs-<label>.html   report for the screenshots
 #   evidence/phase6/spotbugs-<label>.xml    machine-readable, with messages
 #   evidence/phase6/spotbugs-<label>.txt    one line per finding (triage input)
-# Needs no root. Needs: java, curl, sha256sum, tar; python3 for the .txt file.
+#   evidence/phase6/spotbugs-<label>-filtered.txt
+#                                           the same list after a second run with
+#                                           scripts/spotbugs-exclude.xml (patterns that
+#                                           cannot apply to this project; each entry is
+#                                           justified in the file and in the report)
+# The three main reports are never filtered. Needs no root. Needs: java, curl, sha256sum, tar; python3 for the .txt file.
 #
 # Where the pinned hashes come from (checked on 2026-12-24):
 # - SpotBugs: the SHA-256 digest GitHub records for the release asset
@@ -41,7 +46,7 @@ TOOLS=tools
 OUT=evidence/phase6
 CLASSES=out/main
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 DRY_RUN=0
@@ -109,6 +114,9 @@ fi
 HTML="$OUT/spotbugs-$LABEL.html"
 XML="$OUT/spotbugs-$LABEL.xml"
 TXT="$OUT/spotbugs-$LABEL.txt"
+EXCLUDE=scripts/spotbugs-exclude.xml
+FILTERED_TXT="$OUT/spotbugs-$LABEL-filtered.txt"
+FILTERED_XML="$TOOLS/spotbugs-$LABEL-filtered.xml"   # intermediate, not evidence
 
 # -effort:max   all detectors, interprocedural analysis
 # -low          report every confidence level (threshold low)
@@ -126,11 +134,23 @@ run java -Xmx1g -jar "$SB_HOME/lib/spotbugs.jar" -textui \
   -xml:withMessages="$XML" \
   "$CLASSES"
 
+# Second run with the exclude filter, for the filtered summary only.
+if [ -f "$EXCLUDE" ]; then
+  run java -Xmx1g -jar "$SB_HOME/lib/spotbugs.jar" -textui \
+    -effort:max -low \
+    -pluginList "$FSB_JAR" \
+    -auxclasspath "$H2_JAR" \
+    -exclude "$EXCLUDE" \
+    -xml="$FILTERED_XML" \
+    "$CLASSES"
+fi
+
 [ "$DRY_RUN" = 1 ] && exit 0
 
-# One line per finding: rank, priority, category, pattern, class, method, source line.
-if command -v python3 >/dev/null; then
-  python3 - "$XML" > "$TXT" <<'PY'
+# summarise <xml> <txt>: one line per finding (rank, priority, category,
+# pattern, class, method, source line), then the counts per pattern.
+summarise() {
+  python3 - "$1" > "$2" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -163,8 +183,17 @@ print("# findings: %d" % len(rows))
 for name, n in patterns.most_common():
     print("# %4d  %s" % (n, name))
 PY
-  echo "wrote $TXT"
+  echo "wrote $2"
+}
+
+if command -v python3 >/dev/null; then
+  summarise "$XML" "$TXT"
   grep '^# ' "$TXT" | tail -n +2
+  if [ -f "$FILTERED_XML" ]; then
+    summarise "$FILTERED_XML" "$FILTERED_TXT"
+    grep '^# findings' "$FILTERED_TXT" | sed "s|\$| (with $EXCLUDE)|"
+    rm -f "$FILTERED_XML"
+  fi
 else
   echo "python3 not found: $TXT not written (the HTML and XML reports are complete)"
 fi

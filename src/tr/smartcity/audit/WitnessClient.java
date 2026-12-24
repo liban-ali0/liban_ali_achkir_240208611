@@ -160,9 +160,9 @@ public final class WitnessClient implements Consumer<Checkpoint>, AutoCloseable 
                     }
                     head = queue.peek();
                 }
-                Boolean stored = send(head, !down);
+                Outcome outcome = send(head, !down);
                 synchronized (lock) {
-                    if (stored == null) {
+                    if (outcome == Outcome.UNKNOWN) {
                         down = true;
                         long until = System.nanoTime() + pause * 1_000_000L;
                         for (long ms = pause; ms > 0 && !stopped; ms = (until - System.nanoTime()) / 1_000_000L) {
@@ -172,7 +172,7 @@ public final class WitnessClient implements Consumer<Checkpoint>, AutoCloseable 
                         continue;
                     }
                     queue.poll();
-                    if (stored) {
+                    if (outcome == Outcome.STORED) {
                         delivered++;
                     } else {
                         refused++;
@@ -190,24 +190,33 @@ public final class WitnessClient implements Consumer<Checkpoint>, AutoCloseable 
         }
     }
 
+    /** What became of one attempt to deliver a checkpoint. */
+    private enum Outcome {
+        /** The witness stored it (or had stored it before). */
+        STORED,
+        /** The witness refused it for good. */
+        REFUSED,
+        /** No connection, no reply, busy or an unreadable reply: it must be sent again. */
+        UNKNOWN
+    }
+
     /**
-     * Sends one checkpoint. Returns true if the witness stored it, false if
-     * it refused it for good, and null if the outcome is unknown (no
-     * connection, no reply, busy or an unreadable reply) and it must be sent
-     * again; the witness answers a repeat of a stored checkpoint with OK.
+     * Sends one checkpoint and says what became of it; after
+     * {@link Outcome#UNKNOWN} it must be sent again, and the witness answers
+     * a repeat of a stored checkpoint with OK.
      */
-    private Boolean send(Checkpoint c, boolean log) {
+    private Outcome send(Checkpoint c, boolean log) {
         String problem;
         try {
             String reply = client.request(c.toJson());
             if (!reply.equals(WitnessStore.BUSY_REPLY)) {
                 Map<String, Object> m = Json.parseObject(reply);
                 if (Boolean.TRUE.equals(m.get("ok")) && Long.valueOf(c.idx()).equals(m.get("idx"))) {
-                    return true;
+                    return Outcome.STORED;
                 }
                 if (Boolean.FALSE.equals(m.get("ok"))) {
                     System.err.println("witness: checkpoint " + c.idx() + " REFUSED: " + m.get("error"));
-                    return false;
+                    return Outcome.REFUSED;
                 }
             }
             problem = "unexpected reply " + reply;
@@ -217,6 +226,6 @@ public final class WitnessClient implements Consumer<Checkpoint>, AutoCloseable 
         if (log) {
             System.err.println("witness: checkpoint " + c.idx() + " not delivered, will retry: " + problem);
         }
-        return null;
+        return Outcome.UNKNOWN;
     }
 }

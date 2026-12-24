@@ -3,6 +3,7 @@ package tr.smartcity.city;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -134,6 +135,38 @@ public final class CityControllerTest implements Suite {
             T.throwsEx(IllegalArgumentException.class, () -> c.telemetry("grid-east"));
             T.throwsEx(IllegalArgumentException.class, () -> c.telemetry("meter-001"));
             T.eq(before, snapshot(c));
+        });
+
+        t.test("the rejection text for an unknown device is the same under a Turkish default locale", () -> {
+            // Regression test for SpotBugs DM_CONVERT_CASE (docs/report/08-static-analysis.md, section 5).
+            // In Turkish, lower-casing 'I' gives the dotless 'ı' (U+0131): "LIGHT" became "lıght".
+            Locale saved = Locale.getDefault();
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            try {
+                T.eq("unknown light: nope", T.throwsEx(IllegalArgumentException.class,
+                        () -> c.setStreetlight("nope", true)).getMessage());
+                T.eq("unknown corridor: gate-01", T.throwsEx(IllegalArgumentException.class,
+                        () -> c.emergencyOverride("gate-01")).getMessage());
+                T.eq("unknown charger: charger-99", T.throwsEx(IllegalArgumentException.class,
+                        () -> c.unlockCharger("charger-99")).getMessage());
+            } finally {
+                Locale.setDefault(saved);
+            }
+        });
+
+        t.test("device ids are built with ASCII digits whatever the default locale", () -> {
+            // Regression test for SpotBugs FORMAT_STRING_MANIPULATION in seed(): under ar-SA,
+            // String.format("charger-%02d", 1) gives Arabic-Indic digits and no id would match.
+            Locale saved = Locale.getDefault();
+            Locale.setDefault(Locale.forLanguageTag("ar-SA"));
+            try {
+                T.check(!"07".equals(String.format("%02d", 7)), "this JDK formats ar-SA numbers with ASCII digits");
+                T.eq("charger-07", CityController.deviceId("charger-", 2, 7));
+                T.eq("meter-100", CityController.deviceId("meter-", 3, 100));
+                T.eq("meter-001", CityController.deviceId("meter-", 3, 1));
+            } finally {
+                Locale.setDefault(saved);
+            }
         });
 
         t.test("1000 concurrent unlocks on 20 chargers leave consistent state", () -> {

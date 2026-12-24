@@ -62,7 +62,8 @@ public final class LineServer {
     private final BlockingQueue<Socket> busyQueue = new ArrayBlockingQueue<>(BUSY_BACKLOG);
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final List<Thread> threads = new ArrayList<>();
-    private ServerSocket serverSocket;
+    /** Written under the lock by start(); volatile because the acceptor thread reads it without the lock. */
+    private volatile ServerSocket serverSocket;
     private volatile boolean running;
 
     /**

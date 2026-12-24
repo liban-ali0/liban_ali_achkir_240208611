@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyStore;
 import java.security.PublicKey;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -229,6 +231,36 @@ public final class ProvisionTest implements Suite {
             T.eq(SERVICES.size() + 1, distinct.size());
         });
 
+        t.test("run.sh cacert: exports the CA certificate that signed the bank's certificate, as PEM", () -> {
+            Path tmp = Files.createTempDirectory("smartcity-cacert");
+            try {
+                Path cfg = tmp.resolve("p.properties");
+                Files.writeString(cfg, "runDir=" + run + "\nlimit.heapMb=64\n");
+                Path pem = tmp.resolve("ca.pem");
+                Process p = new ProcessBuilder("bash", "run.sh", "cacert", cfg.toString(), pem.toString())
+                        .redirectErrorStream(true).redirectOutput(tmp.resolve("out.txt").toFile()).start();
+                T.check(p.waitFor(60, TimeUnit.SECONDS), "run.sh cacert did not finish");
+                T.eq("exit 0", "exit " + p.exitValue());
+                T.check(Files.readString(pem).startsWith("-----BEGIN CERTIFICATE-----"), "not a PEM file");
+                X509Certificate exported;
+                try (InputStream in = Files.newInputStream(pem)) {
+                    exported = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
+                }
+                T.eq(caCert(run.resolve("banking")), exported);
+                leaf(run.resolve("banking")).verify(exported.getPublicKey()); // throws unless it signed the leaf
+                // Without a provisioned run directory the helper says so and writes nothing.
+                Files.writeString(cfg, "runDir=" + tmp.resolve("none") + "\nlimit.heapMb=64\n");
+                Path none = tmp.resolve("none.pem");
+                p = new ProcessBuilder("bash", "run.sh", "cacert", cfg.toString(), none.toString())
+                        .redirectErrorStream(true).redirectOutput(tmp.resolve("out2.txt").toFile()).start();
+                T.check(p.waitFor(60, TimeUnit.SECONDS), "run.sh cacert did not finish");
+                T.eq("exit 1", "exit " + p.exitValue());
+                T.check(!Files.exists(none), "a file was written without keys");
+            } finally {
+                deleteTree(tmp);
+            }
+        });
+
         t.test("provision: refuses to overwrite an existing run directory", () -> {
             String key = Files.readString(run.resolve("banking/banking-payments.key"));
             IllegalStateException e = T.throwsEx(IllegalStateException.class, () -> Provision.provision(run));
@@ -290,7 +322,6 @@ public final class ProvisionTest implements Suite {
                     Map.entry("replay.windowMs", "5000"), Map.entry("replay.seqWindow", "1024"),
                     Map.entry("audit.checkpointRecords", "50"), Map.entry("audit.checkpointMs", "2000"),
                     Map.entry("session.lifetimeMin", "15"), Map.entry("crypto.timeoutMs", "100"),
-                    Map.entry("limit.maxMessageBytes", "4096"), Map.entry("limit.maxJsonDepth", "8"),
                     Map.entry("probe.hz", "10"), Map.entry("probe.deadlineMs", "250"),
                     Map.entry("defence.rateLimit", "true"), Map.entry("defence.prioritySplit", "true"));
             for (Map.Entry<String, String> e : want.entrySet()) {

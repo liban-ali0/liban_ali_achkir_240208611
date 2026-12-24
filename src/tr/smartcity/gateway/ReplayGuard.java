@@ -49,7 +49,6 @@ public final class ReplayGuard {
     private final Path stateFile;
     private final long windowMs;
     private final int seqWindow;
-    private final long startTimeMs;
     /** Oldest timestamp accepted; see the constructor. */
     private final long tsFloorMs;
     private final Map<String, IssuerState> issuers = new ConcurrentHashMap<>();
@@ -72,7 +71,6 @@ public final class ReplayGuard {
         this.stateFile = stateFile.toAbsolutePath();
         this.windowMs = windowMs;
         this.seqWindow = seqWindow;
-        this.startTimeMs = startTimeMs;
         this.lastSaveMs = new AtomicLong(startTimeMs);
         this.tsFloorMs = load() ? startTimeMs + windowMs : startTimeMs;
         // Create the state file now, before any command can be accepted, so that

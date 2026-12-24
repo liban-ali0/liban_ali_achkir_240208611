@@ -1,0 +1,14 @@
+== tr.smartcity.city.CityControllerTest
+PASS  getInstance returns the same object on 16 threads
+PASS  seeded devices exist with their initial state
+PASS  each actuation changes exactly its device
+PASS  unknown device, wrong device kind and bad percent throw IllegalArgumentException
+PASS  the rejection text for an unknown device is the same under a Turkish default locale
+PASS  device ids are built with ASCII digits whatever the default locale
+PASS  1000 concurrent unlocks on 20 chargers leave consistent state
+PASS  emergency override holds the corridor green and its gates open until the expiry
+PASS  every gate belongs to exactly one corridor
+PASS  telemetry is deterministic, near the base load and counts throttled meters per segment
+PASS  resetForTests restores the seeded state and the real clock
+
+1 suites, 11 passed, 0 failed
