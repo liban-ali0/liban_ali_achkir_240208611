@@ -63,6 +63,7 @@ public final class ReplayGuard {
      * a restart, and the floor moves to startTimeMs + windowMs: a command dated
      * up to one window ahead may have been accepted just before the crash, after
      * the last save, so nothing dated inside that span is accepted again.
+     * The state file is written here, so only the very first start has no floor.
      */
     public ReplayGuard(Path stateFile, long windowMs, int seqWindow, long startTimeMs) {
         if (windowMs <= 0 || seqWindow <= 0) {
@@ -74,6 +75,9 @@ public final class ReplayGuard {
         this.startTimeMs = startTimeMs;
         this.lastSaveMs = new AtomicLong(startTimeMs);
         this.tsFloorMs = load() ? startTimeMs + windowMs : startTimeMs;
+        // Create the state file now, before any command can be accepted, so that
+        // every later start is recognised as a restart. Fails construction on error.
+        save();
     }
 
     /**

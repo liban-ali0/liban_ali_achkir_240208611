@@ -154,6 +154,17 @@ public final class ReplayGuardTest implements Suite {
             g2.accept("bank", "n8", 8, start + 5000, start + 5000);
         });
 
+        t.test("restart: a crash before the first save still closes the replay span", () -> {
+            Path file = tempFile();
+            ReplayGuard g1 = guard(file, T0);
+            // Accepted on a first start, then a crash with no flush and no periodic save.
+            g1.accept("bank", "nF", 7, T0 + 4000, T0 + 100);
+
+            long start = T0 + 1000;
+            ReplayGuard g2 = guard(file, start);
+            rejected(Reason.STALE_TIMESTAMP, g2, "nF", 7, T0 + 4000, start + 500);
+        });
+
         t.test("high-water marks are saved about once a second without flush", () -> {
             Path file = tempFile();
             ReplayGuard g1 = guard(file, 0);
