@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
@@ -34,12 +35,16 @@ import java.util.zip.CRC32;
  * Changes are found in two ways: {@link WatchService} events (immediate) and a rescan of
  * the directory every second. The rescan covers event overflow and folders where the
  * kernel reports no events, such as a folder shared with a virtual machine.
+ *
+ * The directory is written by an untrusted program, so links are never followed: only
+ * regular files that really lie in the watched directory are examined and reported. A
+ * symbolic link named BANKA.TXT (which could point at a private file) is ignored, and so
+ * is a file larger than {@link TimestampedExport#MAX_BYTES}.
  */
 public final class LegacyFileWatcher {
     /** Default time a file must stay unchanged before observers are told. */
     public static final long DEFAULT_SETTLE_MS = 500;
     private static final long RESCAN_MS = 1000;
-    private static final long MAX_CRC_BYTES = 16L << 20;
 
     /** What a file looked like when it was last examined. */
     private record Stamp(long size, long modifiedMs, long crc) {
@@ -55,7 +60,7 @@ public final class LegacyFileWatcher {
         long stableSince;
     }
 
-    private final Path dir;
+    private Path dir; // replaced by its real path in start()
     private final Pattern namePattern;
     private final long settleMs;
     private final boolean sendExisting;
@@ -110,6 +115,7 @@ public final class LegacyFileWatcher {
         if (thread != null) {
             throw new IllegalStateException("already started");
         }
+        dir = dir.toRealPath();
         WatchService ws = dir.getFileSystem().newWatchService();
         try {
             dir.register(ws, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
@@ -124,7 +130,7 @@ public final class LegacyFileWatcher {
                     if (sendExisting) {
                         markChanged(f, now);
                     } else {
-                        notified.put(f, new Stamp(a.size(), a.lastModifiedTime().toMillis(), crc(f, a.size())));
+                        notified.put(f, new Stamp(a.size(), a.lastModifiedTime().toMillis(), crc(f)));
                     }
                 }
             }
@@ -245,7 +251,7 @@ public final class LegacyFileWatcher {
                 it.remove();
                 Stamp stamp;
                 try {
-                    stamp = new Stamp(size, modified, crc(file, size));
+                    stamp = new Stamp(size, modified, crc(file));
                 } catch (IOException ex) {
                     markRetry(file, now); // locked by the writer: look again after another settle time
                     return;
@@ -274,24 +280,25 @@ public final class LegacyFileWatcher {
         }
     }
 
-    /** Attributes of a regular file, or null if it does not exist (or is not a regular file). */
-    private static BasicFileAttributes attributes(Path file) {
+    /**
+     * Attributes of a regular file inside the watched directory, or null if it does not exist,
+     * is a symbolic link or other non-regular file, is too large, or the directory was replaced.
+     */
+    private BasicFileAttributes attributes(Path file) {
         try {
-            BasicFileAttributes a = Files.readAttributes(file, BasicFileAttributes.class);
-            return a.isRegularFile() ? a : null;
+            BasicFileAttributes a = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            boolean inside = dir.equals(file.getParent()) && dir.equals(dir.toRealPath());
+            return a.isRegularFile() && a.size() <= TimestampedExport.MAX_BYTES && inside ? a : null;
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    /** CRC-32 of the content; 0 for files too large to be worth reading twice. */
-    private static long crc(Path file, long size) throws IOException {
-        if (size > MAX_CRC_BYTES) {
-            return 0;
-        }
+    /** CRC-32 of the content, read without following a link. */
+    private static long crc(Path file) throws IOException {
         CRC32 crc = new CRC32();
         byte[] buf = new byte[8192];
-        try (InputStream in = Files.newInputStream(file)) {
+        try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             for (int n; (n = in.read(buf)) > 0;) {
                 crc.update(buf, 0, n);
             }

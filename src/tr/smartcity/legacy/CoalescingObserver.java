@@ -2,6 +2,7 @@ package tr.smartcity.legacy;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,7 +57,7 @@ public final class CoalescingObserver implements FileEventObserver, AutoCloseabl
         }
         long modified = modifiedMs;
         try {
-            modified = Files.getLastModifiedTime(file).toMillis(); // the newest change, not the first of the burst
+            modified = Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis(); // the newest change, not the first of the burst
         } catch (IOException e) {
             // deleted meanwhile: the delegate reports that it cannot read the file
         }

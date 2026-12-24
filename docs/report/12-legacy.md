@@ -68,6 +68,12 @@ Subject and body of each mail contain the export's file name, its size, the reco
 file's modification time and the send time, both as local time with UTC offset and zone
 (for example `2026-12-24 18:15:29.250 +03:00 [Europe/Istanbul]`), and the delay in ms.
 
+The watched directory is written by the untrusted program, so the watcher and the export
+never follow links: a symbolic link named `BANKA.TXT` that points at a private file (for
+example an SSH key) is not reported, exported or mailed, and files above 5 MB are ignored.
+Exports and dry-run `.eml` files hold customer records: `EXPORT_DIR` has mode `rwx------`
+and each file is created `rw-------`.
+
 Tests (`./test.sh legacy`): `LegacyFileWatcherTest`, `SmtpClientTest` (against an in-test TLS
 SMTP server), `EmailObserverTest` (includes the whole pipeline in dry-run mode).
 

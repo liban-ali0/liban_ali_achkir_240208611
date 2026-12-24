@@ -50,13 +50,13 @@ public final class EmailObserver implements FileEventObserver {
 
     /**
      * Transport for {@code --dry-run}: writes the message that would have been sent to
-     * {@code <dir>/<attachment name>.eml} and connects to nothing.
+     * {@code <dir>/<attachment name>.eml} (mode rw-------) and connects to nothing.
      */
     public static Transport emlFile(Path dir) {
         return (from, to, subject, body, attachment) -> {
             String name = attachment.getFileName().toString();
-            Files.write(dir.resolve(name + ".eml"), SmtpClient.buildMessage(from, to, subject, body, name,
-                    Files.readAllBytes(attachment), ZonedDateTime.now()));
+            TimestampedExport.writePrivate(dir.resolve(name + ".eml"), SmtpClient.buildMessage(from, to, subject,
+                    body, name, Files.readAllBytes(attachment), ZonedDateTime.now()));
         };
     }
 

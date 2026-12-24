@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -101,8 +102,10 @@ public final class LegacyMain {
         dir = dir.toRealPath();
         String glob = env.getOrDefault("LEGACY_GLOB", "*.txt");
         Path exportDir = Path.of(env.getOrDefault("EXPORT_DIR", "run/legacy-export"));
-        Files.createDirectories(exportDir);
+        TimestampedExport.createPrivateDirectory(exportDir);
         exportDir = exportDir.toRealPath();
+        // Exports hold customer records: an existing directory is closed to other users too.
+        Files.setPosixFilePermissions(exportDir, PosixFilePermissions.fromString("rwx------"));
         if (exportDir.equals(dir)) {
             throw new IllegalArgumentException("EXPORT_DIR must not be the watched directory (each export would trigger a new mail)");
         }

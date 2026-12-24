@@ -148,6 +148,71 @@ public final class EmailObserverTest implements Suite {
             T.check(!out.contains("never-printed-secret"), "the password must never be printed");
         });
 
+        t.test("a symlink BANKA.TXT to a secret outside the directory: no notification, no export, no mail", () -> {
+            Path outside = Files.createTempDirectory("legacy-secret");
+            Path secret = Files.writeString(outside.resolve("id_ed25519"), "PRIVATE KEY MATERIAL\n");
+            Path watched = Files.createTempDirectory("legacy-c-drive");
+            Path exportDir = Files.createTempDirectory("legacy-sym").resolve("export");
+            Files.createSymbolicLink(watched.resolve("BANKA.TXT"), secret);
+            List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<String> mails = new java.util.concurrent.CopyOnWriteArrayList<>();
+            ByteArrayOutputStream log = new ByteArrayOutputStream();
+            TimestampedExport export = new TimestampedExport(exportDir);
+            EmailObserver mail = new EmailObserver(export, (from, to, subject, body, att) -> mails.add(subject),
+                    "me@example.com", "me@example.com", istanbul, new PrintStream(log, true, StandardCharsets.UTF_8));
+            LegacyFileWatcher w = new LegacyFileWatcher(watched, "*.txt", 100, true);
+            w.subscribe((file, modified) -> seen.add(file.getFileName().toString()));
+            w.subscribe(mail);
+            w.start();
+            try {
+                Files.writeString(secret, "PRIVATE KEY MATERIAL, CHANGED\n"); // a change behind the link
+                Files.writeString(watched.resolve("LISTE.TXT"), "regular file\r\n");
+                long end = System.currentTimeMillis() + 5000;
+                while (!seen.contains("LISTE.TXT") && System.currentTimeMillis() < end) {
+                    Thread.sleep(20);
+                }
+                Thread.sleep(1500);
+                T.eq(List.of("LISTE.TXT"), List.copyOf(seen)); // the regular file still works
+                T.eq(1, mails.size());
+            } finally {
+                w.stop();
+            }
+            // Even when handed the link directly (the name was swapped after the check) nothing leaves.
+            T.throwsEx(java.io.IOException.class, () -> export.export(watched.resolve("BANKA.TXT")));
+            mail.onFile(watched.resolve("BANKA.TXT"), 0);
+            T.eq(1, mails.size());
+            try (Stream<Path> s = Files.list(exportDir)) {
+                for (Path p : s.toList()) {
+                    T.check(!Files.readString(p).contains("PRIVATE KEY"), "secret exported to " + p);
+                }
+            }
+            // A file reached through a linked directory is refused as well, and so is an oversized file.
+            Path linkDir = Files.createSymbolicLink(watched.resolve("sub"), outside);
+            T.throwsEx(java.io.IOException.class, () -> export.export(linkDir.resolve("id_ed25519")));
+            Path big = Files.write(watched.resolve("BIG.TXT"), new byte[(int) TimestampedExport.MAX_BYTES + 1]);
+            T.throwsEx(java.io.IOException.class, () -> export.export(big));
+        });
+
+        t.test("export directory is rwx------, export copy and dry-run .eml are rw-------", () -> {
+            Path dir = Files.createTempDirectory("legacy-perm");
+            Path src = Files.writeString(dir.resolve("BANKA.TXT"), "Ali;Kaya;100\r\n");
+            Path exportDir = dir.resolve("deep").resolve("export");
+            Path copy = new TimestampedExport(exportDir).export(src);
+            EmailObserver.emlFile(exportDir).deliver("a@example.com", "b@example.com", "s", "b", copy);
+            Path eml = exportDir.resolve(copy.getFileName() + ".eml");
+            T.eq("rwx------", perms(exportDir));
+            T.eq("rw-------", perms(copy));
+            T.eq("rw-------", perms(eml));
+            T.check(Files.size(eml) > 0, "eml written");
+            // LegacyMain tightens a directory that already exists with wider permissions.
+            Path wide = Files.createDirectory(dir.resolve("wide"));
+            Files.setPosixFilePermissions(wide, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+            PrintStream sink = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+            LegacyMain.start(Map.of("LEGACY_DIR", dir.toString(), "EXPORT_DIR", wide.toString()),
+                    new String[] {"--dry-run"}, sink).close();
+            T.eq("rwx------", perms(wide));
+        });
+
         t.test("LegacyMain refuses missing settings and an export directory equal to the watched one", () -> {
             Path dir = Files.createTempDirectory("legacy-cfg");
             PrintStream sink = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
@@ -165,6 +230,10 @@ public final class EmailObserverTest implements Suite {
             T.throwsEx(IllegalArgumentException.class, () -> LegacyMain.start(
                     Map.of("LEGACY_DIR", d, "EXPORT_DIR", d + "/x"), new String[] {"--bogus"}, sink));
         });
+    }
+
+    private static String perms(Path p) throws Exception {
+        return java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(p));
     }
 
     private static Path awaitFile(Path dir, String suffix) throws Exception {

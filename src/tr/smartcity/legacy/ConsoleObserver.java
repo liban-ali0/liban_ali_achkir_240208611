@@ -3,6 +3,7 @@ package tr.smartcity.legacy;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -38,7 +39,8 @@ public final class ConsoleObserver implements FileEventObserver {
     public void onFile(Path file, long modifiedMs) {
         String size;
         try {
-            size = Files.size(file) + " bytes";
+            size = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS).size() + " bytes";
         } catch (IOException e) {
             size = "size unknown";
         }
