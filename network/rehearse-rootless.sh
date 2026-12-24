@@ -36,6 +36,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WHAT=${1:-both}
+final=0     # exit status carried through the clean-up traps
 case "$WHAT" in hardened|baseline) PROFILES=("$WHAT") ;; both) PROFILES=(hardened baseline) ;; e2e) PROFILES=() ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
 for t in unshare mount ip nft tc python3; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }; done
 
@@ -45,7 +46,7 @@ for t in unshare mount ip nft tc python3; do command -v "$t" >/dev/null || { ech
 if [ "${SC_REHEARSAL_INNER:-0}" = helper ]; then
   # shellcheck source=network/lib.sh
   source network/lib.sh
-  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  T=$(mktemp -d); trap 'final=$?; set +e; rm -rf "$T"; exit "$final"' EXIT
   SC_PROJECT=$T/proj; R=$SC_PROJECT/run
   mkdir -p "$R/banking" "$R/elsewhere/witness" "$R/monitor.real"
   echo "res001 abc" > "$R/banking/seed-users.txt"; echo x > "$R/elsewhere/witness/checkpoints.log"
@@ -75,7 +76,9 @@ if [ "${SC_REHEARSAL_INNER:-0}" != 1 ]; then
   echo "################ rehearsal: reading files from service-writable directories ################"
   helper_rc=0
   if unshare --map-root-user --map-auto true 2>/dev/null; then
-    unshare --map-root-user --map-auto -m env SC_REHEARSAL_INNER=helper "$0" "$@" || helper_rc=1
+    if ! unshare --map-root-user --map-auto -m env SC_REHEARSAL_INNER=helper "$0" "$@"; then
+      echo "[FAIL] the cat_as checks exited non-zero"; helper_rc=1
+    fi
   else
     echo "[SKIP] needs a user namespace with several user ids (newuidmap and an /etc/subuid entry)"
   fi
@@ -87,7 +90,8 @@ mount -t tmpfs tmpfs /run          # private /run for /run/netns and /run/sc-net
 ip link set lo up
 rc=${SC_HELPER_RC:-0}
 T=$(mktemp -d)                     # scratch files of the checks below
-trap 'rm -rf "$T"' EXIT
+trap 'final=$?; set +e; rm -rf "$T"; exit "$final"' EXIT
+if [ "$rc" != 0 ]; then echo "[FAIL] the cat_as checks above (reading files from service-writable directories) did not all pass"; fi
 
 check() { # check <description> <command...>: the command must succeed
   local what=$1; shift
@@ -104,8 +108,16 @@ if [ "$WHAT" = e2e ]; then
   J=(java -Xmx256m "${SC_JVM_OPTS[@]}" -cp "out/main:$H2")
   C=config/netns.properties
   PIDS=()
-  stop_services() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; sleep 2; }
-  trap 'stop_services; rm -rf "$T"' EXIT
+  # Safe to call twice: a process that is already gone is not an error.
+  stop_services() {
+    local p
+    for p in "${PIDS[@]:-}"; do if [ -n "$p" ]; then kill "$p" 2>/dev/null || true; fi; done
+    PIDS=()
+    sleep 2
+  }
+  # The clean-up must never change the exit status: under "set -e" a failing
+  # command inside an EXIT trap would replace it, without any message.
+  trap 'final=$?; set +e; stop_services; rm -rf "$T"; exit "$final"' EXIT
 
   echo "################ e2e: lab up (hardened) ################"
   network/netns-up.sh --profile hardened --residents 2 >/dev/null
@@ -164,7 +176,9 @@ m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["
   check "the monitor rejected no datagram (last column 0)" bash -c 'tail -n 1 run/monitor/metrics.csv | awk -F, "{exit !(\$NF == 0)}"'
 
   echo "################ e2e: network checks against the real listeners ################"
-  network/verify-isolation.sh --network-only > "$T/verify.txt" 2>&1 || rc=1
+  if ! network/verify-isolation.sh --network-only > "$T/verify.txt" 2>&1; then
+    echo "[FAIL] verify-isolation.sh --network-only exited non-zero; its failing lines follow"; rc=1
+  fi
   grep -E 'SUMMARY|FAIL' "$T/verify.txt"
   check "the five permitted flows reach real listeners (result=open)" test "$(grep -cE '^\[PASS\] C[1-5] .*result=open' "$T/verify.txt")" = 5
 
@@ -199,13 +213,16 @@ m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["
   check "audit-tamper refuses a witness directory that is a planted link" grep -q 'NO RESULT' "$T/planted.txt"
   check "the refusal names the directory" grep -qE 'symbolic link|resolves to' "$T/planted.txt"
   network/netns-down.sh --force >/dev/null
-  if [ -z "$(ip netns list)" ] && [ -z "$(nft list tables)" ]; then echo "nothing left behind"; else echo "LEFT BEHIND"; rc=1; fi
+  if [ -z "$(ip netns list)" ] && [ -z "$(nft list tables)" ]; then echo "nothing left behind"; else echo "[FAIL] LEFT BEHIND: namespaces [$(ip netns list | tr '\n' ' ')] tables [$(nft list tables | tr '\n' ' ')]"; rc=1; fi
+  if [ "$rc" = 0 ]; then echo "RESULT: e2e rehearsal passed (exit 0)"; else echo "RESULT: e2e rehearsal FAILED (exit $rc): see the [FAIL] lines above"; fi
   exit "$rc"
 fi
 for p in "${PROFILES[@]}"; do
   echo; echo "################ rehearsal: profile $p ################"
   network/netns-up.sh --profile "$p" --residents 3
-  network/verify-isolation.sh --network-only --with-listeners || rc=1
+  if ! network/verify-isolation.sh --network-only --with-listeners; then
+    echo "[FAIL] verify-isolation.sh --network-only --with-listeners exited non-zero for profile $p"; rc=1
+  fi
   network/tc-qos.sh show | sed -n '1,40p'
 done
 echo; echo "################ rehearsal: idempotence (second netns-up, same profile) ################"
@@ -326,8 +343,9 @@ echo; echo "################ rehearsal: teardown ################"
 network/netns-down.sh
 left=$(ip -o link show | awk -F': ' '{print $2}' | grep -v '^lo$' || true)
 if [ -n "$left" ] || [ -n "$(ip netns list)" ] || [ -n "$(nft list tables)" ]; then
-  echo "LEFT BEHIND: links [$left] namespaces [$(ip netns list | tr '\n' ' ')] tables [$(nft list tables | tr '\n' ' ')]"; rc=1
+  echo "[FAIL] LEFT BEHIND: links [$left] namespaces [$(ip netns list | tr '\n' ' ')] tables [$(nft list tables | tr '\n' ' ')]"; rc=1
 else
   echo "nothing left behind (no namespace, no link but lo, no nft table)"
 fi
+if [ "$rc" = 0 ]; then echo "RESULT: rehearsal passed (exit 0)"; else echo "RESULT: rehearsal FAILED (exit $rc): see the [FAIL] lines above"; fi
 exit "$rc"
