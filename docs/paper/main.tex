@@ -404,9 +404,10 @@ compares it with the witnessed checkpoints.
 \subsection{Code base}
 
 The prototype is plain Java compiled with \code{javac --release 21}; at the
-time of writing it has 102 source files (about 18\,800 lines) in eleven packages
-under \code{tr.smartcity} and 50 test files (about 11\,700 lines) run by an
-in-house harness. The only third-party library is the H2 database, downloaded
+time of writing it has 103 source files (about 19\,200 lines) in eleven packages
+under \code{tr.smartcity} and 52 test files (about 12\,200 lines) run by an
+in-house harness (45 suites, 469 tests, none failing in the last run). A test also checks that every key of the four
+configuration files is read by the code. The only third-party library is the H2 database, downloaded
 by the build script against a pinned SHA-256; JSON, TLS line transport, SMTP and
 the test harness are written in-house, which keeps the patterns visible and the
 submission small. Packages: \code{common} (strict JSON, envelope, receipt,
@@ -673,12 +674,28 @@ off, 160 threads, 3\,s & 24/30, 113.6\,ms & 27/30, 119.0\,ms & 750 cmd/s;
 \subsection{Network-level verification (netns profile, Kali Linux)}
 \label{sec:network}
 
-\emph{Status: the test bed, scripts and runbook are written; none of the runs
-below has been made.} They need root on the host and a Kali VM on the WAN
-bridge. Without root, the namespace and rule set were rehearsed in an
-unprivileged user namespace (both rule files load; 37 of 37 network checks of
-\code{verify-isolation.sh} pass per profile), which shows that the scripts are
-consistent, not that the deployed system is isolated.
+\emph{Status: the test bed, scripts and runbook are written; none of the
+measurement runs below has been made.} They need root on the host and a Kali
+VM on the WAN bridge.
+
+\emph{Unprivileged rehearsal (functional evidence only).} Without root, the
+complete namespace topology and both rule sets were built inside an
+unprivileged user and network namespace, where 39 of 39 network checks of
+\code{verify-isolation.sh} pass per profile. In the same kind of namespace the
+five real services were started in their five zones with the netns
+configuration: a login and a payment from the WAN side succeeded (HTTP 200,
+\code{COMMITTED}, receipt \code{EXECUTED}); the availability probe from the
+officer station had every probe in time; every permitted flow carried real
+traffic except the one that stays inside the Safety LAN; no drop counter of the
+router moved in normal operation; and all 19 \code{AttackClient} cases were
+blocked from their network positions. This shows that the flow table matches
+what the code needs and refuses the rest. It is not the evidence for C1--C3:
+there were no per-service OS users, no cgroup or CPU limits, no Kali VM, no
+flood and no packet capture, and the outcome is recorded in the runbook's
+hand-over notes, not in a saved output file. The rehearsal also exposed a
+defect: the JDK's HTTPS server resolves the host name of every client address,
+which stalled each new connection where no resolver is reachable; reverse
+look-ups are now disabled.
 
 \emph{Planned method.} Attacker (10.50.0.50) and 50 emulated residents share
 the WAN segment and reach the zones only through the router. Each condition is
@@ -687,10 +704,10 @@ service (at most 6 may miss). Scenarios: no attack; SYN flood
 (\code{hping3 -S --flood -p 8443}); UDP flood; HTTP flood (Locust, 400 users);
 SYN and HTTP combined. Baseline and hardened differ in the DoS defences only.
 Test-bed versions: \todo{T06: kernel, nftables, iproute2, Kali release, hping3,
-Nmap, Locust, Wireshark versions; runbook 0}.
+Nmap, Locust, Wireshark versions; runbook 0, step 1, and 0.1}.
 
 \emph{Isolation (C3).} \code{verify-isolation.sh}, passed/failed/skipped per
-check group, baseline and hardened: \todo{T07: runbook 0.6}. Reconnaissance
+check group, baseline and hardened: \todo{T07: runbook 0, step 8}. Reconnaissance
 from Kali (open and filtered ports per zone, detected service):
 \todo{T08: runbook 2.1}. Screenshots: Figs.~\ref{fig:s-iso}
 and~\ref{fig:s-nmap}.
@@ -757,26 +774,62 @@ and~\ref{fig:s-pt-deny}.
 \subsection{Static analysis and fuzzing}
 \label{sec:static}
 
-SpotBugs 4.10.5 with FindSecBugs 1.14.0 was run over all compiled classes at
-maximum effort and the lowest confidence threshold (tools verified against
-pinned SHA-256 values). The run before any fix reported 92 findings (3 high, 52
-medium, 37 low confidence). Each was read against the source: none is an
-exploitable vulnerability; seven are real defects of low severity; six are
-harmless clean-ups; 79 are false positives for this code. The only SQL and
+SpotBugs 4.10.5 with FindSecBugs 1.14.0 was run over all compiled classes of
+the current code base at maximum effort and the lowest confidence threshold
+(tools verified against pinned SHA-256 values), once before and once after the
+fixes (Table~\ref{tab:spotbugs}). Every finding of the first run was read
+against the source: none is an exploitable vulnerability; 21 are real defects
+of low severity; six are harmless and were cleaned up; 155 are false positives
+or deliberate choices, each with its reason in the triage. All 21 real findings
+were fixed and the second run reports 27 findings fewer and none new. Nothing
+is suppressed in the code. A second listing leaves out three patterns that
+cannot apply by construction (serialisation of Swing classes, hostile code in
+the same JVM taking a monitor, and \code{throws Exception} on \code{main});
+the unfiltered counts are the ones to quote. The only SQL and
 command-execution reports are a constant schema array and the set-up tool's
 \code{keytool} call; there is no report in the request-handling paths. The
 analysis supports the injection claims but does not prove them; they rest on
 the tests of Section~\ref{sec:adv}.
 
-The finding chosen for the documented patch is \code{DM\_CONVERT\_CASE} in
-\code{CityController}: \code{kind.name().toLowerCase()} uses the default
-locale, so under a Turkish locale \code{"LIGHT"} becomes a string with a
-dotless~i and the rejection text for an unknown device differs by host. The fix
-is \code{toLowerCase(Locale.ROOT)} with a regression test under
-\code{tr-TR}. At the time of writing the fix is not merged. Commit of the fix,
-the regression test and its output before the fix, and the number of findings
-in the run after the fixes: \todo{T28: scripts/spotbugs.sh after;
-08-static-analysis.md section 5}. Screenshot: Fig.~\ref{fig:s-spotbugs}.
+\begin{table}[!t]
+\caption{SpotBugs with FindSecBugs before and after the fixes (all classes,
+effort max, threshold low)}
+\label{tab:spotbugs}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Before & After \\
+\midrule
+All findings, unfiltered & 182 & 155 \\
+\quad priority 1 / 2 / 3 & 3 / 119 / 60 & 3 / 97 / 55 \\
+With the three-entry exclude file & 149 & 122 \\
+Judged real (all low severity) & 21 & 0 \\
+Harmless, cleaned up & 6 & 0 \\
+False positives and deliberate choices & 155 & 155 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Seventeen of the 21 real findings are fields of the service main classes that
+were written under a lock and read without it. The other four: a nullable
+\code{Boolean} used as a three-valued result, and three defects with a visible
+effect. \emph{(i) The documented patch}, \code{DM\_CONVERT\_CASE} in
+\code{CityController}: the rejection text for an unknown device was built with
+\code{kind.name().toLowerCase()}, which uses the default locale. A regression
+test written before the fix sets the default locale to \code{tr-TR} and failed
+with ``expected \code{unknown light: nope} but was \code{unknown l\i ght:
+nope}'' (dotless~i); with \code{toLowerCase(Locale.ROOT)} (commit
+\code{e796eb1}) it passes. Severity is low, since the text decides nothing, but
+a Turkish default locale is the expected deployment of this project.
+\emph{(ii)} Device identifiers were seeded with \code{String.format} and thus
+with the default locale's digits; under \code{ar-SA} no identifier sent by a
+client matched and every command was refused. They are now built from ASCII
+digits, with a test. \emph{(iii)} The bank's connection pool lost a slot for
+good when a broken connection could not be replaced; slots are now reopened,
+with a test that uses a failing JDBC driver. The three priority-1 findings that
+remain are fixed-seed generators and an output path in developer tools.
+Screenshot: Fig.~\ref{fig:s-spotbugs}.
 
 Memory safety in the sense of the brief is given by the JVM. Input safety rests
 on the strict JSON codec, which a regression test feeds 10\,000 random byte
@@ -953,7 +1006,8 @@ the application system}. Screenshot: Fig.~\ref{fig:s-proposal}.
 The prototype does not guarantee the following.
 
 \emph{Evidence.} All numbers are from one host over loopback with other work
-running; C1--C3 are not yet shown at network level. Runs were 30\,s, not the
+running; C1--C3 are not yet shown at network level; the namespace rehearsal
+was unprivileged and functional only. Runs were 30\,s, not the
 planned 120\,s. One of three hardened flood runs exceeded 250\,ms at p95
 (412.5, 125.4, 212.5\,ms). The tuning table (Table~\ref{tab:rate}) is from
 single runs with an unpinned load generator. The priority-isolation table is
@@ -981,8 +1035,7 @@ HSM and no rotation. Actuators, payment rails and the cryptocurrency provider
 are simulated; the provider has no refund or settlement-query call, so
 unconfirmed settlements become records for an operator. The database is
 embedded H2 in the banking process. An \code{IN\_DOUBT} payment needs a manual
-decision. The first crypto payment after an idle period in a cold JVM can
-exceed the 100\,ms deadline and fail cleanly.
+decision. 
 
 \emph{Isolation.} The dev profile gives process isolation only. The sandbox is
 a process, user and namespace boundary, not instruction-level SFI. Metric
@@ -1006,8 +1059,9 @@ it does not need: the adapter has neither, the bank has narrowly scoped
 tokens, and the city can verify but not forge. In the dev profile all 19
 scripted attacks were blocked, the defences cost nothing measurable under
 normal load (p95 16.2\,ms), the hardened configuration served all legitimate
-requests under an HTTP flood while the baseline refused 5.2\,\%, and the
-emergency path missed no probe. The latency budget under flood was not met
+requests under an HTTP flood while the baseline refused 5.2\,\%, and the emergency path missed no probe. An unprivileged rehearsal of the
+namespace topology with the real services confirmed the flow table
+functionally. The latency budget under flood was not met
 reliably on a single loaded host, and constraints C1--C3 remain to be shown at
 network level with the namespace test bed, the Kali runs and the captures.
 
@@ -1214,7 +1268,7 @@ SecureCommandProcessor.process}
 \begin{figure}[!htbp]
 \centering
 \shot{S04}{s04-verify-isolation.png}{verify-isolation.sh output, hardened
-(runbook 0.6)}
+(runbook 0, step 8)}
 \caption{Isolation checks in the netns profile.}
 \label{fig:s-iso}
 \end{figure}

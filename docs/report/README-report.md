@@ -24,7 +24,7 @@ expectation.
 | `05-monitoring.md` | Metrics, dashboard, witness | done; screenshots open |
 | `06-tradeoffs.md` | Two quantified trade-offs | done (dev profile) |
 | `07-results-dev.md` | Dev-profile results | done |
-| `08-static-analysis.md` | SpotBugs before-run and triage | fix and after-run open |
+| `08-static-analysis.md` | SpotBugs before and after, triage, documented fix | done; screenshot open |
 | `09-network-verification.md` | Netns, Kali, Packet Tracer, cloud | method done; **every result table empty** |
 | `10-abstract.md` | Research abstract | done; one sentence to update (T05) |
 | `11-proposal-tubitak1002.md` | Funding proposal draft | draft done; not submitted |
@@ -33,6 +33,9 @@ expectation.
 | `pseudocode.md` | Pseudocode, eight blocks | done |
 
 ## Placeholders in `main.tex`: values and text (`\todo`)
+
+**Count: 51 placeholders** (34 `\todo` values, T01 to T27 and T29 to T35, and 17 screenshots,
+S01 to S17).
 
 "Runbook" is `network/kali-runbook.md`; "PT spec" is `network/packet-tracer-spec.md`.
 Fill the matching table of `09-network-verification.md` first, then copy the medians into the
@@ -52,8 +55,8 @@ report.
 
 | Id | Where | What to write | Step that produces it |
 |---|---|---|---|
-| T06 | VII-E, method | Kernel, nftables, iproute2, systemd, OpenJDK, Kali release, hping3, Nmap, Locust, sqlmap, Wireshark versions | Runbook 0.1 and 0.5; `09` section 1 |
-| T07 | VII-E, isolation | `verify-isolation.sh` passed / failed / skipped per check group, baseline and hardened, with date | Runbook 0.6; `evidence/phase6/verify-isolation-<profile>.txt`; `09` section 4 |
+| T06 | VII-E, method | Kernel, nftables, iproute2, systemd, OpenJDK, Kali release, hping3, Nmap, Locust, sqlmap, Wireshark versions | Runbook 0 (step 1) and 0.1; `09` section 1 |
+| T07 | VII-E, isolation | `verify-isolation.sh` passed / failed / skipped per check group, baseline and hardened, with date | Runbook 0, step 8; `evidence/phase6/verify-isolation-<profile>.txt`; `09` section 4 |
 | T08 | VII-E, isolation | Nmap: open and filtered ports per zone, detected service, both profiles | Runbook 2.1; `09` section 4 |
 | T09, T10 | Table VI | `normal`, baseline and hardened: fiat EV p95; legitimate refused; Emergency and telemetry availability; three runs and median | Runbook 1 and 2.0; `09` section 5 |
 | T11, T12 | Table VI | `synflood`, baseline and hardened: same figures | Runbook 2.2 |
@@ -84,11 +87,11 @@ report.
 | T30 | IX-A | Ports reachable from outside, TLS versions, `verify-isolation.sh` on the VM, unsolicited connections and SSH attempts in 24 h | Runbook 8 |
 | T31 | IX-A | One paragraph: risks observed and how the design answers them, written from T29 and T30 | after T30 |
 
-### E. Static analysis (the fix is made by the build side, the screenshots by the student)
+### E. Static analysis
 
-| Id | Where | What to write | Step |
-|---|---|---|---|
-| T28 | VII-F | Commit of the `DM_CONVERT_CASE` fix, the regression test and its output before the fix, findings in the after-run (before: 92) | merge the fix; `./build.sh && scripts/spotbugs.sh after`; `08-static-analysis.md` section 5 |
+Nothing open in the text: the before and after runs are in `evidence/phase6/` and in Table VII
+of the report (182 findings before, 155 after; the static-analysis placeholder of the first draft is filled). Only the
+screenshot S12 remains.
 
 ### F. Legacy DigiBank bonus (student)
 
@@ -98,6 +101,14 @@ report.
 | T33 | Appendix E | Times of file modification, sending and reception for two saves, and the delay | `12-legacy.md` sections 6 and 7 |
 
 ### G. Funding proposal (student, with the instructor)
+
+**Eligibility constraint.** A TÜBİTAK 1002-A project leader must hold a doctorate (or be a
+doctoral student past the qualification exam), so a master's student cannot submit alone. The
+brief offers the instructor as advisor on some projects; the proposal can be drafted with the
+instructor as project leader or advisor and the student as scholarship holder or researcher.
+The student must confirm this with the instructor; nothing has been decided or submitted. The
+brief also names COMCEC, which accepts proposals from public institutions through national
+focal points, not from individuals (`11-proposal-tubitak1002.md` section 8).
 
 | Id | Where | What to write | Step |
 |---|---|---|---|
@@ -115,7 +126,7 @@ image. Keep the desktop clock visible. A copy of the same files under
 | S02 | `s02-dashboard-idle.png` | Dashboard, idle | `./run.sh all` |
 | S03 | `s03-dashboard-attack.png` | Dashboard during `AttackClient` or a flood, alerts visible | `AttackClient ... all`, or Runbook 2.2 / 2.4 |
 | S14 | `s14-code-tests.png` | `./test.sh` summary and `AttackClient` output beside the source of `SecureCommandProcessor.process` | root `README.md` |
-| S04 | `s04-verify-isolation.png` | `verify-isolation.sh` output, hardened | Runbook 0.6 |
+| S04 | `s04-verify-isolation.png` | `verify-isolation.sh` output, hardened | Runbook 0, step 8 |
 | S05 | `s05-nmap.png` | Nmap from Kali | Runbook 2.1 |
 | S06 | `s06-synflood-iograph.png` | Wireshark I/O graphs, SYN flood at WAN and at DMZ | Runbook 2.2 and 4 |
 | S07 | `s07-exploit-capture.png` | Capture of one blocked exploit with the matching server log line | Runbook 3 |
@@ -123,7 +134,7 @@ image. Keep the desktop clock visible. A copy of the same files under
 | S09 | `s09-pt-topology.png` | Packet Tracer topology | PT spec 8 |
 | S10 | `s10-pt-deny.png` | PDU V6 denied at the router, PDU information pane | PT spec 9 |
 | S11 | `s11-cloud.png` | Provider firewall rules and Nmap from outside | Runbook 8 |
-| S12 | `s12-spotbugs.png` | SpotBugs summaries before and after, `DM_CONVERT_CASE` entry | `scripts/spotbugs.sh before` and `after` |
+| S12 | `s12-spotbugs.png` | SpotBugs summaries before and after, `DM_CONVERT_CASE` entry | `evidence/phase6/spotbugs-after.html`; the before report is rebuilt by `scripts/spotbugs.sh` (see `08-static-analysis.md`) |
 | S13 | `s13-proposal.png` | Proposal draft or submission in the application system, with date | `11-proposal-tubitak1002.md` section 7 |
 | S15 | `s15-digibank-running.png` | Legacy program with saved users beside the watcher's output | `12-legacy.md` section 7 |
 | S16 | `s16-txt-file.png` | `BANKA.TXT` and the time-stamped export with full time stamps | `12-legacy.md` section 7 |
@@ -145,17 +156,18 @@ illustrate the layout but must not be used for S01 to S03.
 
 ## Known disagreements between these files, the code and the evidence
 
-- `07-results-dev.md` section 7.2 gives the baseline, normal-load p99 as 19.4 ms; the median in
-  `evidence/phase5/summary.md` is 20.006 ms (runs 20.308, 20.006, 19.301). The report uses 20.0.
-- `01-threat-model.md` row 7 says "lockout for 60 s after 5 failures". The code
-  (`AuthService`) locks a (user name, source) pair after five consecutive failures and
-  throttles a user name after 30 failures in five minutes over all sources. The report and
-  `13-limitations.md` describe the code.
+Resolved on main since the first draft: the baseline p99 in `07-results-dev.md` (now 20.0), the
+lockout wording in `01-threat-model.md`, and the configuration keys nobody read (a test now
+requires every key to be read). Still open:
+
+- `07-results-dev.md` section 7.5 still lists the cold-start 502 of the first crypto payment as
+  a residual limit; the sandbox link is now kept warm (`CryptoClient.keepWarm`), so the report
+  and `13-limitations.md` no longer list it.
+- `08-static-analysis.md` section 4 gives the suite as 43 suites and 457 tests after the fixes;
+  the suite has grown since (45 suites, 469 tests, 0 failed on 2026-12-24). The report quotes the current run.
+- `09-network-verification.md` says in its status line that no number in the file is a
+  measurement; the unprivileged rehearsal results (39 of 39 network checks, 19 of 19 cases) are
+  recorded only in `network/kali-runbook.md` section 9 and have no saved output file under
+  `evidence/`.
 - `01-threat-model.md` counts four trust boundaries (B1 to B4) between the five principals the
   brief names; the report follows it and adds the management plane.
-- `config/hardened.properties` contains keys that no code reads (`defence.nftLimits`,
-  `defence.tcPriority`, `limit.maxMessageBytes`, `limit.maxJsonDepth`), as
-  `07-results-dev.md` section 7.6 already states.
-- `network/kali-runbook.md` section 9 says the command lines of `AvailabilityProbe`,
-  `LoadClient` and `AttackClient` were not in the tree when the runbook was written: compare
-  its commands with the usage lines of those tools before the first run.
