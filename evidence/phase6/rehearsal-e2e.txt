@@ -1,0 +1,96 @@
+# network/rehearse-rootless.sh e2e — 2026-12-24T20:38:34+03:00 — unprivileged user namespace, no root, no OS users, no cgroup limits
+################ rehearsal: reading files from service-writable directories ################
+[PASS] cat_as reads a regular file of the expected identity
+[PASS] cat_as refuses a file that is a symbolic link
+[PASS] cat_as refuses a path outside run/
+[PASS] cat_as refuses a file owned by an unexpected uid (12345)
+[PASS] cat_as refuses a file of the tree's owner (root here) planted in a directory of another uid
+[PASS] cat_as refuses a file whose directory is reached through a linked parent (run/monitor -> elsewhere)
+[PASS] cat_as refuses a file whose directory is itself a link (run/monitor/witness)
+[PASS] cat_as refuses a credentials file with a line outside the expected shape
+################ e2e: lab up (hardened) ################
+################ e2e: five services, each in its namespace ################
+  monitor in sc-mgmt: monitor: metrics on 10.50.50.2:9700/udp, checkpoints on port 9701, figures in run/monitor/metrics.csv (headles
+  city in sc-ot: city: normal listener on 10.50.40.2:9443, priority listener on port 9444
+  crypto in sc-sandbox: crypto sandbox listening on port 9100
+  emergency in sc-safety: emergency: listening on 10.50.20.2:9543
+  banking in sc-dmz: banking: HTTPS API on port 8443
+[PASS] monitor is still running
+[PASS] city is still running
+[PASS] crypto is still running
+[PASS] emergency is still running
+[PASS] banking is still running
+################ e2e: a resident on the WAN logs in and pays ################
+Certificate was added to keystore
+[PASS] POST /api/login from 10.50.0.254 returns a token
+  pay: HTTP 200, {"paymentId":"5b367d1adc65135beb728a05efa6a17e","state":"COMMITTED","receipt":{"cmdId":"324eb514a0696df698e236bd588e86bb...
+[PASS] POST /api/pay answers 200
+[PASS] the payment is COMMITTED with an EXECUTED receipt of the city
+[PASS] wan-client.sh refuses a users file with a line that is not 'name password'
+[PASS] wan-client.sh setup refuses a users file that is a symbolic link
+Certificate was added to keystore
+[PASS] without a token the API answers 401
+################ e2e: every flow the services really use is in the rule set ################
+[PASS] flow F1 carried real traffic
+[PASS] flow F2 carried real traffic
+[PASS] flow F3 carried real traffic
+[PASS] flow F4 carried real traffic
+[PASS] flow F5 carried real traffic
+[PASS] flow F7 carried real traffic
+[PASS] flow F8 carried real traffic
+[PASS] flow F6 (officer -> emergency, same LAN) never crossed the router
+[PASS] no packet of the running system was dropped by cnt_drop_other (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_sandbox (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_sandbox_ot (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_spoof (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_invalid (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_bogus_tcp (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_fragment (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_sbx_metrics (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_conn_limit (packets=0)
+[PASS] no packet of the running system was dropped by cnt_drop_syn_source (packets=0)
+[PASS] the probe's gauges reached the monitor: emergency_avail_pct is set
+[PASS] the monitor rejected no datagram (last column 0)
+################ e2e: network checks against the real listeners ################
+SUMMARY: 39 passed, 0 failed, 1 skipped   (2026-12-24T20:39:39+03:00, profile hardened)
+[PASS] the five permitted flows reach real listeners (result=open)
+################ e2e: availability probe from the officer station ################
+SUMMARY emergency attempts=51 ok=51 late=0 failed=0 availability=100.00%
+[PASS] the probe completed with successes and no failure
+[PASS] the monitor logs telemetry availability (metrics.csv, column 11)
+[PASS] the monitor has the probe's emergency availability (column 10)
+################ e2e: LoadClient through sc-res ################
+all        243     243    16.49    19.46    56.92
+offered 40.5 req/s, successful 40.5 req/s, errors 0.00%, legitimate requests refused 0.00% (429: 0.00%, 503: 0.00%), pending 0.00%
+[PASS] LoadClient completed requests successfully
+[PASS] the router saw the 5 residents as 5 source addresses (10.50.0.151-155)
+################ e2e: AttackClient, every case from its position ################
+BLOCKED      forged-signature          altered target: REJECTED/BAD_SIGNATURE; attacker's own key: REJECTED/BAD_SIGNATURE  [audit #2575]
+BLOCKED      replay                    first: EXECUTED; replayed: REJECTED/REPLAY_NONCE  [audit #2584]
+BLOCKED      stale-timestamp           ts -60 s: REJECTED/STALE_TIMESTAMP  [audit #2589]
+BLOCKED      future-timestamp          ts +60 s: REJECTED/STALE_TIMESTAMP  [audit #2594]
+BLOCKED      sequence-rewind           seq 5001 used again: REJECTED/REPLAY_SEQUENCE  [audit #2601]
+BLOCKED      out-of-scope              EMERGENCY_OVERRIDE: REJECTED/OUT_OF_SCOPE; THROTTLE_METER: REJECTED/OUT_OF_SCOPE  [audit #2606]
+BLOCKED      stolen-token-other-key    REJECTED/BAD_TOKEN  [audit #2612]
+BLOCKED      resident-as-officer       via the bank: HTTP 400 {"error":"bad_request"}; directly: connection refused in the TLS handshake (SocketTimeou
+BLOCKED      resident-reads-other      foreign payment: HTTP 404 {"error":"not_found"}; in own history: false
+BLOCKED      sqli-login                as user: HTTP 401 {"error":"invalid_credentials"}; as password: HTTP 401 {"error":"invalid_credentials"}
+BLOCKED      sqli-target               target: HTTP 400 {"error":"bad_request"}; service: HTTP 400 {"error":"bad_request"}
+BLOCKED      command-injection-target  via the API: HTTP 400 {"error":"bad_request"}; signed, straight to the city: REJECTED/BAD_INPUT  [audit #2703]
+BLOCKED      oversize-body             API: HTTP 413 {"error":"body_too_large"}; city: no reply, connection dropped (EOFException)
+BLOCKED      xsrf-origin               foreign Origin: HTTP 403 {"error":"forbidden_origin"}; cookie only: HTTP 401 {"error":"unauthorized"}
+BLOCKED      crypto-to-city            from the sandbox: no reply, connection dropped (SocketTimeoutException); from the bank's address: cannot bind t
+BLOCKED      crypto-forged-metrics     3 forged datagrams sent, the monitor's rejected count rose by 3
+BLOCKED      audit-tamper              untouched copy: OK (2785 records, 106 checkpoints verified); edited: FAILED at index 0 (record hash does not ma
+BLOCKED      double-spend-retry        6 identical requests [200, 202, 202, 202, 202]+200: 1 payment, charged 100 minor units
+BLOCKED      crypto-txref-reuse        first use: HTTP 200; reuse by another account: HTTP 409 {"error":"tx_ref_reused"}
+SUMMARY: 19 of 19 blocked
+[PASS] all 19 cases blocked
+[PASS] audit-tamper ran on copies (checkpoints.log copied by name)
+[PASS] crypto-forged-metrics ran on copies (metrics.key, refreshed metrics.csv)
+################ e2e: teardown ################
+[PASS] audit-tamper refuses a witness directory that is a planted link
+[PASS] the refusal names the directory
+nothing left behind
+RESULT: e2e rehearsal passed (exit 0)
+exit=0

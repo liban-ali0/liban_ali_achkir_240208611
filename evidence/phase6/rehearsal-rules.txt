@@ -1,0 +1,674 @@
+# network/rehearse-rootless.sh both — 2026-12-24T20:36:48+03:00 — unprivileged user namespace, no root
+################ rehearsal: reading files from service-writable directories ################
+[PASS] cat_as reads a regular file of the expected identity
+[PASS] cat_as refuses a file that is a symbolic link
+[PASS] cat_as refuses a path outside run/
+[PASS] cat_as refuses a file owned by an unexpected uid (12345)
+[PASS] cat_as refuses a file of the tree's owner (root here) planted in a directory of another uid
+[PASS] cat_as refuses a file whose directory is reached through a linked parent (run/monitor -> elsewhere)
+[PASS] cat_as refuses a file whose directory is itself a link (run/monitor/witness)
+[PASS] cat_as refuses a credentials file with a line outside the expected shape
+
+################ rehearsal: profile hardened ################
+
+== 0. Pre-flight
++ mkdir -p /run/sc-netns
+
+== 1. Host guard table first: it must be in place before the bridge exists
++ nft -f /home/luffy/net-fin/network/nftables-host-guard.nft
++ touch /run/sc-netns/host-guard
+
+== 2. Namespaces (one per zone, plus the router), loopback up, IPv6 off
++ ip netns add sc-router
++ touch /run/sc-netns/ns.sc-router
++ ip -n sc-router link set lo up
++ ip netns exec sc-router sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns add sc-dmz
++ touch /run/sc-netns/ns.sc-dmz
++ ip -n sc-dmz link set lo up
++ ip netns exec sc-dmz sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns add sc-safety
++ touch /run/sc-netns/ns.sc-safety
++ ip -n sc-safety link set lo up
++ ip netns exec sc-safety sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns add sc-sandbox
++ touch /run/sc-netns/ns.sc-sandbox
++ ip -n sc-sandbox link set lo up
++ ip netns exec sc-sandbox sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns add sc-ot
++ touch /run/sc-netns/ns.sc-ot
++ ip -n sc-ot link set lo up
++ ip netns exec sc-ot sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns add sc-mgmt
++ touch /run/sc-netns/ns.sc-mgmt
++ ip -n sc-mgmt link set lo up
++ ip netns exec sc-mgmt sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip netns exec sc-router sysctl -qw net.ipv4.ip_forward=0
+
+== 3. Router rule set, before any router link exists or is raised: /home/luffy/net-fin/network/nftables-hardened.nft
++ ip netns exec sc-router nft -f /home/luffy/net-fin/network/nftables-hardened.nft
++ ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_loose=0
++ ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_time_wait=5 net.netfilter.nf_conntrack_tcp_timeout_close=5
+
+== 4. Zone links: veth pair router <-> zone, router .1, service .2, default route via the router
++ ip link add rt-dmz netns sc-router type veth peer name eth0 netns sc-dmz
++ ip -n sc-router addr replace 10.50.10.1/24 dev rt-dmz
++ ip -n sc-dmz addr replace 10.50.10.2/24 dev eth0
++ ip -n sc-router link set rt-dmz up
++ ip -n sc-dmz link set eth0 up
++ ip -n sc-dmz route replace default via 10.50.10.1 dev eth0
++ ip link add rt-safety netns sc-router type veth peer name eth0 netns sc-safety
++ ip -n sc-router addr replace 10.50.20.1/24 dev rt-safety
++ ip -n sc-safety addr replace 10.50.20.2/24 dev eth0
++ ip -n sc-router link set rt-safety up
++ ip -n sc-safety link set eth0 up
++ ip -n sc-safety route replace default via 10.50.20.1 dev eth0
++ ip link add rt-sandbox netns sc-router type veth peer name eth0 netns sc-sandbox
++ ip -n sc-router addr replace 10.50.30.1/24 dev rt-sandbox
++ ip -n sc-sandbox addr replace 10.50.30.2/24 dev eth0
++ ip -n sc-router link set rt-sandbox up
++ ip -n sc-sandbox link set eth0 up
++ ip -n sc-sandbox route replace default via 10.50.30.1 dev eth0
++ ip link add rt-ot netns sc-router type veth peer name eth0 netns sc-ot
++ ip -n sc-router addr replace 10.50.40.1/24 dev rt-ot
++ ip -n sc-ot addr replace 10.50.40.2/24 dev eth0
++ ip -n sc-router link set rt-ot up
++ ip -n sc-ot link set eth0 up
++ ip -n sc-ot route replace default via 10.50.40.1 dev eth0
++ ip link add rt-mgmt netns sc-router type veth peer name eth0 netns sc-mgmt
++ ip -n sc-router addr replace 10.50.50.1/24 dev rt-mgmt
++ ip -n sc-mgmt addr replace 10.50.50.2/24 dev eth0
++ ip -n sc-router link set rt-mgmt up
++ ip -n sc-mgmt link set eth0 up
++ ip -n sc-mgmt route replace default via 10.50.50.1 dev eth0
+
+== 5. Officer / probe station: second address 10.50.20.9 in sc-safety
++ ip -n sc-safety addr replace 10.50.20.9/24 dev eth0
++ ip -n sc-safety route replace local 10.50.20.2 dev eth0 table local src 10.50.20.9
+
+== 6. WAN: host bridge sc-wan (10.50.0.0/24), router 10.50.0.1, host 10.50.0.254
++ ip link add sc-wan type bridge stp_state 0 forward_delay 0
++ touch /run/sc-netns/bridge
++ ip addr replace 10.50.0.254/24 dev sc-wan
++ ip link set sc-wan up
++ ip link add sc-wan-rt type veth peer name rt-wan netns sc-router
++ ip link set sc-wan-rt master sc-wan
++ ip link set sc-wan-rt up
++ ip -n sc-router addr replace 10.50.0.1/24 dev rt-wan
++ ip -n sc-router link set rt-wan up
++ ip route replace 10.50.0.0/16 via 10.50.0.1 dev sc-wan
+   resident source addresses 10.50.0.101 .. 10.50.0.103 on sc-wan
++ ip addr replace 10.50.0.101/24 dev sc-wan
++ ip addr replace 10.50.0.102/24 dev sc-wan
++ ip addr replace 10.50.0.103/24 dev sc-wan
+
+== 7. Resident clients: namespace sc-res on the WAN bridge, 10.50.0.100 and 10.50.0.151-250
++ ip netns add sc-res
++ touch /run/sc-netns/ns.sc-res
++ ip -n sc-res link set lo up
++ ip netns exec sc-res sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
++ ip link add sc-wan-res type veth peer name eth0 netns sc-res
++ ip link set sc-wan-res master sc-wan
++ ip link set sc-wan-res up
++ ip -n sc-res addr replace 10.50.0.100/24 dev eth0
++ ip -n sc-res addr replace 10.50.0.N/24 dev eth0   (N = 151..250)
++ ip -n sc-res link set eth0 up
++ ip -n sc-res route replace 10.50.0.0/16 via 10.50.0.1 dev eth0
++ ip netns exec sc-res sysctl -qw net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.eth0.route_localnet=1
++ ip netns exec sc-res nft -f /home/luffy/net-fin/network/nftables-resident-nat.nft
+
+== 7b. Router kernel settings other than forwarding (Layer 3 and 4)
++ ip netns exec sc-router sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.all.accept_redirects=0 net.ipv4.conf.all.send_redirects=0 net.ipv4.conf.all.accept_source_route=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.default.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-wan.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-dmz.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-safety.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-sandbox.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-ot.rp_filter=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-mgmt.rp_filter=1
+
+== 8. Zone kernel settings: SYN cookies where the listeners are
++ ip netns exec sc-dmz sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-safety sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-sandbox sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-ot sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-mgmt sysctl -qw net.ipv4.tcp_syncookies=1
+
+== 9. Router QoS: tc-qos.sh apply --profile hardened
++ /home/luffy/net-fin/network/tc-qos.sh apply --profile hardened
+
+== tc hardened on rt-ot (rate 50mbit)
++ ip netns exec sc-router tc qdisc replace dev rt-ot root handle 1: htb default 10
++ ip netns exec sc-router tc class replace dev rt-ot parent 1: classid 1:10 htb rate 50mbit ceil 50mbit quantum 1514
++ ip netns exec sc-router tc qdisc replace dev rt-ot parent 1:10 handle 10: prio bands 3 priomap 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
++ ip netns exec sc-router tc qdisc replace dev rt-ot parent 10:1 handle 101: pfifo limit 200
++ ip netns exec sc-router tc qdisc replace dev rt-ot parent 10:2 handle 102: fq_codel
++ ip netns exec sc-router tc qdisc replace dev rt-ot parent 10:3 handle 103: fq_codel
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 10 flower ip_proto tcp dst_port 9444 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 11 flower ip_proto tcp src_port 9444 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 12 flower ip_proto tcp dst_port 9543 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 13 flower ip_proto tcp src_port 9543 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 30 flower ip_proto tcp dst_port 9443 classid 10:2
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol ip pref 31 flower ip_proto tcp src_port 9443 classid 10:2
++ ip netns exec sc-router tc filter add dev rt-ot parent 10: protocol arp pref 50 matchall classid 10:1
+
+== tc hardened on rt-safety (rate 50mbit)
++ ip netns exec sc-router tc qdisc replace dev rt-safety root handle 1: htb default 10
++ ip netns exec sc-router tc class replace dev rt-safety parent 1: classid 1:10 htb rate 50mbit ceil 50mbit quantum 1514
++ ip netns exec sc-router tc qdisc replace dev rt-safety parent 1:10 handle 10: prio bands 3 priomap 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
++ ip netns exec sc-router tc qdisc replace dev rt-safety parent 10:1 handle 101: pfifo limit 200
++ ip netns exec sc-router tc qdisc replace dev rt-safety parent 10:2 handle 102: fq_codel
++ ip netns exec sc-router tc qdisc replace dev rt-safety parent 10:3 handle 103: fq_codel
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 10 flower ip_proto tcp dst_port 9444 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 11 flower ip_proto tcp src_port 9444 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 12 flower ip_proto tcp dst_port 9543 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 13 flower ip_proto tcp src_port 9543 classid 10:1
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 30 flower ip_proto tcp dst_port 9443 classid 10:2
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol ip pref 31 flower ip_proto tcp src_port 9443 classid 10:2
++ ip netns exec sc-router tc filter add dev rt-safety parent 10: protocol arp pref 50 matchall classid 10:1
+
+== 10. Forwarding on, now that the rule set is in place
++ ip netns exec sc-router sysctl -qw net.ipv4.ip_forward=1
+
+== 11. Kernel log of dropped packets from namespaces
+   net.netfilter.nf_log_all_netns not present (nf_log not loaded): counters still work, log lines may be missing
+
+== Done: profile hardened
+sc-router   rt-dmz@if2 10.50.10.1/24    rt-safety@if2 10.50.20.1/24    rt-sandbox@if2 10.50.30.1/24    rt-ot@if2 10.50.40.1/24    rt-mgmt@if2 10.50.50.1/24    rt-wan@if3 10.50.0.1/24    
+sc-dmz      eth0@if2 10.50.10.2/24    
+sc-safety   eth0@if3 10.50.20.2/24 10.50.20.9/24   
+sc-sandbox  eth0@if4 10.50.30.2/24    
+sc-ot       eth0@if5 10.50.40.2/24    
+sc-mgmt     eth0@if6 10.50.50.2/24    
+sc-res      eth0@if4 10.50.0.100/24 (+100 more)
+host        sc-wan 10.50.0.254/24 (+3 more)
+
+Next:
+  Kali VM: attach one NIC to the bridge sc-wan, then inside Kali
+      sudo ip addr add 10.50.0.50/24 dev eth1 && sudo ip link set eth1 up
+      sudo ip route add 10.50.0.0/16 via 10.50.0.1
+  Services:  sudo network/sandbox-run.sh prepare && sudo network/sandbox-run.sh all hardened
+  Checks:    sudo network/verify-isolation.sh
+  Clients:   sudo network/wan-client.sh setup hardened   (then: wan-client.sh load ..., attack-run.sh ...)
+  Evidence:  sudo ip netns exec sc-router nft list ruleset ; sudo network/tc-qos.sh show
+verify-isolation: 2026-12-24T20:36:49+03:00   host ost150   kernel 6.12.117-1-MANJARO
+
+--- 0. Preconditions ---
+[PASS] P1   router forward chain default policy                        policy drop (profile hardened)
+            cmd: ip netns exec sc-router nft list chain inet sc_filter forward
+[PASS] P2   router forwards (so a timeout is the ACL, not a missing route) ip_forward=1
+            cmd: ip netns exec sc-router cat /proc/sys/net/ipv4/ip_forward
+[PASS] P3   link sc-dmz <-> router is up                               ping 10.50.10.1 ok
+            cmd: ip netns exec sc-dmz ping -c 1 -W 1 10.50.10.1
+[PASS] P3   link sc-safety <-> router is up                            ping 10.50.20.1 ok
+            cmd: ip netns exec sc-safety ping -c 1 -W 1 10.50.20.1
+[PASS] P3   link sc-sandbox <-> router is up                           ping 10.50.30.1 ok
+            cmd: ip netns exec sc-sandbox ping -c 1 -W 1 10.50.30.1
+[PASS] P3   link sc-ot <-> router is up                                ping 10.50.40.1 ok
+            cmd: ip netns exec sc-ot ping -c 1 -W 1 10.50.40.1
+[PASS] P3   link sc-mgmt <-> router is up                              ping 10.50.50.1 ok
+            cmd: ip netns exec sc-mgmt ping -c 1 -W 1 10.50.50.1
+   temporary listener in sc-dmz on 10.50.10.2:8443
+   temporary listener in sc-sandbox on 10.50.30.2:9100
+   temporary listener in sc-ot on 10.50.40.2:9443
+   temporary listener in sc-ot on 10.50.40.2:9444
+   temporary listener in sc-safety on 10.50.20.2:9543
+   temporary listener in sc-mgmt on 10.50.50.2:9701
+
+--- A. Sandbox (crypto, 10.50.30.2) may not initiate any connection ---
+[PASS] A1   sandbox -> city:9443 (normal actuation)                    result=timeout (dropped)
+[PASS] A2   sandbox -> city:9444 (priority / override)                 result=timeout (dropped)
+[PASS] A3   sandbox -> emergency:9543                                  result=timeout (dropped)
+[PASS] A4   sandbox -> monitor:9701 (audit witness)                    result=timeout (dropped)
+[PASS] A5   sandbox -> banking:8443 (no outbound flow)                 result=timeout (dropped)
+[PASS] A6   sandbox -> router itself :22                               result=timeout (dropped)
+[PASS] A7   sandbox -> WAN host :22                                    result=timeout (dropped)
+
+--- B. From the WAN (host address 10.50.0.254, same position as Kali) only banking:8443 answers ---
+[PASS] B1   WAN -> banking:8443 (public API)                           result=open
+[PASS] B2   WAN -> 10.50.10.2:22                                       result=timeout (dropped)
+[PASS] B3   WAN -> 10.50.10.2:80                                       result=timeout (dropped)
+[PASS] B4   WAN -> 10.50.10.2:443                                      result=timeout (dropped)
+[PASS] B5   WAN -> 10.50.30.2:9100                                     result=timeout (dropped)
+[PASS] B6   WAN -> 10.50.40.2:9443                                     result=timeout (dropped)
+[PASS] B7   WAN -> 10.50.40.2:9444                                     result=timeout (dropped)
+[PASS] B8   WAN -> 10.50.20.2:9543                                     result=timeout (dropped)
+[PASS] B9   WAN -> 10.50.50.2:9701                                     result=timeout (dropped)
+[PASS] B10  WAN -> 10.50.0.1:22                                        result=timeout (dropped)
+   sent one UDP datagram WAN -> monitor:9700 (checked through the counter in part F)
+
+--- C. Permitted flows of the flow table (spec 5.1) and their neighbours ---
+[PASS] C1   F3 banking -> city:9443                                    result=open
+[PASS] C2   F4 emergency -> city:9444                                  result=open
+[PASS] C3   F5 monitor -> city:9444                                    result=open
+[PASS] C4   F2 banking -> crypto:9100                                  result=open
+[PASS] C5   F8 city -> monitor:9701                                    result=open
+[PASS] C6   banking -> city:9444 (priority port is not its flow)       result=timeout (dropped)
+[PASS] C7   emergency -> city:9443 (normal port is not its flow)       result=timeout (dropped)
+[PASS] C8   city -> banking:8443 (OT may not initiate to the DMZ)      result=timeout (dropped)
+[PASS] C9   banking -> emergency:9543                                  result=timeout (dropped)
+[PASS] C10  officer station 10.50.20.9 -> city:9444 (only the service may) result=timeout (dropped)
+            cmd: ip netns exec sc-safety python3 -c 'socket.create_connection(("10.50.40.2", 9444), 2, source_address=("10.50.20.9", 0))'
+[PASS] C11  F7 probe station 10.50.20.9 -> monitor:9700/udp (metric datagrams) F7 counter 0 -> 3, none dropped
+            cmd: ip netns exec sc-safety python3 (3 UDP datagrams 10.50.20.9 -> 10.50.50.2:9700); nft list chain inet sc_filter forward | grep F7
+[PASS] C12  probe station 10.50.20.9 -> monitor:9701 (witness) blocked result=timeout (dropped)
+
+--- F. The blocked attempts above were counted by the router's logged-drop rules ---
+[PASS] F1   counter of sandbox -> OT drops increased                   packets 0 -> 4
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox_ot
+[PASS] F2   counter of other sandbox drops increased                   packets 0 -> 8
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox
+[PASS] F3   counter of WAN drops increased (TCP and the UDP datagram)  packets 0 -> 17
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_wan
+[SKIP] F4   kernel log has sc-drop-sandbox-ot lines                    none found (needs net.netfilter.nf_log_all_netns=1; the counters above are the proof)
+            cmd: journalctl -k --since '2026-12-24 20:36:50' | grep sc-drop-sandbox-ot
+
+Drop counters of the router (profile hardened):
+   cnt_drop_fragment        packets 0
+   cnt_drop_spoof           packets 0
+   cnt_drop_bogus_tcp       packets 0
+   cnt_drop_invalid         packets 0
+   cnt_drop_sandbox_ot      packets 4
+   cnt_drop_sandbox         packets 8
+   cnt_drop_wan             packets 17
+   cnt_drop_conn_limit      packets 0
+   cnt_drop_syn_source      packets 0
+   cnt_drop_syn_global      packets 0
+   cnt_drop_sbx_metrics     packets 0
+   cnt_drop_other           packets 12
+   cnt_drop_input           packets 4
+
+SUMMARY: 39 passed, 0 failed, 1 skipped   (2026-12-24T20:37:34+03:00, profile hardened)
+tc statistics in sc-router at 2026-12-24T20:37:34+03:00
+(hardened: class 10:1 = tcp 9444/9543 + ARP, 10:2 = tcp 9443, 10:3 = the rest; 'Sent' per band is the evidence)
+
+== rt-ot: qdiscs
++ ip netns exec sc-router tc -s qdisc show dev rt-ot
+qdisc htb 1: root refcnt 13 r2q 10 default 0x10 direct_packets_stat 0 direct_qlen 1000
+ Sent 1048 bytes 16 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+qdisc fq_codel 102: parent 10:2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+ Sent 206 bytes 3 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+  maxpacket 74 drop_overlimit 0 new_flow_count 1 ecn_mark 0
+  new_flows_len 0 old_flows_len 0
+qdisc prio 10: parent 1:10 bands 3 priomap 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
+ Sent 1048 bytes 16 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+qdisc pfifo 101: parent 10:1 limit 200p
+ Sent 538 bytes 9 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+qdisc fq_codel 103: parent 10:3 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+ Sent 304 bytes 4 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+  maxpacket 98 drop_overlimit 0 new_flow_count 2 ecn_mark 0
+  new_flows_len 1 old_flows_len 0
+
+== rt-ot: classes
++ ip netns exec sc-router tc -s class show dev rt-ot
+class htb 1:10 root leaf 10: prio 0 rate 50Mbit ceil 50Mbit burst 1600b cburst 1600b
+ Sent 1048 bytes 16 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 16 borrowed: 0 giants: 0
+ tokens: 3895 ctokens: 3895
+
+class prio 10:1 parent 10: leaf 101: 
+ Sent 538 bytes 9 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+class prio 10:2 parent 10: leaf 102: 
+ Sent 206 bytes 3 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+class prio 10:3 parent 10: leaf 103: 
+
+################ rehearsal: profile baseline ################
+
+== 0. Pre-flight
++ mkdir -p /run/sc-netns
+
+== 1. Host guard table first: it must be in place before the bridge exists
++ nft -f /home/luffy/net-fin/network/nftables-host-guard.nft
++ touch /run/sc-netns/host-guard
+
+== 2. Namespaces (one per zone, plus the router), loopback up, IPv6 off
+   sc-router exists
++ ip -n sc-router link set lo up
++ ip netns exec sc-router sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-dmz exists
++ ip -n sc-dmz link set lo up
++ ip netns exec sc-dmz sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-safety exists
++ ip -n sc-safety link set lo up
++ ip netns exec sc-safety sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-sandbox exists
++ ip -n sc-sandbox link set lo up
++ ip netns exec sc-sandbox sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-ot exists
++ ip -n sc-ot link set lo up
++ ip netns exec sc-ot sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-mgmt exists
++ ip -n sc-mgmt link set lo up
++ ip netns exec sc-mgmt sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+
+== 3. Router rule set, before any router link exists or is raised: /home/luffy/net-fin/network/nftables-baseline.nft
++ ip netns exec sc-router nft -f /home/luffy/net-fin/network/nftables-baseline.nft
++ ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_loose=1
++ ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_time_wait=5 net.netfilter.nf_conntrack_tcp_timeout_close=5
+
+== 4. Zone links: veth pair router <-> zone, router .1, service .2, default route via the router
+   rt-dmz exists
++ ip -n sc-router addr replace 10.50.10.1/24 dev rt-dmz
++ ip -n sc-dmz addr replace 10.50.10.2/24 dev eth0
++ ip -n sc-router link set rt-dmz up
++ ip -n sc-dmz link set eth0 up
++ ip -n sc-dmz route replace default via 10.50.10.1 dev eth0
+   rt-safety exists
++ ip -n sc-router addr replace 10.50.20.1/24 dev rt-safety
++ ip -n sc-safety addr replace 10.50.20.2/24 dev eth0
++ ip -n sc-router link set rt-safety up
++ ip -n sc-safety link set eth0 up
++ ip -n sc-safety route replace default via 10.50.20.1 dev eth0
+   rt-sandbox exists
++ ip -n sc-router addr replace 10.50.30.1/24 dev rt-sandbox
++ ip -n sc-sandbox addr replace 10.50.30.2/24 dev eth0
++ ip -n sc-router link set rt-sandbox up
++ ip -n sc-sandbox link set eth0 up
++ ip -n sc-sandbox route replace default via 10.50.30.1 dev eth0
+   rt-ot exists
++ ip -n sc-router addr replace 10.50.40.1/24 dev rt-ot
++ ip -n sc-ot addr replace 10.50.40.2/24 dev eth0
++ ip -n sc-router link set rt-ot up
++ ip -n sc-ot link set eth0 up
++ ip -n sc-ot route replace default via 10.50.40.1 dev eth0
+   rt-mgmt exists
++ ip -n sc-router addr replace 10.50.50.1/24 dev rt-mgmt
++ ip -n sc-mgmt addr replace 10.50.50.2/24 dev eth0
++ ip -n sc-router link set rt-mgmt up
++ ip -n sc-mgmt link set eth0 up
++ ip -n sc-mgmt route replace default via 10.50.50.1 dev eth0
+
+== 5. Officer / probe station: second address 10.50.20.9 in sc-safety
++ ip -n sc-safety addr replace 10.50.20.9/24 dev eth0
++ ip -n sc-safety route replace local 10.50.20.2 dev eth0 table local src 10.50.20.9
+
+== 6. WAN: host bridge sc-wan (10.50.0.0/24), router 10.50.0.1, host 10.50.0.254
+   sc-wan exists
++ ip addr replace 10.50.0.254/24 dev sc-wan
++ ip link set sc-wan up
+   sc-wan-rt exists
++ ip link set sc-wan-rt master sc-wan
++ ip link set sc-wan-rt up
++ ip -n sc-router addr replace 10.50.0.1/24 dev rt-wan
++ ip -n sc-router link set rt-wan up
++ ip route replace 10.50.0.0/16 via 10.50.0.1 dev sc-wan
+   resident source addresses 10.50.0.101 .. 10.50.0.103 on sc-wan
++ ip addr replace 10.50.0.101/24 dev sc-wan
++ ip addr replace 10.50.0.102/24 dev sc-wan
++ ip addr replace 10.50.0.103/24 dev sc-wan
+
+== 7. Resident clients: namespace sc-res on the WAN bridge, 10.50.0.100 and 10.50.0.151-250
+   sc-res exists
++ ip -n sc-res link set lo up
++ ip netns exec sc-res sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+   sc-wan-res exists
++ ip link set sc-wan-res master sc-wan
++ ip link set sc-wan-res up
++ ip -n sc-res addr replace 10.50.0.100/24 dev eth0
++ ip -n sc-res addr replace 10.50.0.N/24 dev eth0   (N = 151..250)
++ ip -n sc-res link set eth0 up
++ ip -n sc-res route replace 10.50.0.0/16 via 10.50.0.1 dev eth0
++ ip netns exec sc-res sysctl -qw net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.eth0.route_localnet=1
++ ip netns exec sc-res nft -f /home/luffy/net-fin/network/nftables-resident-nat.nft
+
+== 7b. Router kernel settings other than forwarding (Layer 3 and 4)
++ ip netns exec sc-router sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.all.accept_redirects=0 net.ipv4.conf.all.send_redirects=0 net.ipv4.conf.all.accept_source_route=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-wan.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-dmz.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-safety.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-sandbox.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-ot.rp_filter=0
++ ip netns exec sc-router sysctl -qw net.ipv4.conf.rt-mgmt.rp_filter=0
+
+== 8. Zone kernel settings: SYN cookies where the listeners are
++ ip netns exec sc-dmz sysctl -qw net.ipv4.tcp_syncookies=0
++ ip netns exec sc-safety sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-sandbox sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-ot sysctl -qw net.ipv4.tcp_syncookies=1
++ ip netns exec sc-mgmt sysctl -qw net.ipv4.tcp_syncookies=1
+
+== 9. Router QoS: tc-qos.sh apply --profile baseline
++ /home/luffy/net-fin/network/tc-qos.sh apply --profile baseline
+
+== tc baseline on rt-ot (rate 50mbit)
++ ip netns exec sc-router tc qdisc del dev rt-ot root
++ ip netns exec sc-router tc qdisc replace dev rt-ot root handle 1: tbf rate 50mbit burst 64kb latency 100ms
++ ip netns exec sc-router tc qdisc replace dev rt-ot parent 1:1 handle 10: pfifo limit 1000
+
+== tc baseline on rt-safety (rate 50mbit)
++ ip netns exec sc-router tc qdisc del dev rt-safety root
++ ip netns exec sc-router tc qdisc replace dev rt-safety root handle 1: tbf rate 50mbit burst 64kb latency 100ms
++ ip netns exec sc-router tc qdisc replace dev rt-safety parent 1:1 handle 10: pfifo limit 1000
+
+== 10. Forwarding on, now that the rule set is in place
++ ip netns exec sc-router sysctl -qw net.ipv4.ip_forward=1
+
+== 11. Kernel log of dropped packets from namespaces
+   net.netfilter.nf_log_all_netns not present (nf_log not loaded): counters still work, log lines may be missing
+
+== Done: profile baseline
+sc-router   rt-dmz@if2 10.50.10.1/24    rt-safety@if2 10.50.20.1/24    rt-sandbox@if2 10.50.30.1/24    rt-ot@if2 10.50.40.1/24    rt-mgmt@if2 10.50.50.1/24    rt-wan@if3 10.50.0.1/24    
+sc-dmz      eth0@if2 10.50.10.2/24    
+sc-safety   eth0@if3 10.50.20.2/24 10.50.20.9/24   
+sc-sandbox  eth0@if4 10.50.30.2/24    
+sc-ot       eth0@if5 10.50.40.2/24    
+sc-mgmt     eth0@if6 10.50.50.2/24    
+sc-res      eth0@if4 10.50.0.100/24 (+100 more)
+host        sc-wan 10.50.0.254/24 (+3 more)
+
+Next:
+  Kali VM: attach one NIC to the bridge sc-wan, then inside Kali
+      sudo ip addr add 10.50.0.50/24 dev eth1 && sudo ip link set eth1 up
+      sudo ip route add 10.50.0.0/16 via 10.50.0.1
+  Services:  sudo network/sandbox-run.sh prepare && sudo network/sandbox-run.sh all baseline
+  Checks:    sudo network/verify-isolation.sh
+  Clients:   sudo network/wan-client.sh setup baseline   (then: wan-client.sh load ..., attack-run.sh ...)
+  Evidence:  sudo ip netns exec sc-router nft list ruleset ; sudo network/tc-qos.sh show
+verify-isolation: 2026-12-24T20:37:34+03:00   host ost150   kernel 6.12.117-1-MANJARO
+
+--- 0. Preconditions ---
+[PASS] P1   router forward chain default policy                        policy drop (profile baseline)
+            cmd: ip netns exec sc-router nft list chain inet sc_filter forward
+[PASS] P2   router forwards (so a timeout is the ACL, not a missing route) ip_forward=1
+            cmd: ip netns exec sc-router cat /proc/sys/net/ipv4/ip_forward
+[PASS] P3   link sc-dmz <-> router is up                               ping 10.50.10.1 ok
+            cmd: ip netns exec sc-dmz ping -c 1 -W 1 10.50.10.1
+[PASS] P3   link sc-safety <-> router is up                            ping 10.50.20.1 ok
+            cmd: ip netns exec sc-safety ping -c 1 -W 1 10.50.20.1
+[PASS] P3   link sc-sandbox <-> router is up                           ping 10.50.30.1 ok
+            cmd: ip netns exec sc-sandbox ping -c 1 -W 1 10.50.30.1
+[PASS] P3   link sc-ot <-> router is up                                ping 10.50.40.1 ok
+            cmd: ip netns exec sc-ot ping -c 1 -W 1 10.50.40.1
+[PASS] P3   link sc-mgmt <-> router is up                              ping 10.50.50.1 ok
+            cmd: ip netns exec sc-mgmt ping -c 1 -W 1 10.50.50.1
+   temporary listener in sc-dmz on 10.50.10.2:8443
+   temporary listener in sc-sandbox on 10.50.30.2:9100
+   temporary listener in sc-ot on 10.50.40.2:9443
+   temporary listener in sc-ot on 10.50.40.2:9444
+   temporary listener in sc-safety on 10.50.20.2:9543
+   temporary listener in sc-mgmt on 10.50.50.2:9701
+
+--- A. Sandbox (crypto, 10.50.30.2) may not initiate any connection ---
+[PASS] A1   sandbox -> city:9443 (normal actuation)                    result=timeout (dropped)
+[PASS] A2   sandbox -> city:9444 (priority / override)                 result=timeout (dropped)
+[PASS] A3   sandbox -> emergency:9543                                  result=timeout (dropped)
+[PASS] A4   sandbox -> monitor:9701 (audit witness)                    result=timeout (dropped)
+[PASS] A5   sandbox -> banking:8443 (no outbound flow)                 result=timeout (dropped)
+[PASS] A6   sandbox -> router itself :22                               result=timeout (dropped)
+[PASS] A7   sandbox -> WAN host :22                                    result=timeout (dropped)
+
+--- B. From the WAN (host address 10.50.0.254, same position as Kali) only banking:8443 answers ---
+[PASS] B1   WAN -> banking:8443 (public API)                           result=open
+[PASS] B2   WAN -> 10.50.10.2:22                                       result=timeout (dropped)
+[PASS] B3   WAN -> 10.50.10.2:80                                       result=timeout (dropped)
+[PASS] B4   WAN -> 10.50.10.2:443                                      result=timeout (dropped)
+[PASS] B5   WAN -> 10.50.30.2:9100                                     result=timeout (dropped)
+[PASS] B6   WAN -> 10.50.40.2:9443                                     result=timeout (dropped)
+[PASS] B7   WAN -> 10.50.40.2:9444                                     result=timeout (dropped)
+[PASS] B8   WAN -> 10.50.20.2:9543                                     result=timeout (dropped)
+[PASS] B9   WAN -> 10.50.50.2:9701                                     result=timeout (dropped)
+[PASS] B10  WAN -> 10.50.0.1:22                                        result=timeout (dropped)
+   sent one UDP datagram WAN -> monitor:9700 (checked through the counter in part F)
+
+--- C. Permitted flows of the flow table (spec 5.1) and their neighbours ---
+[PASS] C1   F3 banking -> city:9443                                    result=open
+[PASS] C2   F4 emergency -> city:9444                                  result=open
+[PASS] C3   F5 monitor -> city:9444                                    result=open
+[PASS] C4   F2 banking -> crypto:9100                                  result=open
+[PASS] C5   F8 city -> monitor:9701                                    result=open
+[PASS] C6   banking -> city:9444 (priority port is not its flow)       result=timeout (dropped)
+[PASS] C7   emergency -> city:9443 (normal port is not its flow)       result=timeout (dropped)
+[PASS] C8   city -> banking:8443 (OT may not initiate to the DMZ)      result=timeout (dropped)
+[PASS] C9   banking -> emergency:9543                                  result=timeout (dropped)
+[PASS] C10  officer station 10.50.20.9 -> city:9444 (only the service may) result=timeout (dropped)
+            cmd: ip netns exec sc-safety python3 -c 'socket.create_connection(("10.50.40.2", 9444), 2, source_address=("10.50.20.9", 0))'
+[PASS] C11  F7 probe station 10.50.20.9 -> monitor:9700/udp (metric datagrams) F7 counter 0 -> 3, none dropped
+            cmd: ip netns exec sc-safety python3 (3 UDP datagrams 10.50.20.9 -> 10.50.50.2:9700); nft list chain inet sc_filter forward | grep F7
+[PASS] C12  probe station 10.50.20.9 -> monitor:9701 (witness) blocked result=timeout (dropped)
+
+--- F. The blocked attempts above were counted by the router's logged-drop rules ---
+[PASS] F1   counter of sandbox -> OT drops increased                   packets 0 -> 4
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox_ot
+[PASS] F2   counter of other sandbox drops increased                   packets 0 -> 8
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox
+[PASS] F3   counter of WAN drops increased (TCP and the UDP datagram)  packets 0 -> 17
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_wan
+[SKIP] F4   kernel log has sc-drop-sandbox-ot lines                    none found (needs net.netfilter.nf_log_all_netns=1; the counters above are the proof)
+            cmd: journalctl -k --since '2026-12-24 20:37:35' | grep sc-drop-sandbox-ot
+
+Drop counters of the router (profile baseline):
+   cnt_drop_sandbox_ot      packets 4
+   cnt_drop_sandbox         packets 8
+   cnt_drop_wan             packets 17
+   cnt_drop_other           packets 12
+   cnt_drop_input           packets 4
+
+SUMMARY: 39 passed, 0 failed, 1 skipped   (2026-12-24T20:38:19+03:00, profile baseline)
+tc statistics in sc-router at 2026-12-24T20:38:19+03:00
+(hardened: class 10:1 = tcp 9444/9543 + ARP, 10:2 = tcp 9443, 10:3 = the rest; 'Sent' per band is the evidence)
+
+== rt-ot: qdiscs
++ ip netns exec sc-router tc -s qdisc show dev rt-ot
+qdisc tbf 1: root refcnt 13 rate 50Mbit burst 64Kb lat 100ms 
+ Sent 940 bytes 14 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+qdisc pfifo 10: parent 1:1 limit 1000p
+ Sent 940 bytes 14 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+
+== rt-ot: classes
++ ip netns exec sc-router tc -s class show dev rt-ot
+class tbf 1:1 parent 1: leaf 10: 
+
+
+== rt-ot: filters on the prio qdisc
++ ip netns exec sc-router tc -s filter show dev rt-ot parent 10:
+
+== rt-safety: qdiscs
++ ip netns exec sc-router tc -s qdisc show dev rt-safety
+qdisc tbf 1: root refcnt 13 rate 50Mbit burst 64Kb lat 100ms 
+ Sent 646 bytes 9 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+qdisc pfifo 10: parent 1:1 limit 1000p
+ Sent 646 bytes 9 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+
+== rt-safety: classes
++ ip netns exec sc-router tc -s class show dev rt-safety
+class tbf 1:1 parent 1: leaf 10: 
+
+
+== rt-safety: filters on the prio qdisc
++ ip netns exec sc-router tc -s filter show dev rt-safety parent 10:
+
+################ rehearsal: idempotence (second netns-up, same profile) ################
+second run OK
+
+################ rehearsal: fail-closed set-up ################
+[PASS] forwarding is on after a complete set-up
+[PASS] --publish with the baseline profile is refused
+[PASS] the refusal changed nothing (forwarding still on)
+[PASS] set-up with a broken tc rate failed as intended
+[PASS] the failure was reported as fail-closed
+[PASS] after the failed set-up: forwarding is OFF in sc-router
+[PASS] after the failed set-up: bridge sc-wan is DOWN
+[PASS] after the failed set-up: host guard table still loaded
+[PASS] after the failed set-up: sandbox-to-OT probe gets no answer
+[PASS] a clean run afterwards restores forwarding
+[PASS] a clean run afterwards brings the bridge up
+
+################ rehearsal: first build order ################
+[PASS] order: guard (6) < rule set (37) < router link up (45), bridge created (78) < forwarding on (156)
+
+################ rehearsal: services refuse to start without the rule set ################
+[PASS] sandbox-run.sh city: refusing to start: table inet sc_filter is not loaded in sc-router (run network/netns-up.sh)
+[PASS] sandbox-run.sh all: refused
+
+################ rehearsal: publication (cloud profile) and its removal ################
+[PASS] published port reachable from the simulated Internet
+[PASS] banking sees the real client address (203.0.113.9), not the host
+[PASS] client .9 is limited after its burst (fewer than 80 of 80 connections)
+[PASS] another client (.10) is still served while .9 is limited
+[PASS] per-source drop counter of the router increased
+[PASS] the host does not route the outsider to other lab addresses (guard)
+[PASS] the lab cannot open a connection outwards (guard)
+[PASS] a run without --publish deletes table ip sc_publish
+[PASS] a run without --publish restores the host ip_forward value
+[PASS] a run without --publish removes the router default route
+[PASS] a run without --publish empties the set publish_dst
+[PASS] the publish marker is gone
+
+################ rehearsal: teardown with a foreign port on the bridge ################
+[PASS] bridge kept because of the foreign port
+[PASS] host guard table KEPT while the bridge exists
+[PASS] kept bridge is down
+[PASS] kept bridge has no host address
+[PASS] markers for bridge and guard kept
+[PASS] namespaces are gone
+
+################ rehearsal: teardown ################
+
+== 1. Check that nothing still runs inside the namespaces
+
+== 2. Foreign ports on the bridge (checked before anything is removed)
+   none
+
+== 3. Cloud publish table (a public port is closed first)
+
+== 4. Namespaces (their veth pairs, rule set and qdiscs go with them)
+   sc-router absent
+   sc-dmz absent
+   sc-safety absent
+   sc-sandbox absent
+   sc-ot absent
+   sc-mgmt absent
+   sc-res absent
+
+== 5. WAN bridge sc-wan, then the host guard table
++ ip link set sc-wan down
++ ip link del sc-wan
++ nft delete table inet sc_wan_guard
+
+== 6. Host sysctl changed by netns-up.sh
+   nothing recorded
+
+== 7. State directory
++ rm -rf /run/sc-netns
+
+== Done
+   namespaces left: none
+   bridge sc-wan: removed
+nothing left behind (no namespace, no link but lo, no nft table)
+RESULT: rehearsal passed (exit 0)
+exit=0
