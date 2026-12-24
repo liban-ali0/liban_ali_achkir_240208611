@@ -162,9 +162,10 @@ public final class DbTest implements Suite {
                 db.migrate();
                 T.eq(Set.of("id", "username", "pw_hash", "salt", "role", "merchant_targets"), columns(db, "USERS"));
                 T.eq(Set.of("user_id", "balance_minor", "reserved_minor", "utility_due_minor",
-                        "utility_due_since_ts"), columns(db, "ACCOUNTS"));
+                        "utility_due_since_ts", "throttle_percent"), columns(db, "ACCOUNTS"));
                 T.eq(Set.of("id", "user_id", "service", "target", "amount_minor", "method", "state", "cmd_id",
-                        "receipt_json", "created_ts", "updated_ts"), columns(db, "PAYMENTS"));
+                        "receipt_json", "created_ts", "updated_ts", "idem_key", "cmd_line", "sent_ts", "attempts",
+                        "next_attempt_ts"), columns(db, "PAYMENTS"));
                 T.eq(Set.of("token_hash", "user_id", "expires_ts"), columns(db, "SESSIONS"));
                 T.eq(1L, queryLong(db, "SELECT COUNT(*) FROM information_schema.index_columns "
                         + "WHERE table_schema = 'PUBLIC' AND table_name = 'PAYMENTS' AND column_name = 'STATE'"));

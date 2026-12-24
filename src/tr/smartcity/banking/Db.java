@@ -67,7 +67,17 @@ public final class Db implements AutoCloseable {
               user_id    BIGINT NOT NULL REFERENCES users(id),
               expires_ts BIGINT NOT NULL
             )""",
-            "CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_ts)");
+            "CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_ts)",
+            // Added for the payment service. Each is its own idempotent statement, so a
+            // database created by an earlier version is upgraded in place.
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS idem_key VARCHAR(64)",
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS cmd_line VARCHAR(4096)",
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS sent_ts BIGINT",
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS attempts INT DEFAULT 0 NOT NULL",
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS next_attempt_ts BIGINT DEFAULT 0 NOT NULL",
+            "CREATE UNIQUE INDEX IF NOT EXISTS payments_idem ON payments(user_id, idem_key)",
+            "CREATE INDEX IF NOT EXISTS payments_target ON payments(target, created_ts)",
+            "ALTER TABLE accounts ADD COLUMN IF NOT EXISTS throttle_percent INT DEFAULT 100 NOT NULL");
 
     private final String jdbcUrl;
     private final List<Connection> all = new ArrayList<>();
