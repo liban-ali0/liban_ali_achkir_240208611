@@ -126,7 +126,7 @@ fills it. In short:
 3. **Packet Tracer.** Build the `.pkt` model from `network/packet-tracer-spec.md` and run its
    21 verification PDUs.
 4. **Cloud VM.** Deploy and observe, never flood (runbook section 8).
-5. **Static analysis.** Done (`evidence/phase6/`, 182 findings before and 155 after the fixes);
+5. **Static analysis.** Done (`evidence/phase6/`, 182 findings before and 156 after the fixes);
    only the screenshot of the two report summaries is left.
 6. **Screenshots.** Seventeen, named in `docs/report/README-report.md`; save them in
    `docs/paper/shots/`.

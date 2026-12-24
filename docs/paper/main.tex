@@ -186,7 +186,8 @@ Offline-issued capability tokens bound to one key and scoped as
 from a fixed peer \\
 Privilege escalation & B1--B4 & E (C,I,A) & Resident acts as officer; adapter
 reaches OT; lateral movement after one compromise & Officers authenticate on a
-separate service with a client certificate; five OS users and namespaces;
+separate service with a client certificate; five processes, in the netns
+profile each in its own namespace and under its own OS user;
 default-drop flow table; receiver-side peer allowlists \\
 Control-flow hijacking & B1, B2 & T, E (I,A) & Malformed or deeply nested input
 diverts the parser; the adapter process is taken over & Memory-safe Java, no
@@ -271,7 +272,11 @@ drop), per-source SYN and connection limits and SYN cookies on 8443, and
 strict-priority queuing that puts ports 9444 and 9543 in the top band under a
 50\,Mbit/s shaper; each service runs as its own unprivileged user in a
 transient systemd unit with all capabilities dropped, a read-only file system
-view and CPU and memory limits. \emph{cloud}: the netns scripts on one VM with
+view and CPU and memory limits. The netns profile needs root and has not yet
+been run as root (Section~\ref{sec:network}); wherever this paper names OS users,
+dropped capabilities or resource limits, it describes that profile, and what
+was exercised is separation by process, key directory and receiver-side
+checks. \emph{cloud}: the netns scripts on one VM with
 only 8443 published. A \emph{baseline} configuration switches off the DoS
 defences only (rate limits, edge limits, priorities, CPU pinning, the listener
 split); signatures, tokens, replay checks, SQL handling and the flow table are
@@ -282,8 +287,8 @@ never switchable.
 The brief asks for software-based fault isolation (SFI) of the adapter. Classic
 SFI confines untrusted code inside one address space by instrumenting it
 \cite{wahbe1993sfi}. The prototype reaches the same goal with a coarser and
-simpler unit, the process: the adapter has its own JVM, OS user, namespace and
-resource limits, and the claim that it cannot reach actuators is made
+simpler unit, the process: the adapter has its own JVM and, in the netns
+profile, its own OS user, namespace and resource limits, and the claim that it cannot reach actuators is made
 separately at each layer (no accept rule towards OT; no client certificate the
 city accepts; no command key and no token; no reference from the \code{crypto}
 package to signing or city code, checked by a source-scan test). On the bank's
@@ -375,12 +380,16 @@ unauthenticated sender cannot consume nonces or advance a sequence window.
 
 Three conditions must all hold, and acceptance is one atomic step under a
 per-issuer lock: the timestamp lies within 5\,s of the city's clock and after
-the city's start time; the nonce is not in a cache kept for twice the window;
+the city's start time (after a restart: after start plus one window, because
+the nonce cache is lost); the nonce is not in a cache kept for twice the window;
 and the sequence number has not been seen in a 1024-entry sliding window, the
 mechanism of the IPsec anti-replay service \cite{rfc4303}, so that concurrent
 commands arriving out of order are not falsely rejected. Sequence high-water
 marks and payment outcomes are persisted, so a restart of the city does not
-reopen the window.
+reopen the window. The two read-only requests (telemetry and outcome query)
+pass every check except the start-time floor, so they are answered immediately
+after a restart; the cost for state-changing commands is stated in
+Section~\ref{sec:limits}.
 
 \subsection{Receipts, audit log and witness}
 
@@ -392,10 +401,14 @@ provide (Section~\ref{sec:tradeoffs}). Before acknowledging, the city appends a
 record to a hash-chained log in which every record carries the hash of its
 predecessor \cite{schneier1999logs}. Every 50 records or 2\,s the writer signs
 the head as a checkpoint and sends it to a witness in the monitor process,
-which runs under another OS user, accepts only increasing indices, countersigns
+which runs as a separate process (and under a separate OS user in the netns
+profile, not yet exercised as root), accepts only increasing indices, countersigns
 and stores them, and raises an alert on a conflicting hash
 \cite{crosby2009logging}. \code{AuditVerifier} recomputes the chain offline and
-compares it with the witnessed checkpoints.
+compares it with the witnessed checkpoints. A partial last line left by a
+crash belongs to a record that was never acknowledged; the city removes it at
+its next start, and the verifier reports it as incomplete, or as truncation if
+the witness holds a checkpoint beyond the last complete record.
 
 % ============================================================================
 \section{Implementation}
@@ -406,7 +419,7 @@ compares it with the witnessed checkpoints.
 The prototype is plain Java compiled with \code{javac --release 21}; at the
 time of writing it has 103 source files (about 19\,200 lines) in eleven packages
 under \code{tr.smartcity} and 52 test files (about 12\,200 lines) run by an
-in-house harness (45 suites, 469 tests, none failing in the last run). A test also checks that every key of the four
+in-house harness (47 suites, 503 tests, none failing in the last run). A test also checks that every key of the four
 configuration files is read by the code. The only third-party library is the H2 database, downloaded
 by the build script against a pinned SHA-256; JSON, TLS line transport, SMTP and
 the test harness are written in-house, which keeps the patterns visible and the
@@ -777,11 +790,14 @@ and~\ref{fig:s-pt-deny}.
 SpotBugs 4.10.5 with FindSecBugs 1.14.0 was run over all compiled classes of
 the current code base at maximum effort and the lowest confidence threshold
 (tools verified against pinned SHA-256 values), once before and once after the
-fixes (Table~\ref{tab:spotbugs}). Every finding of the first run was read
+first fixes (Table~\ref{tab:spotbugs}). Every finding of the first run was read
 against the source: none is an exploitable vulnerability; 21 are real defects
 of low severity; six are harmless and were cleaned up; 155 are false positives
 or deliberate choices, each with its reason in the triage. All 21 real findings
-were fixed and the second run reports 27 findings fewer and none new. Nothing
+were fixed. The second run, made on the final code, no longer reports those
+27; it reports one finding the first run did not have, a false positive in a
+tool written between the runs (a socket that is bound and closed to test an
+address). Nothing
 is suppressed in the code. A second listing leaves out three patterns that
 cannot apply by construction (serialisation of Swing classes, hostile code in
 the same JVM taking a monitor, and \code{throws Exception} on \code{main});
@@ -801,12 +817,12 @@ effort max, threshold low)}
 \toprule
  & Before & After \\
 \midrule
-All findings, unfiltered & 182 & 155 \\
-\quad priority 1 / 2 / 3 & 3 / 119 / 60 & 3 / 97 / 55 \\
-With the three-entry exclude file & 149 & 122 \\
+All findings, unfiltered & 182 & 156 \\
+\quad priority 1 / 2 / 3 & 3 / 119 / 60 & 3 / 98 / 55 \\
+With the three-entry exclude file & 149 & 123 \\
 Judged real (all low severity) & 21 & 0 \\
 Harmless, cleaned up & 6 & 0 \\
-False positives and deliberate choices & 155 & 155 \\
+False positives and deliberate choices & 155 & 156 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -825,7 +841,18 @@ a Turkish default locale is the expected deployment of this project.
 \emph{(ii)} Device identifiers were seeded with \code{String.format} and thus
 with the default locale's digits; under \code{ar-SA} no identifier sent by a
 client matched and every command was refused. They are now built from ASCII
-digits, with a test. \emph{(iii)} The bank's connection pool lost a slot for
+digits, with a test. \emph{This fix was incomplete.} SpotBugs reports
+\code{String.format} only for a non-constant format string, and the first
+pass fixed the two reported lines and did not search for the pattern. The
+final independent review started the city under \code{ar-SA} and found eleven
+further calls with the default locale: telemetry and Emergency Override failed
+with a \code{NullPointerException} (the override after it had set the corridor
+hold and before any gate was held), and seeding of bank users and officers
+failed. The second fix builds every identifier with \code{Locale.ROOT}, makes
+the override check all devices before it changes any, runs these behaviours
+under \code{tr-TR}, \code{ar-SA} and \code{fa-IR} (18 tests, of which the 12
+for the last two locales failed before the fix), and adds a test that scans the
+sources for format and case calls without a locale. \emph{(iii)} The bank's connection pool lost a slot for
 good when a broken connection could not be replaced; slots are now reopened,
 with a test that uses a failing JDBC driver. The three priority-1 findings that
 remain are fixed-seed generators and an output path in developer tools.
@@ -1011,7 +1038,8 @@ was unprivileged and functional only. Runs were 30\,s, not the
 planned 120\,s. One of three hardened flood runs exceeded 250\,ms at p95
 (412.5, 125.4, 212.5\,ms). The tuning table (Table~\ref{tab:rate}) is from
 single runs with an unpinned load generator. The priority-isolation table is
-one in-process run per row.
+one in-process run per row. Statements about OS users, capabilities and
+resource limits describe the netns profile, which has not been run as root.
 
 \emph{Denial of service.} The admission stage still pays the TLS handshake of
 every new connection; a flood that reconnects per request, comes from very many
@@ -1020,12 +1048,18 @@ fails against distributed sources and against residents behind shared
 addresses. Login throttling is a trade-off: a user name with 30 failed
 logins in five minutes over all sources is throttled for 60\,s, which caps
 distributed guessing but lets a distributed attacker delay or lock out a real
-user.
+user. A restart of the city costs availability by design: because the nonce
+cache is lost, state-changing commands, Emergency Override included, are
+refused for one replay window (5\,s) after every restart, while telemetry and
+outcome queries are answered at once. One restart therefore uses the whole
+0.5\,\% budget of an interval of about 17 minutes, before the start-up time of
+the process, which was not measured.
 
 \emph{Audit.} Records after the last witnessed checkpoint (up to 50 records or
 2\,s) can be rewritten by an attacker who controls the city host. City and
-witness share one physical host, so the storage is independent at process and
-OS-user level only; root on both defeats the scheme. In the witness, a failed
+witness share one physical host, so the storage is independent at process
+level (and at OS-user level in the netns profile only); root on the host
+defeats the scheme. In the witness, a failed
 write of a conflict record is not retried, and conflicts can be acknowledged
 while the monitor is running; both are edge cases in the persistence of
 conflict evidence.
@@ -1038,7 +1072,16 @@ embedded H2 in the banking process. An \code{IN\_DOUBT} payment needs a manual
 decision. 
 
 \emph{Isolation.} The dev profile gives process isolation only. The sandbox is
-a process, user and namespace boundary, not instruction-level SFI. Metric
+a process, user and namespace boundary, not instruction-level SFI. It does
+not close the application-layer path from the provider to actuators: the bank
+cannot verify a crypto transfer and actuates on the provider's
+\code{CONFIRMED}, so a compromised provider or adapter that confirms any
+reference gives a colluding logged-in resident charger and gate actuations
+without a transfer. The command is issued by the bank, so isolation, keys and
+tokens do not stop it. A limit of five crypto-funded actuations per user and
+hour bounds the damage per account and every actuation is audited; independent
+verification of the transfer by the bank, daily and value limits and delayed
+actuation are not implemented. Metric
 datagrams are authenticated but not confidential. The officer station shares
 its Layer~2 segment with the emergency service.
 

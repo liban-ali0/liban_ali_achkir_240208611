@@ -6,7 +6,9 @@ Java codebase ... and document how you patched at least one detected flaw." Acce
 Status of this file: complete. The **before** run was made on the code as it stood when all
 services, tools and the bonus package were finished; every finding was triaged; the findings judged
 real were fixed, each with a regression test where the defect can be observed; the **after** run
-was made with the same script. Section 5 documents one patched flaw in full.
+was made with the same script. Section 5 documents one patched flaw in full. Section 5.1 records
+that the first locale fix was incomplete: an independent review found the same defect in code
+that SpotBugs had not flagged, and the fix was completed afterwards.
 
 ## 1. Method
 
@@ -63,7 +65,7 @@ bank's two-stage admission) account for the rest, and every finding was triaged 
 
 | Category | Before | After |
 |---|---|---|
-| SECURITY (24 FindSecBugs patterns, 21 lock-exposure reports of SpotBugs) | 45 | 44 |
+| SECURITY (24 FindSecBugs patterns, 21 lock-exposure reports of SpotBugs) | 45 | 45 |
 | MALICIOUS_CODE (exposed internal state) | 41 | 39 |
 | MT_CORRECTNESS (threads) | 34 | 17 |
 | BAD_PRACTICE | 33 | 31 |
@@ -71,7 +73,12 @@ bank's two-stage admission) account for the rest, and every finding was triaged 
 | CORRECTNESS | 3 | 3 |
 | I18N | 1 | 0 |
 | PERFORMANCE | 1 | 0 |
-| **Total** | **182** | **155** |
+| **Total** | **182** | **156** |
+
+The After column is the run of the final code (after the second locale fix of section 5.1). The
+first after run, made directly after the first fixes, had 155 findings (SECURITY 44). The one
+finding more is in code written between the two runs: `tools/OfficerOverrideCall.java:115`,
+`UNENCRYPTED_SERVER_SOCKET`, a false positive (section 3.1).
 
 Outcome of the triage: **no finding is an exploitable vulnerability.** 21 findings are real
 defects of low severity (four distinct defects, one of them reported 17 times in five classes) and
@@ -106,7 +113,7 @@ effect here; "Harmless" means the report is correct but nothing can go wrong.
 | LDAP_INJECTION, IMPROPER_UNICODE | `common/LineServer.java:305`, `:306` (`commonName`) | FP | `LdapName` only parses the subject of a client certificate that TLS has already verified against the project CA; no directory is queried. `equalsIgnoreCase("CN")` compares an attribute type, not user text. |
 | IMPROPER_UNICODE | `tools/LoadClient.java:560` | FP | The load tool lower-cases an HTTP response head (decoded as ISO-8859-1, with `Locale.ROOT`) to find `content-length`. No comparison of identities. |
 | UNENCRYPTED_SERVER_SOCKET | `common/LineServer.java:92` | FP | The plain `ServerSocket` only accepts; every accepted socket is wrapped in an `SSLSocket` (TLS 1.3, client certificate where required) before a byte is read. The layering lets the watchdog close the raw socket. |
-| UNENCRYPTED_SERVER_SOCKET (2) | `tools/LoadClient.java:658`, `tools/RunExperiment.java:280` | FP | Bound and closed at once to learn whether an address or port is free. Nothing is accepted or sent. |
+| UNENCRYPTED_SERVER_SOCKET (2; 3 in the final run) | `tools/LoadClient.java:658`, `tools/RunExperiment.java:280`; in the final run also `tools/OfficerOverrideCall.java:115` (code added after the before run) | FP | Bound and closed at once to learn whether an address or port is free, or whether this host owns the address. Nothing is accepted or sent. |
 | UNENCRYPTED_SOCKET | `common/LineClient.java:104`, `tools/LoadClient.java:523` | FP | The raw socket exists to bind the zone's source address and apply the connect timeout; `SSLSocketFactory.createSocket(raw, ...)` wraps it before use. |
 | UNENCRYPTED_SOCKET | `legacy/SmtpClient.java:116` | FP | With implicit TLS the socket is wrapped before the greeting is read. With STARTTLS only `EHLO` and `STARTTLS` travel in clear, as the protocol requires; a server that does not offer STARTTLS is refused, and credentials and the message are sent after the handshake with host-name verification. |
 | UNENCRYPTED_SOCKET | `tools/RunExperiment.java:300` | FP | Connects and closes to see that a started service listens. No data. |
@@ -172,18 +179,19 @@ thread pattern and is listed in section 3.3. Exposed internal state (MALICIOUS_C
 
 | | Before | After | Difference |
 |---|---|---|---|
-| All findings (unfiltered reports) | 182 | 155 | 27 fewer, none new |
-| Priority 1 / 2 / 3 | 3 / 119 / 60 | 3 / 97 / 55 | |
-| With `scripts/spotbugs-exclude.xml` (section 1.1) | 149 | 122 | |
+| All findings (unfiltered reports) | 182 | 156 | 27 removed by the fixes; 1 new, a false positive in code added later |
+| Priority 1 / 2 / 3 | 3 / 119 / 60 | 3 / 98 / 55 | |
+| With `scripts/spotbugs-exclude.xml` (section 1.1) | 149 | 123 | |
 | Judged real | 21 | 0 | all fixed |
 | Harmless, cleaned up | 6 | 0 | |
-| False positives and deliberate choices | 155 | 155 | unchanged, reasons in section 3 |
+| False positives and deliberate choices | 155 | 156 | the 155 of the before run, reasons in section 3, and the one above |
 
 Patterns that changed (every other pattern has the same count in both runs):
 
 | Pattern | Before | After |
 |---|---|---|
 | IS2_INCONSISTENT_SYNC | 17 | 0 |
+| UNENCRYPTED_SERVER_SOCKET | 3 | 4 |
 | EI_EXPOSE_REP2 | 24 | 23 |
 | EI_EXPOSE_REP | 17 | 16 |
 | RV_RETURN_VALUE_IGNORED_BAD_PRACTICE | 4 | 3 |
@@ -197,7 +205,13 @@ Patterns that changed (every other pattern has the same count in both runs):
 The three priority-1 findings that remain are the two fixed-seed `Random` objects of
 `SigBenchmark` and the output path of `DashboardDemo`, all in developer tools (section 3).
 
-Test suite: 449 tests before the fixes, 457 after (43 suites, 0 failed; later work brought the suite to 469 tests in 45 suites); the eight new ones are the
+The after run was repeated on the final code on 2026-12-24 (the committed `spotbugs-after.*`
+files are that run). The second locale fix changed no count: SpotBugs had not reported the eleven
+calls it removed. Two findings that the new code of the final fix pass first produced (a dead
+store in `AuditLog.removeTornTail`, a non-constant-SQL report for a helper in `PaymentService`)
+were removed before this run by simplifying the code.
+
+Test suite: 449 tests before the fixes, 457 after (43 suites, 0 failed; later work brought the suite to 503 tests in 47 suites); the eight new ones are the
 regression tests named in this file and those of the two loose ends fixed in the same pass (the
 crypto link's keep-warm and `./run.sh cacert`).
 
@@ -301,6 +315,48 @@ regional setting. The ids are now built by `CityController.deviceId` from `Integ
 zero padding, which do not depend on a locale, and a second test runs under `ar-SA`. Because no
 format string is left, SpotBugs no longer reports the line.
 
+### 5.1 The first fix was incomplete
+
+The fix above changed the two lines SpotBugs had reported and nothing else. SpotBugs reports
+`String.format` only where the format string is not a constant, so it was silent about every other
+call with a constant format, and the first pass did not look for them. The final independent
+review of the project did, by starting the city with `-Duser.language=ar -Duser.country=SA`:
+
+| Place (before the second fix) | Effect under `ar-SA` or `fa-IR` |
+|---|---|
+| `CityController.telemetry`: `String.format("meter-%03d", i)` | The lookup returns no device; `GET_TELEMETRY` fails with a `NullPointerException`. |
+| `CityController.corridorGates`: `String.format("gate-%02d", i)` | Emergency Override fails with a `NullPointerException` and is answered `IN_DOUBT`. It failed after the corridor hold was set and before any gate was held: a half-applied override. |
+| `AuthService.seedPlan`, `range`: `res%03d`, `mer%02d`, `%s-%02d` | Seeding the bank's users fails (the names cannot be written as ASCII). |
+| `OfficerAuth.seed`: `off%02d` | Seeding the officers fails in the same way; the emergency service does not start. |
+| `LoadClient`: `gate-%02d`, `meter-%03d`, `charger-%02d` | The load tool sends targets that no device has. |
+| `Json.quote` (`\u%04x`), `AttackClient` (a result line) | No effect found (`%x` and `%s` are not localised); changed for uniformity. |
+
+So the statement in the first version of this file, that the locale defect was fixed, was true for
+the device table and false for the system: on such a host telemetry and Emergency Override still
+failed. Under `tr-TR` nothing failed, because Turkish uses ASCII digits; the first regression
+tests could not have found it.
+
+The second fix (commit `133cd58`):
+
+- Every identifier, user name, target id and protocol field is built with `Locale.ROOT` or with
+  `CityController.deviceId`.
+- `emergencyOverride` looks up the corridor and every gate before it changes any state, so it is
+  applied to all of them or to none (`CityControllerTest`: "an override that cannot be applied to
+  every gate changes nothing").
+- `LocaleTest` runs, under `tr-TR`, `ar-SA` and `fa-IR` in turn: the gate ids of every corridor,
+  telemetry for both segments, Emergency Override on each corridor, seeding and login of residents,
+  merchants and officers, and signed commands through both processors (18 tests). With the test
+  alone, all 12 tests of `ar-SA` and `fa-IR` failed and the 6 of `tr-TR` passed.
+- `LocaleGuardTest` scans `src/` and fails on any `String.format(`, `.printf(`, `toLowerCase(` or
+  `toUpperCase(` whose first argument is not a `Locale`, on `DateTimeFormatter.ofPattern` without
+  one, and on `.formatted(`, `Formatter`, `Scanner`, `NumberFormat`, `DecimalFormat`,
+  `SimpleDateFormat` and `MessageFormat` anywhere. Its allow-list is empty. With the test alone it
+  listed 11 calls in 6 files.
+
+What this says about the method: the analyser pointed at the right kind of defect and the triage
+fixed the reported instances instead of the kind. A source scan for the pattern is the control
+that keeps it fixed.
+
 | Item | Value |
 |---|---|
 | Commit of the fix | `e796eb1` (test and patch together; the failing output above was recorded with the test alone) |
@@ -321,8 +377,9 @@ format string is left, SpotBugs no longer reports the line.
   `ReentrantLock`; the concurrency claims rest on `AuditLogTest`, `ReplayGuardTest` and
   `PriorityIsolationTest`.
 - Its most useful results here were two it ranked lowest: the locale reports of section 5, one of
-  which would have stopped the city on a host with Arabic regional settings.
+  which would have stopped the city on a host with Arabic regional settings. It reported two of
+  thirteen locale-dependent calls; the other eleven were found by review (section 5.1).
 - "Memory safety" in the sense of the brief is given by the JVM (bounds-checked arrays, no manual
   memory management). The input-safety part is the strict JSON codec (size and depth limits, which
   are constants in the code) and the envelope field patterns, which SpotBugs does not judge;
-  fuzzing the codec with Jazzer is the optional complement named in spec section 8.
+  fuzzing the codec with Jazzer is the optional complement; it has not been run (`13-limitations.md` section 1).

@@ -98,7 +98,8 @@ The city's `AuditLog` is a hash chain (`idx|ts|prevHash|record|hash`). After eve
 the monitor over mutual TLS (port 9701) from a bounded queue on its own thread, so a slow or dead
 witness never holds up the audit writer and with it command processing.
 
-`WitnessStore`, in the monitor process and under another OS user, stores a checkpoint only if
+`WitnessStore`, in the monitor process (a separate process; under another OS user in the netns
+profile only, which has not yet been run as root), stores a checkpoint only if
 the city's signature is valid and its index is higher than the last one, and countersigns each
 stored line. The same index with the same hash is acknowledged and not stored again. The same
 index with another hash, or a lower index, means the city's log was changed after it had been
