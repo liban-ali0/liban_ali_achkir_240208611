@@ -1,0 +1,277 @@
+#!/usr/sbin/nft -f
+# Router rule set, HARDENED profile. Loaded inside the namespace sc-router:
+#   ip netns exec sc-router nft -f network/nftables-hardened.nft
+# The load is atomic and replaces the whole table, so loading it again or
+# loading the baseline file switches profile without a gap.
+#
+# What each section does, by OSI layer:
+#
+#   Section A  pre_defrag    L3  Drops IP fragments before reassembly. No flow of
+#                                the system needs fragments (TCP with path MTU
+#                                1500, metric datagrams of at most 1024 bytes),
+#                                so fragment-overlap and tiny-fragment evasion
+#                                and reassembly-buffer exhaustion are cut off.
+#   Section B  pre_raw       L3  Anti-spoofing: a packet must arrive on the
+#                                interface that owns its source subnet. Runs
+#                                before connection tracking, so a spoofed flood
+#                                costs no conntrack entry.
+#                            L4  TCP flag combinations no stack sends (SYN+FIN,
+#                                SYN+RST, FIN+RST, NULL, XMAS): scanner and
+#                                evasion probes.
+#   Section C  forward       L3/L4  Default drop. Stateful accept of established
+#                                flows, drop of packets conntrack calls invalid,
+#                                then one accept rule per row of the flow table
+#                                of spec 5.1 (interface + source + destination +
+#                                protocol + port: the zone boundary of
+#                                constraint 3), then the explicit, logged drops.
+#   Section D  wan_8443      L4  DoS limits on the only public port: new
+#                                connections per source per second (meter),
+#                                concurrent connections per source (ct count),
+#                                new connections in total per second.
+#   Section E  input/output  L3/L4  The router itself offers nothing but
+#                                rate-limited ping.
+#   Section F  log_drop_*    --  One chain per drop reason: a rate-limited log
+#                                line with a prefix, and a named counter that
+#                                counts every dropped packet (the log is
+#                                limited, the counter is not).
+#
+# Above Layer 4 the router sees TLS only. Layer 5 to 7 defences (TLS 1.3,
+# client certificates, capability tokens, signatures, anti-replay, token
+# buckets) are in the Java services. SYN cookies (L4, at the listener) are
+# switched on by netns-up.sh in the namespace of banking.
+#
+# Evidence: every rule carries a counter.
+#   ip netns exec sc-router nft list ruleset
+#   ip netns exec sc-router nft list counters table inet sc_filter
+#   journalctl -k -g 'sc-drop'        (needs net.netfilter.nf_log_all_netns=1,
+#                                      set by netns-up.sh)
+#
+# Tuning values (trade-off 2 of the report: limit against legitimate drops).
+# They are written as literals in section D because nft does not accept a
+# variable inside a "limit rate" expression:
+#   per-source new connections ....................  10/second, burst 20
+#   per-source tracked connections on 8443 ........  20
+#   all sources, new connections ..................  300/second, burst 300
+# A resident's client keeps connections alive, so it opens a handful of
+# connections and then none. A browser opens at most 6 in parallel.
+
+define IF_WAN     = "rt-wan"
+define IF_DMZ     = "rt-dmz"
+define IF_SAFETY  = "rt-safety"
+define IF_SANDBOX = "rt-sandbox"
+define IF_OT      = "rt-ot"
+define IF_MGMT    = "rt-mgmt"
+
+define NET_WAN     = 10.50.0.0/24
+define NET_DMZ     = 10.50.10.0/24
+define NET_SAFETY  = 10.50.20.0/24
+define NET_SANDBOX = 10.50.30.0/24
+define NET_OT      = 10.50.40.0/24
+define NET_MGMT    = 10.50.50.0/24
+
+define BANKING   = 10.50.10.2
+define EMERGENCY = 10.50.20.2
+define CRYPTO    = 10.50.30.2
+define CITY      = 10.50.40.2
+define MONITOR   = 10.50.50.2
+
+table inet sc_filter
+delete table inet sc_filter
+
+table inet sc_filter {
+
+	# ---- Section F objects: named counters, readable one by one ----
+	counter cnt_drop_fragment     { comment "IP fragments" }
+	counter cnt_drop_spoof        { comment "source address not valid on the arrival interface" }
+	counter cnt_drop_bogus_tcp    { comment "impossible TCP flag combinations" }
+	counter cnt_drop_invalid      { comment "packets conntrack classifies as invalid" }
+	counter cnt_drop_sandbox_ot   { comment "sandbox -> OT (constraint 3)" }
+	counter cnt_drop_sandbox      { comment "sandbox -> anything it may not initiate" }
+	counter cnt_drop_wan          { comment "WAN -> anything but banking:8443" }
+	counter cnt_drop_conn_limit   { comment "8443: too many concurrent connections from one source" }
+	counter cnt_drop_syn_source   { comment "8443: too many new connections per second from one source" }
+	counter cnt_drop_syn_global   { comment "8443: too many new connections per second in total" }
+	counter cnt_drop_sbx_metrics  { comment "sandbox metric datagrams above the rate cap" }
+	counter cnt_drop_other        { comment "any other flow outside the flow table" }
+	counter cnt_drop_input        { comment "packets addressed to the router itself" }
+
+	# ---- Section D objects ----
+	# Concurrent connections per WAN source. Elements exist while the source
+	# has tracked connections.
+	set wan_conn_count {
+		type ipv4_addr
+		size 65536
+		flags dynamic
+	}
+	# New-connection rate per WAN source. An idle source is forgotten after
+	# one minute, so the set cannot be filled for good.
+	set wan_syn_meter {
+		type ipv4_addr
+		size 65536
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	# ---- Section A: Layer 3, before reassembly (defrag runs at priority -400) ----
+	chain pre_defrag {
+		type filter hook prerouting priority -450; policy accept;
+
+		# Fragment offset != 0 or More-Fragments set.
+		ip frag-off & 0x3fff != 0 counter jump log_drop_fragment
+	}
+
+	# ---- Section B: Layer 3 anti-spoofing and Layer 4 flag sanity, before conntrack (-200) ----
+	chain pre_raw {
+		type filter hook prerouting priority raw; policy accept;
+
+		iifname "lo" accept
+
+		iifname $IF_WAN     ip saddr != $NET_WAN     counter jump log_drop_spoof
+		iifname $IF_DMZ     ip saddr != $NET_DMZ     counter jump log_drop_spoof
+		iifname $IF_SAFETY  ip saddr != $NET_SAFETY  counter jump log_drop_spoof
+		iifname $IF_SANDBOX ip saddr != $NET_SANDBOX counter jump log_drop_spoof
+		iifname $IF_OT      ip saddr != $NET_OT      counter jump log_drop_spoof
+		iifname $IF_MGMT    ip saddr != $NET_MGMT    counter jump log_drop_spoof
+
+		tcp flags & (fin | syn) == fin | syn counter jump log_drop_bogus_tcp
+		tcp flags & (syn | rst) == syn | rst counter jump log_drop_bogus_tcp
+		tcp flags & (fin | rst) == fin | rst counter jump log_drop_bogus_tcp
+		tcp flags & (fin | syn | rst | psh | ack | urg) == 0x0 counter jump log_drop_bogus_tcp
+		tcp flags & (fin | psh | urg) == fin | psh | urg counter jump log_drop_bogus_tcp
+
+		# Optional, off: every real TCP stack sends an MSS option in its SYN,
+		# hping3 does not. Enabling this rule stops an hping3 flood here and
+		# leaves the limits of section D without work, so it stays off while
+		# those limits are being measured.
+		# tcp flags & (syn | ack) == syn tcp option maxseg missing counter jump log_drop_bogus_tcp
+	}
+
+	# ---- Section C: the zone policy (Layer 3 and 4, stateful) ----
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+
+		ct state established,related counter accept comment "replies and ICMP errors of accepted flows"
+		ct state invalid counter jump log_drop_invalid
+
+		# Flow table of spec 5.1, one rule per row. Only the first packet
+		# of a flow is matched here (ct state new); the rest is covered by
+		# the established rule above.
+		iifname $IF_WAN oifname $IF_DMZ ip saddr $NET_WAN ip daddr $BANKING tcp dport 8443 ct state new counter jump wan_8443 comment "F1 WAN -> banking 8443 (resident and merchant API), through the DoS limits"
+		iifname $IF_DMZ oifname $IF_SANDBOX ip saddr $BANKING ip daddr $CRYPTO tcp dport 9100 ct state new counter accept comment "F2 banking -> crypto 9100 (quote / settle)"
+		iifname $IF_DMZ oifname $IF_OT ip saddr $BANKING ip daddr $CITY tcp dport 9443 ct state new counter accept comment "F3 banking -> city 9443 (signed actuation commands)"
+		iifname $IF_SAFETY oifname $IF_OT ip saddr $EMERGENCY ip daddr $CITY tcp dport 9444 ct state new counter accept comment "F4 emergency -> city 9444 (Emergency Override, streetlights)"
+		iifname $IF_MGMT oifname $IF_OT ip saddr $MONITOR ip daddr $CITY tcp dport 9444 ct state new counter accept comment "F5 monitor -> city 9444 (telemetry reads)"
+		# F6 stays inside the Safety LAN: officer stations and the emergency
+		# service share one subnet, so their packets are delivered at Layer 2
+		# and never reach the router. The rule is here so that the table is
+		# complete; its counter is expected to stay 0.
+		iifname $IF_SAFETY oifname $IF_SAFETY ip saddr $NET_SAFETY ip daddr $EMERGENCY tcp dport 9543 ct state new counter accept comment "F6 Safety LAN -> emergency 9543 (officer requests; intra-LAN, counter stays 0)"
+		# F7: metric datagrams. The sandbox is untrusted, so its datagrams
+		# are capped first (the collector applies its own cap per source too).
+		iifname $IF_SANDBOX oifname $IF_MGMT ip saddr $CRYPTO ip daddr $MONITOR udp dport 9700 limit rate over 100/second burst 100 packets counter jump log_drop_sbx_metrics
+		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services -> monitor 9700/udp (metric and alert datagrams)"
+		iifname $IF_OT oifname $IF_MGMT ip saddr $CITY ip daddr $MONITOR tcp dport 9701 ct state new counter accept comment "F8 city -> monitor 9701 (signed audit checkpoints)"
+
+		# Explicit drops, so that each kind of violation has its own log
+		# prefix and counter. The policy would drop these packets anyway.
+		iifname $IF_SANDBOX oifname $IF_OT counter jump log_drop_sandbox_ot
+		iifname $IF_SANDBOX counter jump log_drop_sandbox
+		iifname $IF_WAN counter jump log_drop_wan
+		counter jump log_drop_other
+	}
+
+	# ---- Section D: Layer 4 DoS limits on WAN -> banking:8443 ----
+	# Packets arriving here are the first packet of a new flow from the WAN.
+	# A SYN refused here is dropped before conntrack confirms the entry, so
+	# refused SYNs do not fill the connection table.
+	chain wan_8443 {
+		tcp flags & (fin | syn | rst | ack) != syn counter jump log_drop_invalid
+
+		# 1. At most 10 new connections per second per source, burst 20.
+		#    First, because it is the cheapest test and removes the bulk of a
+		#    flood before the connection count below is looked up.
+		update @wan_syn_meter { ip saddr limit rate over 10/second burst 20 packets } counter jump log_drop_syn_source
+		# 2. At most 20 tracked connections per source address. "Tracked"
+		#    includes half-open connections and connections closed within the
+		#    last few seconds (netns-up.sh shortens the conntrack timeouts of
+		#    closed states to 5 s for this reason), so a source that opens and
+		#    closes connections in a loop is held to about 4 per second.
+		add @wan_conn_count { ip saddr ct count over 20 } counter jump log_drop_conn_limit
+		# 3. At most 300 new connections per second in total, burst 300.
+		#    Checked last, so that one source already stopped by rule 1 or 2
+		#    cannot use up the budget of everyone else.
+		limit rate over 300/second burst 300 packets counter jump log_drop_syn_global
+
+		counter accept comment "F1 WAN -> banking 8443, within limits"
+	}
+
+	# ---- Section E: the router itself ----
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		iifname "lo" accept
+		ct state established,related counter accept
+		ct state invalid counter jump log_drop_invalid
+		icmp type echo-request limit rate 20/second burst 20 packets counter accept comment "ping the gateway, rate limited"
+		counter jump log_drop_input
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		counter
+	}
+
+	# ---- Section F: log (rate limited) and count (every packet), then drop ----
+	chain log_drop_fragment {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-fragment: " level warn
+		counter name "cnt_drop_fragment" drop
+	}
+	chain log_drop_spoof {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-spoof: " level warn
+		counter name "cnt_drop_spoof" drop
+	}
+	chain log_drop_bogus_tcp {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-bogus-tcp: " level warn
+		counter name "cnt_drop_bogus_tcp" drop
+	}
+	chain log_drop_invalid {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-invalid: " level warn
+		counter name "cnt_drop_invalid" drop
+	}
+	chain log_drop_sandbox_ot {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-sandbox-ot: " level warn
+		counter name "cnt_drop_sandbox_ot" drop
+	}
+	chain log_drop_sandbox {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-sandbox: " level warn
+		counter name "cnt_drop_sandbox" drop
+	}
+	chain log_drop_wan {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-wan: " level warn
+		counter name "cnt_drop_wan" drop
+	}
+	chain log_drop_conn_limit {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-conn-limit: " level warn
+		counter name "cnt_drop_conn_limit" drop
+	}
+	chain log_drop_syn_source {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-syn-source: " level warn
+		counter name "cnt_drop_syn_source" drop
+	}
+	chain log_drop_syn_global {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-syn-global: " level warn
+		counter name "cnt_drop_syn_global" drop
+	}
+	chain log_drop_sbx_metrics {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-sbx-metrics: " level warn
+		counter name "cnt_drop_sbx_metrics" drop
+	}
+	chain log_drop_other {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-other: " level warn
+		counter name "cnt_drop_other" drop
+	}
+	chain log_drop_input {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-input: " level warn
+		counter name "cnt_drop_input" drop
+	}
+}

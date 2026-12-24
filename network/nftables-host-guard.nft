@@ -1,0 +1,45 @@
+#!/usr/sbin/nft -f
+# Host-side guard for the WAN bridge sc-wan. Loaded in the HOST namespace by
+# netns-up.sh, removed by netns-down.sh. It is not part of the measured
+# system: it is the safety fence of the experiment.
+#
+# The Kali VM sits on sc-wan together with the host address 10.50.0.254.
+# Without this table the VM could reach every service the host listens with
+# on 0.0.0.0, and, if the host forwards packets (libvirt and Docker turn
+# net.ipv4.ip_forward on), could reach the home LAN and the Internet through
+# the host. A flood tool started with a wrong address would then leave the lab.
+#
+# Layer 3/4, stateful. Priority -10 so the verdict is taken before the
+# host's own filter chains (a drop in any chain is final).
+
+table inet sc_wan_guard
+delete table inet sc_wan_guard
+
+table inet sc_wan_guard {
+	chain input {
+		type filter hook input priority -10; policy accept;
+
+		# Replies to connections the host itself opened into the lab
+		# (LoadClient, Locust, curl towards banking:8443).
+		iifname "sc-wan" ct state established,related counter accept comment "replies to host-initiated flows"
+		iifname "sc-wan" icmp type echo-request limit rate 10/second counter accept comment "ping the host from the lab, rate limited"
+		iifname "sc-wan" counter drop comment "the lab may not reach host services"
+	}
+
+	chain forward {
+		type filter hook forward priority -10; policy accept;
+
+		# With br_netfilter loaded, frames bridged between two ports of
+		# sc-wan (Kali <-> router) pass this hook with the bridge as both
+		# input and output device. They stay inside the lab: accept.
+		iifname "sc-wan" oifname "sc-wan" counter accept comment "bridged inside the WAN segment"
+
+		# Cloud profile only (netns-up.sh --publish): the DNATed public
+		# port 8443 and its replies. No such flow exists in the local lab.
+		oifname "sc-wan" ip daddr 10.50.10.2 tcp dport 8443 ct status dnat counter accept comment "published 8443 to banking"
+		iifname "sc-wan" ct state established,related ct status dnat counter accept comment "replies of the published flow"
+
+		iifname "sc-wan" counter drop comment "the lab may not be routed anywhere by the host"
+		oifname "sc-wan" counter drop comment "nothing is routed into the lab by the host"
+	}
+}
