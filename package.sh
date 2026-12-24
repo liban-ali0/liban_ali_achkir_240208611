@@ -109,8 +109,8 @@ add diagrams -name '*.drawio' ! -path 'diagrams/*/*'
 add diagrams/export -name '*.png'
 add diagrams/gen
 add docs/report -name '*.md'
-add docs/paper \( -name '*.tex' -o -name '*.bib' -o -name 'Makefile' -o -name '*.md' -o -name '*.py' \
-               -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.txt' \)
+# docs/paper (the older LaTeX draft) is deliberately NOT bundled: the report is
+# uploaded separately as the PDF, and that draft predates the final paper.
 add evidence \( -name '*.md' -o -name '*.txt' -o -name '*.csv' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \)
 
 LC_ALL=C sort -u -o "$LIST" "$LIST"
