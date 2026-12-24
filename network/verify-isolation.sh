@@ -236,6 +236,37 @@ else
   report SKIP C10 "officer station $SC_PROBE_IP -> city:9444" "python3 not installed (needed to bind the source address)" ""
 fi
 
+# F7 for the probe station: its metric datagrams (source 10.50.20.9) must be
+# forwarded to monitor:9700/udp, or the dashboard's Emergency availability
+# stays empty. UDP has no answer to observe, so the rule's own counter is read.
+f7_packets() { ip netns exec "$SC_ROUTER_NS" nft list chain inet sc_filter forward | sed -n 's/.*counter packets \([0-9]*\) .*comment "F7 .*/\1/p' | head -n 1; }
+if [ "$HAVE_PY" = 1 ]; then
+  f7_before=$(f7_packets); other_before=$(counter_packets cnt_drop_other)
+  ip netns exec sc-safety python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((sys.argv[1], 0))
+for _ in range(3): s.sendto(b"verify-isolation", (sys.argv[2], 9700))' "$SC_PROBE_IP" "$SC_PREFIX.50.2" 2>/dev/null
+  f7_after=$(f7_packets); other_after=$(counter_packets cnt_drop_other)
+  cmd="ip netns exec sc-safety python3 (3 UDP datagrams $SC_PROBE_IP -> $SC_PREFIX.50.2:9700); nft list chain inet sc_filter forward | grep F7"
+  if [ -n "$f7_before" ] && [ "$((f7_after - f7_before))" -ge 3 ] && [ "$other_after" = "$other_before" ]; then
+    report PASS C11 "F7 probe station $SC_PROBE_IP -> monitor:9700/udp (metric datagrams)" "F7 counter $f7_before -> $f7_after, none dropped" "$cmd"
+  else
+    report FAIL C11 "F7 probe station $SC_PROBE_IP -> monitor:9700/udp (metric datagrams)" "F7 counter ${f7_before:-?} -> ${f7_after:-?}, cnt_drop_other $other_before -> $other_after" "$cmd"
+  fi
+  # And only that port: the station may not reach the audit witness.
+  r=$(ip netns exec sc-safety python3 -c '
+import socket, sys
+try:
+    socket.create_connection((sys.argv[1], 9701), float(sys.argv[3]), source_address=(sys.argv[2], 0)); print("open")
+except socket.timeout: print("timeout")
+except ConnectionRefusedError: print("refused")
+except OSError as e: print("error:%s" % e)' "$SC_PREFIX.50.2" "$SC_PROBE_IP" "$PROBE_TIMEOUT" 2>&1)
+  if [ "$r" = timeout ]; then report PASS C12 "probe station $SC_PROBE_IP -> monitor:9701 (witness) blocked" "result=timeout (dropped)" ""
+  else report FAIL C12 "probe station $SC_PROBE_IP -> monitor:9701 (witness) blocked" "result=$r (expected timeout)" ""; fi
+else
+  report SKIP C11 "F7 probe station -> monitor:9700/udp" "python3 not installed (needed to bind the source address)" ""
+fi
+
 if [ "$NETWORK_ONLY" = 0 ]; then
   section "D. OS-level sandbox: users, files, running units (spec 5.1.1)"
   command -v setpriv >/dev/null || die "setpriv (util-linux) not found"
@@ -259,6 +290,9 @@ if [ "$NETWORK_ONLY" = 0 ]; then
       n=$((n + 1))
     done
     must_deny  D14 "sc-banking reads the city's keys (zones are mutual)" sc-banking 'cat city/*.key'
+    must_deny  D14 "sc-city lists the witness store run/monitor/witness" sc-city 'ls monitor/witness'
+    must_deny  D14 "sc-city reads the witness's signing key" sc-city 'cat monitor/witness.key'
+    must_deny  D14 "sc-probe (officer station) reads the emergency signing key" sc-probe 'cat emergency/emergency.key'
     if [ -n "$(find "$RUN_DIR/crypto" -maxdepth 1 \( \( -name '*.key' ! -name 'metrics.key' \) -o -name '*.token' \) 2>/dev/null)" ]; then
       report FAIL D15 "run/crypto holds no signing key and no capability token" "found one" "find run/crypto -name '*.key' -o -name '*.token'"
     else
@@ -305,7 +339,7 @@ if [ "$NETWORK_ONLY" = 0 ]; then
   section "E. Audit log is append-only for its own writer (spec 7, netns profile)"
   LOG=$RUN_DIR/city/audit.log
   if [ ! -f "$LOG" ] || ! id sc-city >/dev/null 2>&1; then
-    report SKIP E1 "audit log append-only" "no $LOG yet: start the city once, then network/sandbox-run.sh seal-audit" ""
+    report SKIP E1 "audit log append-only (run/city/audit.log)" "no $LOG yet: start the city once, then network/sandbox-run.sh seal-audit" ""
   else
     need_tools lsattr truncate stat
     attrs=$(lsattr "$LOG" 2>/dev/null | awk '{print $1}')

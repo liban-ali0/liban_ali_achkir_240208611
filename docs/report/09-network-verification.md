@@ -16,9 +16,9 @@ must be filled from the files named beside them, never from an expectation.
 | Host | 12 logical CPUs, 30 GB RAM, Manjaro Linux, kernel _to fill_ (`uname -r`) |
 | Tool versions | nftables _to fill_, iproute2 _to fill_, systemd _to fill_, OpenJDK _to fill_, Kali release _to fill_, hping3 _to fill_, Nmap _to fill_, Locust _to fill_, sqlmap _to fill_, Wireshark _to fill_ |
 | Topology | Six network namespaces joined by veth pairs to `sc-router`; WAN bridge `sc-wan` (`network/netns-up.sh`) |
-| Address plan | WAN 10.50.0.0/24 (router .1, host .254, residents .101 to .150, Kali .50); DMZ 10.50.10.0/24; Safety 10.50.20.0/24 (officer and probe station .9); Sandbox 10.50.30.0/24; OT 10.50.40.0/24; Mgmt 10.50.50.0/24; service at .2, router at .1 |
+| Address plan | WAN 10.50.0.0/24 (router .1, host .254, Locust residents .101 to .150, client namespace `sc-res` .100 with LoadClient residents .151 to .200, Kali .50); DMZ 10.50.10.0/24; Safety 10.50.20.0/24 (officer and probe station .9); Sandbox 10.50.30.0/24; OT 10.50.40.0/24; Mgmt 10.50.50.0/24; service at .2, router at .1 |
 | Services | One systemd transient unit per service, own OS user, own namespace (`network/sandbox-run.sh`), configuration `config/netns.properties` or `config/netns-baseline.properties` |
-| CPU layout | city and emergency CPUs 0-3, banking 4-7, crypto 8, monitor and probes 9, Kali VM 10-11 (hardened; baseline has no pinning for the services, the VM stays pinned) |
+| CPU layout | city, emergency and the availability probe CPUs 0-3, banking 4-7, crypto 8, monitor 9, legitimate load generator 8-9, Kali VM 10-11 (hardened; baseline has no pinning for the services, the load generator and the VM stay pinned) |
 | Bottleneck | 50 Mbit/s egress on the router's OT and Safety interfaces in both profiles (`network/tc-qos.sh`); a veth link has no rate of its own, so without a shaper no queue forms and no scheduling policy can be observed |
 
 The attacker and the legitimate clients are on the same WAN segment and reach the zones only
@@ -56,8 +56,12 @@ the old value, the new value and the run that motivated it in section 7.
 
 - Legitimate workload: 50 residents, 200 requests/s offered in total, mix EV charging 70 %,
   transit 15 %, utility 10 %, crypto 5 %, each resident on its own source address
-  (10.50.0.101 to .150) and on a kept-alive connection. Tool: _to fill_ (`LoadClient`, open loop,
-  or Locust `LegitResident`, closed loop; the same tool in both profiles).
+  and on a kept-alive connection. Primary tool: `tools.LoadClient` (open loop: Poisson arrivals
+  fired by the clock, latency counted from the instant a request was due, a payment counted as
+  successful only if it is `COMMITTED` with a receipt that verifies under the city's key), run
+  with `network/wan-client.sh load` from the namespace `sc-res`, residents on 10.50.0.151 to
+  .200. Second tool for one run per condition: Locust `LegitResident` (closed loop) from the
+  host, residents on 10.50.0.101 to .150. Tool used for the tables: _to fill_.
 - A run lasts 140 s of load: 20 s warm-up, discarded, then a 120 s measured window. The attack
   starts at the end of the warm-up and lasts the whole window.
 - Every condition (scenario and profile) is run three times. Tables give each run and the median
@@ -70,9 +74,20 @@ the old value, the new value and the run that motivated it in section 7.
 
 ### 2.3 Availability probe and what counts as a failure
 
-`AvailabilityProbe` issues one Emergency Override request (from the officer station 10.50.20.9
-through the emergency service) and one telemetry read (monitor identity, to city:9444) every
-100 ms on a fixed timetable: 1200 attempts per service in the 120 s window.
+Emergency Override: `tools.AvailabilityProbe` (`network/sandbox-run.sh probe`), running as the
+user `sc-probe` on the officer station 10.50.20.9 with the certificate `officer-01` and an
+officer login, issues one override request through the emergency service every 100 ms on a fixed
+timetable: 1200 attempts in the 120 s window. A request succeeds only if the reply carries a
+fresh `EXECUTED` receipt of the city for the very command that was sent. The probe also reports
+its running totals to the monitor (authenticated datagrams from 10.50.20.9 to 10.50.50.2:9700,
+flow F7), which is where the dashboard's Emergency availability comes from.
+
+Grid telemetry: the monitor itself issues one signed telemetry read to city:9444 every 100 ms
+under the monitor identity and logs the availability over the last 120 s once a second
+(`telemetry_avail_pct` in `run/monitor/metrics.csv`); the value at the end of the attack window
+covers the same 1200 attempts. A per-probe file exists for Emergency Override only, because the
+command-line probe cannot be in the Safety and the Mgmt zone at once; this is a limit of the
+netns set-up, not of the measurement.
 
 A probe is a **failure** if any of the following holds; availability is successes divided by
 attempts:
@@ -97,14 +112,17 @@ taken from metrics the services report about themselves.
 | httpflood | Locust `FloodUser`, 400 users, unauthenticated `/api/login` and `/api/pay` | 7 |
 | combined | synflood and httpflood together | 4 and 7 |
 
-Reconnaissance (`nmap -sS -sV -p-`) and the trust-boundary cases E1 to E6 are run without load.
+Reconnaissance (`nmap -sS -sV -p-`), the 19 scripted cases of `tools.AttackClient`
+(`network/attack-run.sh`, each case from the namespace and OS user of the attacker position it
+models) and the manual cases E1 to E6 from Kali are run without load.
 
 ### 2.5 Evidence per run
 
 `<run>-wan.pcap`, `<run>-dmz.pcap`, `<run>-ot.pcap` (tcpdump in the router namespace, before and
 after the filter), `<run>-counters-before.txt` and `-after.txt` (rule and named counters, tc
-statistics), the probe CSVs, the load tool's CSV, the kernel log lines with prefix `sc-drop-`,
-and the service logs. The SYN rate at the WAN and at the DMZ is computed from the captures with
+statistics), `<run>-emergency.csv` (one row per probe), `<run>-metrics.csv` (the monitor's
+one-second log), `<run>-load.csv` and `<run>-load.txt` (LoadClient's rows and summary), the
+kernel log lines with prefix `sc-drop-`, and the service logs. The SYN rate at the WAN and at the DMZ is computed from the captures with
 `tshark -z io,stat`, not from the attack tool's own output.
 
 ### 2.6 Threats to validity
@@ -119,6 +137,12 @@ and the service logs. The SYN rate at the WAN and at the DMZ is computed from th
   paths.
 - Locust is closed-loop: when the server slows down, it offers less. Where Locust is the load
   tool, the offered rate is reported as measured, not as configured.
+- LoadClient reaches the lab through a one-to-one address translation inside `sc-res`
+  (`network/nftables-resident-nat.nft`), because its per-resident source addresses are fixed
+  loopback addresses. The translation is on the client side of the WAN and adds no hop.
+- Every JVM in a namespace runs with `-Djdk.net.hosts.file=/dev/null`: the JDK's HTTPS server
+  otherwise looks up the name of each client address, which stalls where no resolver is
+  reachable. A deployment with a reachable resolver would pay that look-up per new connection.
 - Three repetitions show the order of magnitude and gross instability, not a confidence interval.
 
 ## 3. Defence in depth, layer by layer
@@ -144,6 +168,9 @@ shows it acting.
 - `forward` chain, policy drop, and one rule per permitted flow that names the arrival interface,
   the departure interface, the source address and the destination address
   (`nftables-hardened.nft` and `nftables-baseline.nft`, section C, rules commented F1 to F8).
+  F7 (metric datagrams to monitor:9700/udp) admits the four reporting services and the probe
+  station 10.50.20.9, each only from its own zone interface; the monitor reports to itself
+  locally. These are exactly the sources the collector is configured with (`<proc>.host`).
 - Explicit, logged and counted drops: sandbox to OT (`log_drop_sandbox_ot`), anything else from
   the sandbox (`log_drop_sandbox`), anything from the WAN but banking:8443 (`log_drop_wan`).
 - Hardened: source address must match the arrival interface (`pre_raw`), strict reverse-path
@@ -209,7 +236,7 @@ Source: `evidence/phase6/verify-isolation-<profile>.txt`.
 | P preconditions | _to fill_ | _to fill_ |
 | A sandbox may not initiate (7 checks) | _to fill_ | _to fill_ |
 | B from the WAN only 8443 answers (10 checks) | _to fill_ | _to fill_ |
-| C permitted flows and their neighbours (10 checks) | _to fill_ | _to fill_ |
+| C permitted flows and their neighbours (12 checks) | _to fill_ | _to fill_ |
 | D OS users, files, running units | _to fill_ | _to fill_ |
 | E audit log append-only | _to fill_ | _to fill_ |
 | F drop counters increased | _to fill_ | _to fill_ |
@@ -272,10 +299,9 @@ Latency columns: fiat EV charging, milliseconds, measured window only. One row p
 
 Probe detail (source: probe CSVs), one row per run:
 
-| Run | Service probed | Attempts | In time | Late (over 250 ms) | Failed or not sent | Availability (%) | Worst latency (ms) |
-|---|---|---|---|---|---|---|---|
-| | Emergency Override | | | | | | |
-| | Telemetry | | | | | | |
+| Run | Emergency Override: attempts | ok | late (over 250 ms) | failed | availability (%) | worst latency (ms) | Telemetry: `telemetry_avail_pct` at the end of the window | lowest value during the window |
+|---|---|---|---|---|---|---|---|---|
+| | | | | | | | | |
 
 Latency of the other flows (median of three runs, `normal` and `combined`):
 
@@ -318,20 +344,27 @@ I/O graph):
 
 ## 7. Results: trust-boundary cases
 
-One row per case of `network/kali-runbook.md` section 3. "Blocked at" is the first layer that
+Scripted cases (source: `evidence/phase6/attack-<profile>.txt`):
+
+| Profile | Cases blocked / total | Cases not blocked (name, reply) | Date and time |
+|---|---|---|---|
+| baseline | _to fill_ / 19 | _to fill_ | _to fill_ |
+| hardened | _to fill_ / 19 | _to fill_ | _to fill_ |
+
+Manual cases from Kali. One row per case of `network/kali-runbook.md` section 3. "Blocked at" is the first layer that
 stopped the attempt.
 
 | Case | Attempt | Observed answer | Capture file and what it shows | Server log line (time, service, text) | Audit record (index, reason) or unchanged index | Blocked at |
 |---|---|---|---|---|---|---|
 | E1a | tcpreplay of a recorded payment | | | | | |
-| E1b | HTTP replay after session end | | | | | |
+| E1b | HTTP replay: same Idempotency-Key, after logout, reused txRef | | | | | |
 | E1c | Replayed command envelope from the DMZ | | | | | |
 | E2a | Modified request body | | | | | |
 | E2b | Forged session token | | | | | |
 | E2c | Forged command sent to the city from the WAN | | | | | |
 | E2d | Forged signature from the DMZ | | | | | |
-| E3a | Resident reads another resident | | | | | |
-| E3b | Resident or merchant outside its targets | | | | | |
+| E3a | Resident reads another resident's payment | | | | | |
+| E3b | Merchant outside its targets | | | | | |
 | E3c | Resident contacts the emergency service | | | | | |
 | E3d | Bank key used for override or throttle | | | | | |
 | E3e | Foreign origin; token in a cookie | | | | | |

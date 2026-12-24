@@ -9,6 +9,7 @@
 #   Sandbox   sc-sandbox   10.50.30.0/24   rt-sandbox   .1      crypto    .2
 #   OT        sc-ot        10.50.40.0/24   rt-ot        .1      city      .2
 #   Mgmt      sc-mgmt      10.50.50.0/24   rt-mgmt      .1      monitor   .2
+#   (clients) sc-res       on the WAN bridge            -       .100, residents .151-.250
 
 SC_NET_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SC_PROJECT=$(dirname "$SC_NET_DIR")
@@ -29,6 +30,27 @@ SC_WAN_HOST_IP=$SC_PREFIX.0.254
 SC_KALI_IP=$SC_PREFIX.0.50
 SC_PROBE_IP=$SC_PREFIX.20.9     # officer / probe station, second address in sc-safety
 SC_BANKING_IP=$SC_PREFIX.10.2
+
+# Resident clients: a namespace on the WAN bridge from which tools/LoadClient
+# runs with one WAN address per simulated resident (nftables-resident-nat.nft).
+SC_RES_NS=sc-res
+SC_RES_HOST_IF=sc-wan-res       # host end of its veth (a port of sc-wan)
+SC_RES_IP=$SC_PREFIX.0.100      # its own address; residents .151-.200, LoadClient flood .201-.250
+
+# Where the WAN-side tools find their files: copies of public material only
+# (CA certificate, public keys) and the demo users' passwords. Made by
+# "wan-client.sh setup"; git-ignored.
+SC_CLIENT_DIR=$SC_PROJECT/evidence/phase6/raw/wan-client
+
+# JVM options of everything that runs inside a namespace.
+# preferIPv4Stack: IPv6 is off in the lab.
+# jdk.net.hosts.file=/dev/null: the JVM resolves names from this (empty) file
+#   only and never asks DNS. The JDK's HTTPS server looks up the name of every
+#   client address; inside a zone namespace the host's resolver is unreachable,
+#   so each new connection would wait for the resolver's time-out (longer than
+#   banking.headerTimeoutMs, so the request fails). All addresses in the
+#   profile files are literals. It also closes DNS as a way out of a zone.
+SC_JVM_OPTS=(-Djava.net.preferIPv4Stack=true -Djdk.net.hosts.file=/dev/null)
 
 SC_STATE_DIR=/run/sc-netns      # markers of what netns-up.sh created (tmpfs, gone after a reboot like the namespaces)
 

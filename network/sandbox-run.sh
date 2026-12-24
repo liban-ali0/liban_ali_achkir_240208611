@@ -10,8 +10,12 @@
 #   sudo network/sandbox-run.sh stop <service>|all
 #   sudo network/sandbox-run.sh status [<service>]
 #   sudo network/sandbox-run.sh logs <service> [journalctl options]
+#   sudo network/sandbox-run.sh probe [profile] -- --seconds N [--csv run/officer/DIR]
+#                                  availability probe (tools.AvailabilityProbe) as the
+#                                  officer station: user sc-probe, sc-safety, 10.50.20.9
 #   sudo network/sandbox-run.sh exec <service>|probe [profile] -- <command...>
 #                                  run a command in the same sandbox (foreground)
+#   sudo network/sandbox-run.sh reset-bank [profile]          fresh demo accounts (see below)
 #   sudo network/sandbox-run.sh seal-audit | unseal-audit     chattr +a / -a on run/city/audit.log
 #   sudo network/sandbox-run.sh cleanup [--remove-users]      undo prepare
 #        network/sandbox-run.sh unit-file <service> [profile] print the equivalent unit file
@@ -30,12 +34,22 @@
 #   banking    sc-dmz      1G         cfg    400%      4-7          16384        1024
 #   crypto     sc-sandbox  256M       128m   50%       8            256          128
 #   monitor    sc-mgmt     1G         cfg    100%      9            1024         256
-#   probe      sc-safety   512M       -      100%      9            1024         128
-#   (cfg = limit.heapMb of the profile file. The Kali VM is pinned to CPUs
-#   10-11 by the runbook, so the flood generator shares no core with these.)
+#   probe      sc-safety   512M       256m   100%      0-3          1024         128
+#   (cfg = limit.heapMb of the profile file. The legitimate load generator is
+#   pinned to CPUs 8-9 by wan-client.sh and the Kali VM to 10-11 by the
+#   runbook, so no load or flood generator shares a core with city, emergency
+#   or the probe.)
 # Baseline profile: no AllowedCPUs, CPUQuota or CPUWeight (defence.cpuPinning
 # is false there); MemoryMax, TasksMax and LimitNOFILE stay, they are the
 # hard safety caps that keep a baseline run from taking down the host.
+#
+# reset-bank. A resident starts with 1 000 000 minor units and a 120 s run
+# of LoadClient spends about 150 000 per resident, so the accounts last about
+# six runs. reset-bank stops banking, deletes its database (run/banking/
+# bank.mv.db) and seed-users.txt, starts banking again (it seeds new accounts
+# with new passwords) and refreshes the WAN client's copy. The city's audit
+# log, replay state and the bank's sequence counters are not touched. Do it
+# before each scenario (three runs), in both profiles alike.
 #
 # The dashboard. The monitor runs headless by default and writes
 # run/monitor/metrics.csv once a second (view it with: sudo tail -f
@@ -55,7 +69,7 @@ set -euo pipefail
 # shellcheck source=network/lib.sh
 source "$(dirname "$0")/lib.sh"
 
-usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 P=$SC_PROJECT
 RUN_DIR=$P/run
@@ -106,7 +120,7 @@ build_props() {
     banking)   mem=1G;   quota=400%; cpus=4-7; nofile=16384; tasks=1024; weight=100 ;;
     crypto)    mem=256M; quota=50%;  cpus=8;   nofile=256;   tasks=128;  weight=50  ;;
     monitor)   mem=1G;   quota=100%; cpus=9;   nofile=1024;  tasks=256;  weight=100 ;;
-    probe)     mem=512M; quota=100%; cpus=9;   nofile=1024;  tasks=128;  weight=500 ;;
+    probe)     mem=512M; quota=100%; cpus=0-3; nofile=1024;  tasks=128;  weight=500 ;;
   esac
   var="SC_CPUS_$(tr '[:lower:]' '[:upper:]' <<< "$svc")"
   cpus=${!var:-$cpus}
@@ -147,6 +161,10 @@ build_props() {
   for other in "${ALL_DIRS[@]}"; do
     [ "$other" = "$dir" ] || PROPS+=("InaccessiblePaths=-$P/run/$other")
   done
+  # Unix sockets cross network namespaces. These three would let a sandboxed
+  # process ask the host's resolver or talk on the system bus, i.e. reach
+  # outside its zone without a packet passing the router.
+  PROPS+=("InaccessiblePaths=-/run/systemd/resolve" "InaccessiblePaths=-/run/nscd" "InaccessiblePaths=-/run/dbus")
   if [ "${SC_SECCOMP:-1}" = 1 ]; then
     # The JIT compiler needs writable-and-executable memory, so
     # MemoryDenyWriteExecute cannot be used with a JVM.
@@ -171,8 +189,8 @@ build_java_cmd() {
   [ -n "$h2" ] || { [ "$DRY_RUN" = 1 ] && h2=lib/h2.jar; } || die "no lib/h2-*.jar: run ./build.sh as your own user first"
   heap=$(cfg "$conf" limit.heapMb)
   [ "$svc" = crypto ] && heap=128         # must fit the sandbox's MemoryMax=256M
-  # preferIPv4Stack: the namespaces have IPv6 switched off.
-  JAVA_CMD=("$java" "-Xmx${heap}m" -Djava.net.preferIPv4Stack=true -cp "out/main:$h2" "${SC_SVC_MAIN[$svc]}" "$conf")
+  # SC_JVM_OPTS (lib.sh): IPv4 only, and no DNS look-ups from inside a zone.
+  JAVA_CMD=("$java" "-Xmx${heap}m" "${SC_JVM_OPTS[@]}" -cp "out/main:$h2" "${SC_SVC_MAIN[$svc]}" "$conf")
   if [ "$svc" = monitor ] && [ "$GUI" = 0 ]; then JAVA_CMD+=(--headless); fi
 }
 
@@ -294,6 +312,25 @@ case "$ACTION" in
     note "after the city has started once: sudo $0 seal-audit"
     ;;
 
+  reset-bank)
+    need_root; need_tools systemd-run systemctl ip nft
+    profile=${ARGS[1]:-hardened}
+    check_profile "$profile"
+    step "1. Stop banking"
+    stop_service banking
+    step "2. Delete the bank's database and the demo users' password file (keys, tokens and sequence counters stay)"
+    run rm -f "$RUN_DIR/banking/bank.mv.db" "$RUN_DIR/banking/bank.trace.db" "$RUN_DIR/banking/seed-users.txt"
+    step "3. Start banking: it creates the schema and seeds res001..res200, mer01..mer05"
+    start_service banking "$profile"
+    if [ "$DRY_RUN" = 0 ]; then
+      for _ in $(seq 60); do [ -s "$RUN_DIR/banking/seed-users.txt" ] && break; sleep 1; done
+      [ -s "$RUN_DIR/banking/seed-users.txt" ] || die "banking did not write seed-users.txt within 60 s: sudo $0 logs banking -n 30"
+    fi
+    step "4. Refresh the WAN client's copy of the users file"
+    if [ "$DRY_RUN" = 1 ]; then run "$SC_NET_DIR/wan-client.sh" setup "$profile" --dry-run
+    else run "$SC_NET_DIR/wan-client.sh" setup "$profile" >/dev/null && note "evidence/phase6/raw/wan-client/ refreshed"; fi
+    ;;
+
   seal-audit)
     need_root; need_tools chattr lsattr
     [ "$DRY_RUN" = 1 ] || [ -f "$RUN_DIR/city/audit.log" ] || die "no $RUN_DIR/city/audit.log yet: start the city once first"
@@ -375,6 +412,40 @@ case "$ACTION" in
       run systemd-run "${opts[@]}" -- "${CMD[@]}"
     else
       systemd-run "${opts[@]}" -- "${CMD[@]}"
+    fi
+    ;;
+
+  probe)
+    # The availability probe of spec 8.1, from the officer station. It logs
+    # in as an officer, so it needs an officer's credentials: the first line
+    # of run/emergency/seed-officers.txt, which only root and sc-emergency can
+    # read. They are handed to the unit through the environment, by name, so
+    # the password does not appear in a command line.
+    need_root; need_tools systemd-run
+    profile=${ARGS[1]:-hardened}
+    check_profile "$profile"
+    case " ${CMD[*]:-} " in *" --seconds "*) ;; *) die "probe needs: -- --seconds N [--csv run/officer/DIR]";; esac
+    case " ${CMD[*]} " in *" --telemetry "*)
+      die "--telemetry cannot be used here: telemetry is read under the monitor identity from the Mgmt zone, and one process cannot be in two zones. The monitor itself probes telemetry at probe.hz; its availability is the column telemetry_avail_pct of run/monitor/metrics.csv." ;;
+    esac
+    build_props probe "$profile"
+    java=${JAVA:-$(command -v java || true)}
+    opts=(--unit="sc-probe-$$" --description="SmartCity availability probe ($profile)" --collect --wait --pipe --quiet
+          --setenv=PROBE_OFFICER_USER --setenv=PROBE_OFFICER_PASS)
+    for p in "${PROPS[@]}"; do opts+=(--property="$p"); done
+    cmd=("$java" -Xmx256m "${SC_JVM_OPTS[@]}" -cp "out/main:$(cd "$P" && find lib -maxdepth 1 -name 'h2-*.jar' | sort | head -n 1)"
+         tr.smartcity.tools.AvailabilityProbe --config "$(config_for "$profile")" "${CMD[@]}")
+    if [ "$DRY_RUN" = 1 ]; then
+      note "PROBE_OFFICER_USER and PROBE_OFFICER_PASS are read from the first line of run/emergency/seed-officers.txt"
+      run systemd-run "${opts[@]}" -- "${cmd[@]}"
+    else
+      require_router_rules
+      seed=$RUN_DIR/emergency/seed-officers.txt
+      [ -r "$seed" ] || die "no $seed: start the emergency service once (it writes the file at its first start)"
+      read -r PROBE_OFFICER_USER PROBE_OFFICER_PASS _ < "$seed" || true
+      [ -n "${PROBE_OFFICER_PASS:-}" ] || die "$seed has no 'user password' line"
+      export PROBE_OFFICER_USER PROBE_OFFICER_PASS
+      systemd-run "${opts[@]}" -- "${cmd[@]}"
     fi
     ;;
 
