@@ -4,10 +4,19 @@ Report sections III (baseline risk observation) and the network part of the eval
 Tasks 1.B, 1.C, 1.D and the three "Adversarial Verification" items of Task 2. Acceptance criteria
 1, 2, 3 and 8 are claimed from this section only, with numbers from the netns profile.
 
-Status: method and defence description are written. **Every result table is empty**: the runs
-need root on the host and the Kali VM and are made by the student with
-`network/kali-runbook.md`. No number in this file is a measurement yet. Cells marked _to fill_
-must be filled from the files named beside them, never from an expectation.
+Status: method and defence description are written. The tables below are the template for the
+student's full matrix on dedicated hardware (root + the Kali VM, per `network/kali-runbook.md`);
+cells marked _to fill_ must be filled from the files named beside them, never from an expectation.
+
+**Already measured (local KVM VM, netns profile, as root) — see `evidence/phase6/netns-results.md`:**
+the hardened isolation check passed 74/74 (parts A-F, with the router drop counters incrementing),
+OS sandboxing and the append-only audit were confirmed, a real WAN payment completed, and a 120 s
+SYN-flood run for both profiles showed the hardened profile meeting all four constraints
+(all-flows p95 18.0 ms, Emergency Override and telemetry 100 %, 0 % legitimate errors) while its
+nftables per-source limit dropped 14,505,533 flood packets; the baseline survived on kernel SYN
+cookies (0 packets dropped by the per-source limit, p99 65 vs 52 ms). These are single runs, not
+the three-repeat matrix. The HTTP-flood scenario at netns level is not yet measured (the attempt
+exhausted host memory); its before/after is at single-host level in `evidence/phase5/summary.md`.
 
 ## 1. Test bed
 
