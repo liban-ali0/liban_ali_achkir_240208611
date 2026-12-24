@@ -132,11 +132,26 @@ public final class ReplayGuardTest implements Suite {
 
             long start = T0 + 1000;
             ReplayGuard g2 = guard(file, start);
-            long now = start + 500;
-            rejected(Reason.STALE_TIMESTAMP, g2, "n2", 6, start - 1, now);
+            long now = start + 5000;
+            rejected(Reason.STALE_TIMESTAMP, g2, "n2", 6, start - 1, start + 500);
             rejected(Reason.REPLAY_SEQUENCE, g2, "n3", 5, now, now);
             rejected(Reason.REPLAY_SEQUENCE, g2, "n4", 4, now, now);
-            g2.accept("bank", "n5", 6, start, now);
+            g2.accept("bank", "n5", 6, now, now);
+        });
+
+        t.test("restart: a future-dated command accepted before a crash cannot be replayed", () -> {
+            Path file = tempFile();
+            ReplayGuard g1 = guard(file, 0);
+            g1.accept("bank", "n1", 5, T0, T0);
+            g1.flush();
+            // Accepted just before the crash; its sequence mark is never saved.
+            g1.accept("bank", "nF", 7, T0 + 4000, T0 + 100);
+
+            long start = T0 + 1000;
+            ReplayGuard g2 = guard(file, start);
+            rejected(Reason.STALE_TIMESTAMP, g2, "nF", 7, T0 + 4000, start + 500);
+            // Once the window after the restart has passed, fresh commands are accepted.
+            g2.accept("bank", "n8", 8, start + 5000, start + 5000);
         });
 
         t.test("high-water marks are saved about once a second without flush", () -> {
@@ -146,8 +161,8 @@ public final class ReplayGuardTest implements Suite {
             g1.accept("bank", "n2", 42, T0 + 1000, T0 + 1000);
             T.check(Files.exists(file), "state file written after one second");
             ReplayGuard g2 = guard(file, T0 + 2000);
-            rejected(Reason.REPLAY_SEQUENCE, g2, "n3", 42, T0 + 2000, T0 + 2000);
-            g2.accept("bank", "n4", 43, T0 + 2000, T0 + 2000);
+            rejected(Reason.REPLAY_SEQUENCE, g2, "n3", 42, T0 + 7000, T0 + 7000);
+            g2.accept("bank", "n4", 43, T0 + 7000, T0 + 7000);
         });
 
         t.test("a rejected call leaves state unchanged", () -> {

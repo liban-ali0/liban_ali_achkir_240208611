@@ -50,6 +50,8 @@ public final class ReplayGuard {
     private final long windowMs;
     private final int seqWindow;
     private final long startTimeMs;
+    /** Oldest timestamp accepted; see the constructor. */
+    private final long tsFloorMs;
     private final Map<String, IssuerState> issuers = new ConcurrentHashMap<>();
     private final AtomicLong lastSaveMs;
     private final Object saveLock = new Object();
@@ -57,7 +59,10 @@ public final class ReplayGuard {
     /**
      * Creates a guard and loads saved high-water marks from stateFile if it exists.
      * Commands timestamped before startTimeMs are always rejected, because the
-     * nonce cache from before a restart is gone.
+     * nonce cache from before a restart is gone. If a state file exists this is
+     * a restart, and the floor moves to startTimeMs + windowMs: a command dated
+     * up to one window ahead may have been accepted just before the crash, after
+     * the last save, so nothing dated inside that span is accepted again.
      */
     public ReplayGuard(Path stateFile, long windowMs, int seqWindow, long startTimeMs) {
         if (windowMs <= 0 || seqWindow <= 0) {
@@ -68,7 +73,7 @@ public final class ReplayGuard {
         this.seqWindow = seqWindow;
         this.startTimeMs = startTimeMs;
         this.lastSaveMs = new AtomicLong(startTimeMs);
-        load();
+        this.tsFloorMs = load() ? startTimeMs + windowMs : startTimeMs;
     }
 
     /**
@@ -82,7 +87,7 @@ public final class ReplayGuard {
         IssuerState s = issuers.computeIfAbsent(issuer, k -> new IssuerState(seqWindow));
         synchronized (s) {
             // Comparisons are written so that an extreme ts cannot overflow.
-            if (ts < startTimeMs || ts < nowMs - windowMs || ts > nowMs + windowMs) {
+            if (ts < tsFloorMs || ts < nowMs - windowMs || ts > nowMs + windowMs) {
                 throw new RejectedException(Reason.STALE_TIMESTAMP);
             }
             purgeExpired(s, nowMs);
@@ -140,12 +145,12 @@ public final class ReplayGuard {
     }
 
     /**
-     * Reads saved marks. The bitmap is not saved, so every number at or below
+     * Reads saved marks; returns true if a state file existed. The bitmap is not saved, so every number at or below
      * a loaded mark is treated as already seen.
      */
-    private void load() {
+    private boolean load() {
         if (!Files.exists(stateFile)) {
-            return;
+            return false;
         }
         Properties p = new Properties();
         try (Reader r = Files.newBufferedReader(stateFile, StandardCharsets.UTF_8)) {
@@ -164,6 +169,7 @@ public final class ReplayGuard {
             s.seen.set(0, seqWindow);
             issuers.put(issuer, s);
         }
+        return true;
     }
 
     /** Writes all marks to a temporary file and moves it over the state file atomically. */
