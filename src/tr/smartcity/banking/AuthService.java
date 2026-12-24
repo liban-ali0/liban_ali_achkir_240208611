@@ -1,6 +1,7 @@
 package tr.smartcity.banking;
 
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,7 +15,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,12 +46,22 @@ import tr.smartcity.common.Crypto;
  * user name costs the same PBKDF2 run as a real one, so neither the error nor
  * the timing tells an attacker which accounts exist.
  *
- * Guessing is limited twice: five failures in a row lock one (user name,
- * source address) pair for 60 s, so a stranger cannot lock a resident out of
- * the resident's own address; and a source with 20 failures inside a minute,
- * over any user names, is refused for 60 s. An attempt is counted before the
- * password is checked, so concurrent guesses cannot outrun the limit. Hashing
- * runs with no database connection held and under a bounded number of permits.
+ * Guessing is limited at several levels, all decided in one atomic step
+ * before the password is checked, so concurrent guesses cannot outrun them:
+ * <ul>
+ * <li>five failures in a row lock one (user name, source) pair for 60 s, so a
+ *     stranger cannot lock a resident out of the resident's own address;</li>
+ * <li>a source with 20 failures inside a minute, over any user names, is
+ *     refused for 60 s;</li>
+ * <li>a user name with 30 failures inside five minutes, over all sources, is
+ *     throttled for 60 s. This is a deliberate trade-off: it lets a large
+ *     distributed attacker delay a victim's logins, in exchange for capping
+ *     distributed guessing against one account at 30 tries per minute;</li>
+ * <li>a source gets 60 attempts a minute whatever their outcome, and at most
+ *     two password hashes in flight, so it cannot buy unlimited hashing work.</li>
+ * </ul>
+ * A source is an IPv4 address or an IPv6 /64 prefix. Hashing runs with no
+ * database connection held and under a bounded, fair set of permits.
  */
 public final class AuthService {
     /** Opening balance of a seeded resident, in minor units. */
@@ -62,6 +76,14 @@ public final class AuthService {
     public static final int MAX_SOURCE_FAILURES = 20;
     /** Window in which the failures of one source are counted. */
     public static final long SOURCE_WINDOW_MS = 60_000;
+    /** Failed logins for one user name, over all sources, that get the name throttled. */
+    public static final int MAX_NAME_FAILURES = 30;
+    /** Window in which the failures of one user name are counted. */
+    public static final long NAME_WINDOW_MS = 5 * 60_000L;
+    /** Login attempts of any outcome one source may make per {@link #SOURCE_WINDOW_MS}. */
+    public static final int MAX_SOURCE_ATTEMPTS = 60;
+    /** Password hashes one source may have in flight. */
+    public static final int MAX_HASHES_PER_SOURCE = 2;
     /** Password hashes that may run at once unless the constructor says otherwise. */
     public static final int DEFAULT_HASH_PERMITS = 4;
 
@@ -88,21 +110,11 @@ public final class AuthService {
     private static final String DELETE_SESSION = "DELETE FROM sessions WHERE token_hash = ?";
     private static final String DELETE_EXPIRED = "DELETE FROM sessions WHERE expires_ts <= ?";
 
-    /** Attempts reserved by one (user, source) pair or one source, and when its lock ends (0: none). */
+    /** A counter with the start of its window and, once its limit is hit, when the lock ends (0: none). */
     private static final class Attempts {
         int failures;
         long lockedUntil;
         long windowStart;
-    }
-
-    /** A map that drops its oldest entry once MAX_TRACKED keys are tracked. */
-    private static final class Bounded extends LinkedHashMap<String, Attempts> {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Attempts> eldest) {
-            return size() > MAX_TRACKED;
-        }
     }
 
     /** A user to be inserted: name, clear password (seed file only), salt, hash, role, targets, balance. */
@@ -116,12 +128,24 @@ public final class AuthService {
     private final byte[] dummySalt = randomBytes(SALT_BYTES);
     private final byte[] dummyHash = randomBytes(HASH_BITS / 8);
     private final Semaphore hashPermits;
-    /** Guards both maps. Keys: "user|address" and "address". */
+    /** Guards the maps below. Each LinkedHashMap is bounded by maxTracked (see {@link #counter}). */
     private final Object limits = new Object();
-    private final Map<String, Attempts> pairs = new Bounded();
-    private final Map<String, Attempts> sources = new Bounded();
+    /** Failures per "user|source". */
+    private final Map<String, Attempts> pairs = new LinkedHashMap<>();
+    /** Failures per source. */
+    private final Map<String, Attempts> sources = new LinkedHashMap<>();
+    /** Failures per user name over all sources. */
+    private final Map<String, Attempts> names = new LinkedHashMap<>();
+    /** Attempts of any outcome per source. */
+    private final Map<String, Attempts> sourceAttempts = new LinkedHashMap<>();
+    /** Hashes in flight per source; an entry exists only while its count is positive. */
+    private final Map<String, Integer> inFlight = new HashMap<>();
     /** Test hook: runs just before each login password hash, with a hashing permit held. */
     volatile Runnable beforeHash = () -> { };
+    /** Test hook: hashes one source may have in flight. */
+    volatile int maxInFlightPerSource = MAX_HASHES_PER_SOURCE;
+    /** Test hook: entries each tracking map may hold. */
+    volatile int maxTracked = MAX_TRACKED;
 
     /** Creates the service on a migrated database; {@code clockMs} supplies the current time. */
     public AuthService(Db db, LongSupplier clockMs) {
@@ -135,7 +159,7 @@ public final class AuthService {
         }
         this.db = db;
         this.clockMs = clockMs;
-        this.hashPermits = new Semaphore(hashPermits);
+        this.hashPermits = new Semaphore(hashPermits, true);
     }
 
     /** {@link #login(String, String, InetAddress)} for a caller with no known address (counted as loopback). */
@@ -155,45 +179,49 @@ public final class AuthService {
         boolean nameOk = username != null && USERNAME.matcher(username).matches();
         boolean passwordOk = password != null && password.length() >= 8 && password.length() <= 128;
         long now = clockMs.getAsLong();
-        String sourceKey = (source == null ? InetAddress.getLoopbackAddress() : source).getHostAddress();
-        String pairKey = nameOk ? username + "|" + sourceKey : null;
+        String sourceKey = sourceKey(source);
+        String nameKey = nameOk ? username : null;
         // The attempt is counted as a failure up front and given back only if it turns out not to be one.
-        if (!reserve(pairKey, sourceKey, now)) {
+        if (!reserve(nameKey, sourceKey, now)) {
             throw new AuthException();
         }
         long userId = -1;
         byte[] salt = dummySalt;
         byte[] expected = dummyHash;
+        byte[] actual;
         try {
-            if (nameOk) {
-                try (Connection c = db.get(); PreparedStatement ps = c.prepareStatement(FIND_USER)) {
-                    ps.setString(1, username);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) {
-                            userId = rs.getLong(1);
-                            expected = rs.getBytes(2);
-                            salt = rs.getBytes(3);
+            try {
+                if (nameOk) {
+                    try (Connection c = db.get(); PreparedStatement ps = c.prepareStatement(FIND_USER)) {
+                        ps.setString(1, username);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (rs.next()) {
+                                userId = rs.getLong(1);
+                                expected = rs.getBytes(2);
+                                salt = rs.getBytes(3);
+                            }
                         }
                     }
                 }
-            }
-            // No connection is held from here until the session insert.
-            if (!acquireHashPermit()) {
-                giveBack(pairKey, sourceKey, false);
-                throw new AuthException();
-            }
-            byte[] actual;
-            try {
-                beforeHash.run();
-                // Always one PBKDF2 run, so every kind of failure takes about as long as a success.
-                actual = pbkdf2(passwordOk ? password : "malformed-password", salt);
+                // No connection is held from here until the session insert.
+                if (!acquireHashPermit()) {
+                    giveBack(nameKey, sourceKey, false);
+                    throw new AuthException();
+                }
+                try {
+                    beforeHash.run();
+                    // Always one PBKDF2 run, so every kind of failure takes about as long as a success.
+                    actual = pbkdf2(passwordOk ? password : "malformed-password", salt);
+                } finally {
+                    hashPermits.release();
+                }
             } finally {
-                hashPermits.release();
+                endFlight(sourceKey);
             }
             if (!(Crypto.constantTimeEquals(actual, expected) && userId >= 0 && passwordOk)) {
                 throw new AuthException();
             }
-            giveBack(pairKey, sourceKey, true);
+            giveBack(nameKey, sourceKey, true);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(TOKEN_BYTES));
             try (Connection c = db.get(); PreparedStatement del = c.prepareStatement(DELETE_EXPIRED);
                     PreparedStatement ins = c.prepareStatement(INSERT_SESSION)) {
@@ -397,60 +425,103 @@ public final class AuthService {
     }
 
     /**
-     * One atomic step before any password check: refuses if the source or the
-     * (user, source) pair is locked, otherwise counts this attempt against both
-     * and locks whichever reaches its limit. {@code pairKey} is null for a malformed name.
+     * One atomic step before any password check. Consumes one of the source's
+     * attempts, refuses if the source, the user name or the pair is locked or
+     * the source already has its share of hashes in flight, and otherwise
+     * counts this attempt as a failure against all three, locking whichever
+     * reaches its limit. {@code name} is null for a malformed user name.
      */
-    private boolean reserve(String pairKey, String sourceKey, long now) {
+    private boolean reserve(String name, String sourceKey, long now) {
+        String pairKey = name == null ? null : name + "|" + sourceKey;
         synchronized (limits) {
-            Attempts s = sources.get(sourceKey);
-            if (s != null && s.lockedUntil != 0 && now < s.lockedUntil) {
+            Attempts total = counter(sourceAttempts, sourceKey, SOURCE_WINDOW_MS, now);
+            if (total.failures >= MAX_SOURCE_ATTEMPTS) {
+                total.lockedUntil = total.windowStart + SOURCE_WINDOW_MS; // protects the entry from eviction
                 return false;
             }
-            if (s != null && (s.lockedUntil != 0 || now - s.windowStart >= SOURCE_WINDOW_MS)) {
-                sources.remove(sourceKey);
-                s = null;
+            total.failures++;
+            if (locked(sources, sourceKey, now) || locked(names, name, now) || locked(pairs, pairKey, now)) {
+                return false;
             }
-            Attempts p = pairKey == null ? null : pairs.get(pairKey);
-            if (p != null && p.lockedUntil != 0) {
-                if (now < p.lockedUntil) {
-                    return false;
-                }
-                pairs.remove(pairKey);
-                p = null;
+            int flying = inFlight.getOrDefault(sourceKey, 0);
+            if (flying >= maxInFlightPerSource) {
+                return false;
             }
-            if (s == null) {
-                s = new Attempts();
-                s.windowStart = now;
-                sources.put(sourceKey, s);
-            }
-            if (++s.failures >= MAX_SOURCE_FAILURES) {
-                s.lockedUntil = now + LOCK_MS;
-            }
-            if (pairKey != null) {
-                if (p == null) {
-                    p = new Attempts();
-                    pairs.put(pairKey, p);
-                }
-                if (++p.failures >= MAX_FAILURES) {
-                    p.lockedUntil = now + LOCK_MS;
-                }
+            inFlight.put(sourceKey, flying + 1);
+            count(counter(sources, sourceKey, SOURCE_WINDOW_MS, now), MAX_SOURCE_FAILURES, now);
+            if (name != null) {
+                count(counter(names, name, NAME_WINDOW_MS, now), MAX_NAME_FAILURES, now);
+                count(counter(pairs, pairKey, Long.MAX_VALUE, now), MAX_FAILURES, now);
             }
             return true;
+        }
+    }
+
+    /** True while the key is locked; a lock that has run out is removed with its count. */
+    private static boolean locked(Map<String, Attempts> map, String key, long now) {
+        Attempts a = key == null ? null : map.get(key);
+        if (a == null || a.lockedUntil == 0) {
+            return false;
+        }
+        if (now < a.lockedUntil) {
+            return true;
+        }
+        map.remove(key);
+        return false;
+    }
+
+    /**
+     * The key's counter, started afresh if it is missing, its window has passed
+     * or its lock has run out. When the map is full, room is made by evicting
+     * the oldest entry that is not locked; a locked entry goes only if all are locked.
+     */
+    private Attempts counter(Map<String, Attempts> map, String key, long windowMs, long now) {
+        Attempts a = map.get(key);
+        boolean stale = a != null && (a.lockedUntil != 0 ? now >= a.lockedUntil : now - a.windowStart >= windowMs);
+        if (a != null && !stale) {
+            return a;
+        }
+        map.remove(key);
+        if (map.size() >= maxTracked) {
+            Iterator<Attempts> it = map.values().iterator();
+            while (it.hasNext()) {
+                if (it.next().lockedUntil <= now) {
+                    it.remove();
+                    break;
+                }
+            }
+            if (map.size() >= maxTracked) {
+                map.remove(map.keySet().iterator().next());
+            }
+        }
+        a = new Attempts();
+        a.windowStart = now;
+        map.put(key, a);
+        return a;
+    }
+
+    private static void count(Attempts a, int limit, long now) {
+        if (++a.failures >= limit && a.lockedUntil == 0) {
+            a.lockedUntil = now + LOCK_MS;
         }
     }
 
     /**
      * Takes back a reserved attempt that was not a failure. A success also
      * clears the pair's count; an attempt that was never evaluated only
-     * removes its own reservation.
+     * removes its own reservation. The source's attempt budget is not refunded.
      */
-    private void giveBack(String pairKey, String sourceKey, boolean success) {
+    private void giveBack(String name, String sourceKey, boolean success) {
         synchronized (limits) {
             unreserve(sources.get(sourceKey), MAX_SOURCE_FAILURES);
-            if (success && pairKey != null) {
+            if (name == null) {
+                return;
+            }
+            unreserve(names.get(name), MAX_NAME_FAILURES);
+            String pairKey = name + "|" + sourceKey;
+            if (success) {
                 pairs.remove(pairKey);
-            } else if (pairKey != null) {
+            } else {
                 unreserve(pairs.get(pairKey), MAX_FAILURES);
             }
         }
@@ -460,6 +531,22 @@ public final class AuthService {
         if (a != null && a.failures > 0 && --a.failures < limit) {
             a.lockedUntil = 0;
         }
+    }
+
+    /** Frees the source's in-flight slot taken by {@link #reserve}. */
+    private void endFlight(String sourceKey) {
+        synchronized (limits) {
+            inFlight.computeIfPresent(sourceKey, (k, n) -> n > 1 ? n - 1 : null);
+        }
+    }
+
+    /** Limiter key of a client address: the address itself for IPv4, the /64 prefix for IPv6; null is loopback. */
+    private static String sourceKey(InetAddress source) {
+        InetAddress addr = source == null ? InetAddress.getLoopbackAddress() : source;
+        if (addr instanceof Inet6Address) {
+            return Crypto.hex(Arrays.copyOf(addr.getAddress(), 8)) + "/64";
+        }
+        return addr.getHostAddress();
     }
 
     /** Waits briefly for a hashing permit; false means the service is saturated. */
