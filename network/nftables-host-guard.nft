@@ -35,7 +35,10 @@ table inet sc_wan_guard {
 		iifname "sc-wan" oifname "sc-wan" counter accept comment "bridged inside the WAN segment"
 
 		# Cloud profile only (netns-up.sh --publish): the DNATed public
-		# port 8443 and its replies. No such flow exists in the local lab.
+		# port 8443 and its replies. The client address is preserved (no
+		# source NAT), so replies come back through this host, which is
+		# the router's default gateway in that mode. No such flow exists
+		# in the local lab: without a DNAT entry neither rule can match.
 		oifname "sc-wan" ip daddr 10.50.10.2 tcp dport 8443 ct status dnat counter accept comment "published 8443 to banking"
 		iifname "sc-wan" ct state established,related ct status dnat counter accept comment "replies of the published flow"
 

@@ -519,10 +519,31 @@ measurements stay in the local lab (spec section 12).
         network/sandbox-run.sh all hardened
    sudo network/verify-isolation.sh
    ```
-   `--publish` forwards tcp 8443 from the public interface to banking and rewrites the client
-   address to 10.50.0.254. Consequence to state in the report: on the cloud VM the router's
-   per-source limits and banking's per-address token bucket see one source. That is acceptable
-   because this deployment is not load-tested.
+   What `--publish` does, and why. The host translates only the destination (tcp 8443 on the
+   public interface to 10.50.10.2:8443). The client's source address is **kept**: there is no
+   source NAT. A first version rewrote the source to 10.50.0.254; that made every Internet client
+   look like one source, so the router's per-source SYN meter and connection limit and banking's
+   per-address token bucket would have throttled all clients together, and one abusive client
+   could have locked everyone out. To keep the address, three things are added in this mode only:
+   the router gets a default route back through the host (which undoes the translation on the
+   replies); the router's rule set accepts sources outside 10.50.0.0/16 on its WAN side for
+   banking:8443 and nothing else (set `publish_dst` in `nftables-hardened.nft`, filled by the
+   script, empty in the local lab); the host forwards, and its guard table passes only this
+   translated flow and its replies. The design is provider-independent: it needs nothing from the
+   provider but a public address on the VM.
+
+   Limits to state in the report:
+   - The lab still cannot open connections to the Internet (router flow table and host guard),
+     but in this mode the router does have a default route; the guard table is therefore
+     mandatory and `--publish` refuses `--no-host-guard`.
+   - `--publish` is refused with the baseline profile: an undefended service is never exposed.
+   - Clients behind one carrier-grade NAT share an address and so share one per-source budget.
+   - The per-source sets hold 65 536 addresses. If more sources than that are active within a
+     minute, further sources are no longer metered individually and only the global limit
+     (300 new connections/s) applies to them.
+   - IPv4 only; fragmented packets are dropped by the router.
+   - Running `netns-up.sh` again without `--publish` removes the publication (DNAT table, host
+     forwarding switch, router default route); a set-up that fails half-way removes it too.
 4. **Check from your own machine** (the certificate names 10.50.10.2, so the name is kept and
    only the connection is redirected):
    ```
@@ -548,6 +569,9 @@ measurements stay in the local lab (spec section 12).
    the closed ports. These are the "observed risks" of Task 1.B: background scanning starts within
    minutes of a public address being assigned, and the only reachable surface is the TLS API.
    Screenshots **S-61** nmap from outside, **S-62** counters and log counts after 24 h.
+   Also record the per-source evidence that only the cloud mode can give:
+   `sudo ip netns exec sc-router nft list set inet sc_filter wan_syn_meter` lists the real client
+   addresses that were metered.
 7. **Remove.** `sudo network/sandbox-run.sh cleanup; sudo network/netns-down.sh`, then delete the
    VM and its disk, and screenshot the empty instance list (**S-63**).
 
@@ -580,8 +604,17 @@ Verified without root on the development host (2026-12-24):
   table.
 - In the same kind of namespace: the per-source SYN meter and the connection limit dropped the
   excess of a connection burst while another source was served; forged sources, SYN+FIN, NULL and
-  XMAS segments, a bare ACK and IP fragments each incremented their own counter; the `--publish`
-  path delivered a connection from a simulated outside network to banking.
+  XMAS segments, a bare ACK and IP fragments each incremented their own counter.
+- Fail-closed behaviour, in the same rehearsal: a set-up that fails half-way (tc rejects the
+  rate) leaves forwarding off in `sc-router` and the bridge down with the guard loaded; on a
+  first build the guard is loaded before the bridge is created and the rule set before a router
+  link is raised or forwarding is enabled; `sandbox-run.sh` refuses to start a service when
+  `inet sc_filter` is missing; `netns-down.sh` with a foreign port on the bridge keeps the
+  bridge (down, no host address) and the guard table.
+- Publication, against a simulated outside network: banking saw the real client address, a
+  client that opened connections in a loop was limited while a second client was served, the
+  host did not route the outsider to other lab addresses, and a run without `--publish` removed
+  the DNAT table, the router default route and the set element.
 - The complete property list of `sandbox-run.sh` (minus `User=` and `NetworkNamespacePath=`,
   which need root) was applied to a JVM through the user service manager: the unit saw only
   `run/crypto` and `run/pub`, could not write outside its directory, had no capabilities, and

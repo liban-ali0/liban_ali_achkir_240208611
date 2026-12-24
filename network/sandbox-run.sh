@@ -183,10 +183,24 @@ check_cpus() {
   [ "$max" -lt "$n" ] || die "AllowedCPUs=$cpus but this host has CPUs 0-$((n - 1)); set SC_CPUS_<SERVICE> (see the header of $0)"
 }
 
+# No service is started on a network whose router has no rule set: without
+# the table inet sc_filter (policy drop, flow table) the zones are not
+# isolated, and a service must not listen there.
+require_router_rules() {
+  local policy
+  ns_exists "$SC_ROUTER_NS" || die "namespace $SC_ROUTER_NS missing: run network/netns-up.sh first"
+  ip netns exec "$SC_ROUTER_NS" nft list table inet sc_filter >/dev/null 2>&1 \
+    || die "refusing to start: table inet sc_filter is not loaded in $SC_ROUTER_NS (run network/netns-up.sh)"
+  policy=$(ip netns exec "$SC_ROUTER_NS" nft list chain inet sc_filter forward 2>/dev/null | grep -o 'policy [a-z]*' | head -n 1 || true)
+  [ "$policy" = "policy drop" ] \
+    || die "refusing to start: forward chain of $SC_ROUTER_NS has '${policy:-no policy}', expected 'policy drop'"
+}
+
 start_service() {
   local svc=$1 profile=$2 unit=sc-$1 p cpus
   step "start $svc ($profile) in $(svc_ns "$svc") as $(svc_user "$svc")"
   if [ "$DRY_RUN" = 0 ]; then
+    require_router_rules
     [ -d "$P/out/main" ] || die "not built: run ./build.sh as your own user first"
     [ -d "$RUN_DIR/ca" ] || die "no keys: run ./run.sh provision as your own user, then $0 prepare"
     id "$(svc_user "$svc")" >/dev/null 2>&1 || die "user $(svc_user "$svc") missing: run $0 prepare"
@@ -352,6 +366,7 @@ case "$ACTION" in
     { [ "$svc" = probe ] || is_service "$svc"; } || usage
     check_profile "$profile"
     [ ${#CMD[@]} -ge 1 ] || die "exec needs a command after --"
+    [ "$DRY_RUN" = 1 ] || require_router_rules
     build_props "$svc" "$profile"
     opts=(--unit="sc-$svc-exec-$$" --description="SmartCity $svc sandbox, one command" --collect --wait --pipe --quiet)
     for p in "${PROPS[@]}"; do opts+=(--property="$p"); done
@@ -384,9 +399,10 @@ case "$ACTION" in
     ;;
 
   all)
-    need_root; need_tools systemd-run systemctl ip
+    need_root; need_tools systemd-run systemctl ip nft
     profile=${ARGS[1]:-hardened}
     check_profile "$profile"
+    [ "$DRY_RUN" = 1 ] || require_router_rules
     for svc in "${SC_SERVICES[@]}"; do
       start_service "$svc" "$profile"
     done

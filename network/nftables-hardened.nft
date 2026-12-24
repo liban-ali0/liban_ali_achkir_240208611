@@ -62,6 +62,7 @@ define IF_SANDBOX = "rt-sandbox"
 define IF_OT      = "rt-ot"
 define IF_MGMT    = "rt-mgmt"
 
+define NET_LAB     = 10.50.0.0/16
 define NET_WAN     = 10.50.0.0/24
 define NET_DMZ     = 10.50.10.0/24
 define NET_SAFETY  = 10.50.20.0/24
@@ -112,6 +113,17 @@ table inet sc_filter {
 		timeout 1m
 	}
 
+	# Destinations that may be reached from the WAN side by ANY source address.
+	# Empty in the local lab: WAN sources must then be inside 10.50.0.0/24.
+	# "netns-up.sh --publish" (cloud profile) adds exactly one element,
+	# banking . 8443, because the host then forwards Internet clients with
+	# their real addresses, so that the per-source limits of section D and
+	# banking's token bucket see each client separately.
+	set publish_dst {
+		type ipv4_addr . inet_service
+		size 8
+	}
+
 	# ---- Section A: Layer 3, before reassembly (defrag runs at priority -400) ----
 	chain pre_defrag {
 		type filter hook prerouting priority -450; policy accept;
@@ -126,18 +138,23 @@ table inet sc_filter {
 
 		iifname "lo" accept
 
+		tcp flags & (fin | syn) == fin | syn counter jump log_drop_bogus_tcp
+		tcp flags & (syn | rst) == syn | rst counter jump log_drop_bogus_tcp
+		tcp flags & (fin | rst) == fin | rst counter jump log_drop_bogus_tcp
+		tcp flags & (fin | syn | rst | psh | ack | urg) == 0x0 counter jump log_drop_bogus_tcp
+		tcp flags & (fin | psh | urg) == fin | psh | urg counter jump log_drop_bogus_tcp
+
+		# Published destination (cloud profile only, see set publish_dst):
+		# a source outside the lab's own 10.50.0.0/16 may address it (a lab
+		# address arriving from outside stays a forgery); everything else
+		# from outside the WAN subnet is dropped.
+		iifname $IF_WAN ip saddr != $NET_LAB ip daddr . tcp dport @publish_dst counter return comment "published port: Internet sources allowed"
 		iifname $IF_WAN     ip saddr != $NET_WAN     counter jump log_drop_spoof
 		iifname $IF_DMZ     ip saddr != $NET_DMZ     counter jump log_drop_spoof
 		iifname $IF_SAFETY  ip saddr != $NET_SAFETY  counter jump log_drop_spoof
 		iifname $IF_SANDBOX ip saddr != $NET_SANDBOX counter jump log_drop_spoof
 		iifname $IF_OT      ip saddr != $NET_OT      counter jump log_drop_spoof
 		iifname $IF_MGMT    ip saddr != $NET_MGMT    counter jump log_drop_spoof
-
-		tcp flags & (fin | syn) == fin | syn counter jump log_drop_bogus_tcp
-		tcp flags & (syn | rst) == syn | rst counter jump log_drop_bogus_tcp
-		tcp flags & (fin | rst) == fin | rst counter jump log_drop_bogus_tcp
-		tcp flags & (fin | syn | rst | psh | ack | urg) == 0x0 counter jump log_drop_bogus_tcp
-		tcp flags & (fin | psh | urg) == fin | psh | urg counter jump log_drop_bogus_tcp
 
 		# Optional, off: every real TCP stack sends an MSS option in its SYN,
 		# hping3 does not. Enabling this rule stops an hping3 flood here and
@@ -157,6 +174,7 @@ table inet sc_filter {
 		# of a flow is matched here (ct state new); the rest is covered by
 		# the established rule above.
 		iifname $IF_WAN oifname $IF_DMZ ip saddr $NET_WAN ip daddr $BANKING tcp dport 8443 ct state new counter jump wan_8443 comment "F1 WAN -> banking 8443 (resident and merchant API), through the DoS limits"
+		iifname $IF_WAN oifname $IF_DMZ ip saddr != $NET_LAB ip daddr . tcp dport @publish_dst ct state new counter jump wan_8443 comment "F1 published (cloud profile): any source -> banking 8443, same DoS limits; matches nothing while publish_dst is empty"
 		iifname $IF_DMZ oifname $IF_SANDBOX ip saddr $BANKING ip daddr $CRYPTO tcp dport 9100 ct state new counter accept comment "F2 banking -> crypto 9100 (quote / settle)"
 		iifname $IF_DMZ oifname $IF_OT ip saddr $BANKING ip daddr $CITY tcp dport 9443 ct state new counter accept comment "F3 banking -> city 9443 (signed actuation commands)"
 		iifname $IF_SAFETY oifname $IF_OT ip saddr $EMERGENCY ip daddr $CITY tcp dport 9444 ct state new counter accept comment "F4 emergency -> city 9444 (Emergency Override, streetlights)"

@@ -12,6 +12,11 @@
 #               (the Kali VM NIC) is still a port of the bridge.
 #   --dry-run   print every command, change nothing.
 #
+# Fail closed: a published port is closed first, the router stops forwarding
+# before it is removed, and the host guard table is deleted only after the
+# bridge is gone. If the bridge has to stay (a foreign port and no --force),
+# it is set down and loses its host addresses, and the guard table stays.
+#
 # Only objects marked in /run/sc-netns are removed. If that directory is gone
 # (after a reboot the namespaces and the bridge are gone too), objects with
 # the lab's names are removed after a warning. OS users, file ownership and
@@ -20,7 +25,7 @@ set -euo pipefail
 # shellcheck source=network/lib.sh
 source "$(dirname "$0")/lib.sh"
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 FORCE=0
 while [ $# -gt 0 ]; do
@@ -56,18 +61,45 @@ if [ "$busy" = 1 ] && [ "$FORCE" = 0 ] && [ "$DRY_RUN" = 0 ]; then
   die "stop the services first (sudo network/sandbox-run.sh stop all), or pass --force"
 fi
 
-step "2. Cloud publish table and host guard table"
-if nft list table ip sc_publish >/dev/null 2>&1 && ours publish; then
+step "2. Foreign ports on the bridge (checked before anything is removed)"
+# While another device (the Kali VM NIC) is attached, the bridge is not
+# deleted without --force, and then the guard table must stay as well.
+KEEP_BRIDGE=0
+if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
+  ports=$(ip -o link show master "$SC_WAN_BR" 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -vx "$SC_WAN_HOST_IF" | tr '\n' ' ' || true)
+  if [ -n "${ports// /}" ]; then
+    if [ "$FORCE" = 1 ]; then
+      note "foreign port(s) on $SC_WAN_BR: $ports- removed with the bridge (--force)"
+    else
+      KEEP_BRIDGE=1
+      note "WARNING: $SC_WAN_BR still has port(s): $ports(the Kali VM NIC?)."
+      note "The bridge will be kept, set down and stripped of its host addresses; the guard table stays."
+    fi
+  else
+    note "none"
+  fi
+  if ! ours bridge; then
+    KEEP_BRIDGE=1
+    note "$SC_WAN_BR was not created by netns-up.sh: it is kept (set down, lab addresses removed), the guard table stays"
+  fi
+else
+  note "$SC_WAN_BR absent"
+fi
+
+step "3. Cloud publish table (a public port is closed first)"
+if nft list table ip sc_publish >/dev/null 2>&1; then
   run nft delete table ip sc_publish
 fi
 if [ -f "$SC_STATE_DIR/ip_forward.old" ]; then
   run sysctl -qw "net.ipv4.ip_forward=$(cat "$SC_STATE_DIR/ip_forward.old")"
 fi
-if nft list table inet sc_wan_guard >/dev/null 2>&1 && ours host-guard; then
-  run nft delete table inet sc_wan_guard
-fi
 
-step "3. Namespaces (their veth pairs, rule set and qdiscs go with them)"
+step "4. Namespaces (their veth pairs, rule set and qdiscs go with them)"
+# Forwarding is switched off first, so that no packet crosses the router
+# while its namespace and rule set are being taken apart.
+if ns_exists "$SC_ROUTER_NS"; then
+  try ip netns exec "$SC_ROUTER_NS" sysctl -qw net.ipv4.ip_forward=0
+fi
 for ns in "${SC_ALL_NS[@]}"; do
   if ! ns_exists "$ns"; then
     note "$ns absent"
@@ -78,37 +110,43 @@ for ns in "${SC_ALL_NS[@]}"; do
   fi
 done
 
-step "4. WAN bridge $SC_WAN_BR (its addresses and the 10.50.0.0/16 route go with it)"
+step "5. WAN bridge $SC_WAN_BR, then the host guard table"
 if ip link show "$SC_WAN_HOST_IF" >/dev/null 2>&1; then
   run ip link del "$SC_WAN_HOST_IF"     # normally already gone with sc-router
 fi
-if ! ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
-  note "$SC_WAN_BR absent"
-elif ours bridge; then
-  ports=$(ip -o link show master "$SC_WAN_BR" 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -vx "$SC_WAN_HOST_IF" | tr '\n' ' ' || true)
-  if [ -n "${ports// /}" ] && [ "$FORCE" = 0 ]; then
-    note "WARNING: $SC_WAN_BR still has port(s): $ports(the Kali VM NIC?)."
-    note "Bridge kept. Shut the VM down or detach its NIC, then run this script again, or pass --force."
+if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
+  if [ "$KEEP_BRIDGE" = 1 ]; then
+    # Kept, but made useless as a path to the host: down, no host address,
+    # no route. Whatever is still plugged into it reaches nothing.
+    run ip link set "$SC_WAN_BR" down
+    run ip -4 addr flush dev "$SC_WAN_BR"
+    try ip route del "$SC_PREFIX.0.0/16" dev "$SC_WAN_BR"
   else
     run ip link set "$SC_WAN_BR" down
     run ip link del "$SC_WAN_BR"
   fi
-else
-  note "$SC_WAN_BR was not created by netns-up.sh: left alone"
-  try ip route del "$SC_PREFIX.0.0/16" via "$SC_WAN_ROUTER_IP" dev "$SC_WAN_BR"
+fi
+# The guard goes only when the bridge is verifiably gone.
+if ip link show "$SC_WAN_BR" >/dev/null 2>&1 && [ "$DRY_RUN" = 0 ]; then
+  note "bridge $SC_WAN_BR still exists: host guard table inet sc_wan_guard KEPT"
+  note "detach the VM NIC (or shut the VM down) and run this script again, or pass --force"
+elif nft list table inet sc_wan_guard >/dev/null 2>&1 && ours host-guard; then
+  run nft delete table inet sc_wan_guard
+elif [ "$DRY_RUN" = 1 ]; then
+  note "(dry run: the guard table would be deleted only after the bridge is gone)"
 fi
 
-step "5. Host sysctl changed by netns-up.sh"
+step "6. Host sysctl changed by netns-up.sh"
 if [ -f "$SC_STATE_DIR/nf_log_all_netns.old" ]; then
   try sysctl -qw "net.netfilter.nf_log_all_netns=$(cat "$SC_STATE_DIR/nf_log_all_netns.old")"
 else
   note "nothing recorded"
 fi
 
-step "6. State directory"
+step "7. State directory"
 if ip link show "$SC_WAN_BR" >/dev/null 2>&1 && [ "$DRY_RUN" = 0 ]; then
-  note "bridge still present: keeping $SC_STATE_DIR/bridge so that the next run removes it"
-  find "$SC_STATE_DIR" -mindepth 1 ! -name bridge -delete 2>/dev/null || true
+  note "bridge still present: keeping the bridge and host-guard markers so that the next run removes both"
+  find "$SC_STATE_DIR" -mindepth 1 ! -name bridge ! -name host-guard -delete 2>/dev/null || true
 elif [ -d "$SC_STATE_DIR" ]; then
   run rm -rf "$SC_STATE_DIR"
 fi
@@ -117,5 +155,10 @@ step "Done"
 if [ "$DRY_RUN" = 0 ]; then
   left=$(ip netns list 2>/dev/null | awk '{print $1}' | grep '^sc-' | tr '\n' ' ' || true)
   note "namespaces left: ${left:-none}"
-  if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then note "bridge $SC_WAN_BR: still present"; else note "bridge $SC_WAN_BR: removed"; fi
+  if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
+    note "bridge $SC_WAN_BR: still present (down, no host address)"
+    if nft list table inet sc_wan_guard >/dev/null 2>&1; then note "host guard table: kept"; else note "host guard table: ABSENT while the bridge exists (it was never loaded: --no-host-guard?)"; fi
+  else
+    note "bridge $SC_WAN_BR: removed"
+  fi
 fi

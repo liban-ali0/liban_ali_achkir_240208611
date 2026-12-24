@@ -22,7 +22,7 @@ must be filled from the files named beside them, never from an expectation.
 | Bottleneck | 50 Mbit/s egress on the router's OT and Safety interfaces in both profiles (`network/tc-qos.sh`); a veth link has no rate of its own, so without a shaper no queue forms and no scheduling policy can be observed |
 
 The attacker and the legitimate clients are on the same WAN segment and reach the zones only
-through the router. The router has no default route and the host guard table
+through the router. The router has no default route in the local lab and the host guard table
 (`network/nftables-host-guard.nft`) keeps the VM away from the host: nothing in the experiment
 can leave 10.50.0.0/16.
 
@@ -364,8 +364,11 @@ and sandbox units with tcp 8443 published; it is observed, not attacked.
 | SSH login attempts in 24 h (if port 22 was reachable) | _to fill_ |
 | Observation period (UTC) | _to fill_ |
 
-Stated limit of the cloud profile: the published port is translated to the WAN host address, so
-the per-source limits see one source there. Risks observed and how the design answers them:
+Design of the cloud profile: the host translates the destination only and keeps the client's
+source address, so the router's per-source limits and banking's token bucket act per client as in
+the lab. Stated limits: clients behind one carrier-grade NAT share one budget; beyond 65 536
+concurrently tracked sources only the global limit applies; the router has a default route in
+this mode, and the host guard table is what keeps the lab from opening connections outwards. Risks observed and how the design answers them:
 _to fill, one paragraph, from the table above_.
 
 ## 9. Packet Tracer model (Task 1.D)
