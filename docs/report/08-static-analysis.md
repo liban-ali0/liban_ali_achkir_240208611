@@ -197,7 +197,7 @@ Patterns that changed (every other pattern has the same count in both runs):
 The three priority-1 findings that remain are the two fixed-seed `Random` objects of
 `SigBenchmark` and the output path of `DashboardDemo`, all in developer tools (section 3).
 
-Test suite: 449 tests before the fixes, 457 after (43 suites, 0 failed); the eight new ones are the
+Test suite: 449 tests before the fixes, 457 after (43 suites, 0 failed; later work brought the suite to 469 tests in 45 suites); the eight new ones are the
 regression tests named in this file and those of the two loose ends fixed in the same pass (the
 crypto link's keep-warm and `./run.sh cacert`).
 

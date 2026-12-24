@@ -158,9 +158,10 @@ records therefore cost about 4.5 ms of the median payment on this machine's disk
 - A flood spread over many addresses defeats per-address limiting; the global limit then protects
   the back end but refuses legitimate users with the attackers (quantified in section 6.2).
 - Records newer than the last witnessed checkpoint are protected by the hash chain only.
-- The first crypto payment after the sandbox link has been idle in a cold JVM can exceed the
-  100 ms call timeout and fail cleanly with 502 (seen once while testing `AttackClient`; nothing is
-  charged). It does not occur under continuous traffic.
+- The first crypto payment after the sandbox link had been idle in a cold JVM could exceed the
+  100 ms call timeout and fail cleanly with 502 (seen once while testing `AttackClient`; nothing
+  was charged). This was fixed after these runs: the bank now keeps the sandbox link warm
+  (`CryptoClient.keepWarm`), and a payment after 8 s idle committed in a live check.
 
 ## 7.6 Profile switches
 
