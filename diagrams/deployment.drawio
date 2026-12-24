@@ -1,0 +1,165 @@
+<mxfile host="app.diagrams.net" agent="CENG501 diagram generator" version="24.7.17">
+ <diagram id="Deployment-diagram" name="Deployment diagram">
+  <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2360" pageHeight="1680" math="0" shadow="0">
+   <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="wan" value="&lt;b&gt;«device» WAN / public network&lt;/b&gt;&lt;br&gt;host bridge sc-wan, 10.50.0.0/24 (untrusted)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="1">
+     <mxGeometry x="220" y="120" width="460" height="200" as="geometry"/>
+    </mxCell>
+    <mxCell id="wan.proc" value="&lt;b&gt;Resident / merchant client&lt;/b&gt; (browser, LoadClient): HTTPS to 8443&lt;br&gt;&lt;b&gt;Kali Linux VM&lt;/b&gt; (attacker): nmap, hping3 SYN flood, Locust HTTP flood, Burp; attached to sc-wan, pinned to cores 10-11&lt;br&gt;Only banking:8443 is reachable from here." style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="wan">
+     <mxGeometry x="20" y="60" width="420" height="120" as="geometry"/>
+    </mxCell>
+    <mxCell id="dmz" value="&lt;b&gt;«device» DMZ / IT zone&lt;/b&gt;&lt;br&gt;netns sc-dmz, VLAN 10, 10.50.10.0/24" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#DAE8FC;strokeColor=#6C8EBF;" vertex="1" parent="1">
+     <mxGeometry x="220" y="520" width="460" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="dmz.proc" value="&lt;b&gt;«executionEnvironment» JVM: banking&lt;/b&gt;&lt;br&gt;OS user sc-banking, cores 4-7&lt;br&gt;dev address 127.0.10.1&lt;br&gt;listens: &lt;b&gt;8443 HTTPS&lt;/b&gt; (public)&lt;br&gt;H2 database; keys banking-payments, banking-delinquency&lt;br&gt;rate limiter, bounded queue, CryptoClient (100 ms, breaker)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="dmz">
+     <mxGeometry x="20" y="60" width="420" height="160" as="geometry"/>
+    </mxCell>
+    <mxCell id="sandbox" value="&lt;b&gt;«device» Sandbox zone&lt;/b&gt;&lt;br&gt;netns sc-sandbox, VLAN 30, 10.50.30.0/24" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#D5E8D4;strokeColor=#82B366;" vertex="1" parent="1">
+     <mxGeometry x="220" y="1000" width="460" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="sandbox.proc" value="&lt;b&gt;«executionEnvironment» JVM: crypto&lt;/b&gt;&lt;br&gt;OS user sc-crypto, core 8, MemoryMax=256M, CPUQuota=50%&lt;br&gt;dev address 127.0.30.1&lt;br&gt;listens: &lt;b&gt;9100 TLS&lt;/b&gt; (allowed CN banking)&lt;br&gt;CryptoGatewayAdapter over the untrusted provider&lt;br&gt;&lt;b&gt;no signing key, no capability token, no client certificate accepted by city&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="sandbox">
+     <mxGeometry x="20" y="60" width="420" height="160" as="geometry"/>
+    </mxCell>
+    <mxCell id="router" value="&lt;b&gt;«device» Router / firewall&lt;/b&gt;&lt;br&gt;netns sc-router (Packet Tracer: edge router + firewall + L3 switch)" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#FFF2CC;strokeColor=#D6B656;" vertex="1" parent="1">
+     <mxGeometry x="1040" y="540" width="440" height="260" as="geometry"/>
+    </mxCell>
+    <mxCell id="router.proc" value="&lt;b&gt;nftables&lt;/b&gt;: default drop in forward; one accept rule per allowed flow&lt;br&gt;WAN to 8443: SYN rate limit, per-source connection limit, SYN cookies&lt;br&gt;&lt;b&gt;tc prio&lt;/b&gt;: band 0 = 9444, 9543; band 1 = 9443; band 2 = rest&lt;br&gt;baseline profile: same flow table, without the limits and priorities&lt;br&gt;one veth link per zone (grey lines)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="router">
+     <mxGeometry x="20" y="60" width="400" height="180" as="geometry"/>
+    </mxCell>
+    <mxCell id="officer" value="&lt;b&gt;«device» Safety LAN workstation&lt;/b&gt;&lt;br&gt;Public Safety officer client" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="1">
+     <mxGeometry x="1840" y="120" width="460" height="160" as="geometry"/>
+    </mxCell>
+    <mxCell id="officer.proc" value="client certificate &lt;b&gt;officer-01&lt;/b&gt; + officer password&lt;br&gt;requests: LOGIN, OVERRIDE, STREETLIGHT" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="officer">
+     <mxGeometry x="20" y="60" width="420" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="safety" value="&lt;b&gt;«device» Safety zone&lt;/b&gt;&lt;br&gt;netns sc-safety, VLAN 20, 10.50.20.0/24" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#FFE6CC;strokeColor=#D79B00;" vertex="1" parent="1">
+     <mxGeometry x="1840" y="480" width="460" height="220" as="geometry"/>
+    </mxCell>
+    <mxCell id="safety.proc" value="&lt;b&gt;«executionEnvironment» JVM: emergency&lt;/b&gt;&lt;br&gt;OS user sc-emergency, cores 0-3&lt;br&gt;dev address 127.0.20.1&lt;br&gt;listens: &lt;b&gt;9543 mTLS&lt;/b&gt; (allowed CN officer-01)&lt;br&gt;key emergency: EMERGENCY_OVERRIDE, TOGGLE_STREETLIGHT" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="safety">
+     <mxGeometry x="20" y="60" width="420" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="ot" value="&lt;b&gt;«device» OT zone (restricted)&lt;/b&gt;&lt;br&gt;netns sc-ot, VLAN 40, 10.50.40.0/24" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+     <mxGeometry x="1840" y="960" width="460" height="280" as="geometry"/>
+    </mxCell>
+    <mxCell id="ot.proc" value="&lt;b&gt;«executionEnvironment» JVM: city&lt;/b&gt;&lt;br&gt;OS user sc-city, cores 0-3&lt;br&gt;dev address 127.0.40.1&lt;br&gt;listens: &lt;b&gt;9443 mTLS&lt;/b&gt; normal (allowed CN banking)&lt;br&gt;listens: &lt;b&gt;9444 mTLS&lt;/b&gt; priority (allowed CN emergency, monitor)&lt;br&gt;CityController, SecurityGateway, simulated actuators, grid telemetry&lt;br&gt;hash-chained audit log (chattr +a); holds public keys only" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="ot">
+     <mxGeometry x="20" y="60" width="420" height="200" as="geometry"/>
+    </mxCell>
+    <mxCell id="mgmt" value="&lt;b&gt;«device» Management zone&lt;/b&gt;&lt;br&gt;netns sc-mgmt, VLAN 50, 10.50.50.0/24" style="shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=10;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;fontSize=12;container=1;collapsible=0;recursiveResize=0;fillColor=#E1D5E7;strokeColor=#9673A6;" vertex="1" parent="1">
+     <mxGeometry x="1030" y="1380" width="460" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="mgmt.proc" value="&lt;b&gt;«executionEnvironment» JVM: monitor&lt;/b&gt;&lt;br&gt;OS user sc-monitor, core 9&lt;br&gt;dev address 127.0.50.1&lt;br&gt;listens: &lt;b&gt;9700 UDP&lt;/b&gt; metrics and alerts (HMAC-SHA256 per process)&lt;br&gt;listens: &lt;b&gt;9701 TLS&lt;/b&gt; signed audit checkpoints (allowed CN city)&lt;br&gt;MetricCollector, audit witness store, Swing dashboard (--headless: CSV)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFFFFF;strokeColor=#333333;" vertex="1" parent="mgmt">
+     <mxGeometry x="20" y="60" width="420" height="160" as="geometry"/>
+    </mxCell>
+    <mxCell id="title" value="&lt;b&gt;DigiBank / SmartCity IT-OT bridge: UML deployment diagram (netns profile; dev addresses shown per process)&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=16;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+     <mxGeometry x="40" y="20" width="1100" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="legend" value="&lt;b&gt;Legend and rules&lt;/b&gt;&lt;br&gt;Blue solid arrow: allowed TCP flow (TLS 1.3), label = destination port, protocol, payload. Orange thick arrow: priority flow (QoS band 0). Purple dashed arrow: UDP metric datagrams.&lt;br&gt;Grey thick line: veth link zone to router (every inter-zone flow physically crosses the router). Red dashed line with a cross: flow that is explicitly denied.&lt;br&gt;Everything not drawn as an arrow is dropped at the router and refused by the receiver (peer allowlist, client-certificate CN)." style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=8;fontSize=11;fillColor=#FFFFFF;strokeColor=#5F6B7A;" vertex="1" parent="1">
+     <mxGeometry x="800" y="100" width="920" height="130" as="geometry"/>
+    </mxCell>
+    <mxCell id="note.deny" value="&lt;b&gt;No Sandbox to OT flow.&lt;/b&gt;&lt;br&gt;crypto has no permitted route to city (9443, 9444), to emergency (9543) or to monitor:9701. Its only outbound flow is 9700/udp metrics, accepted for crypto.* names only and shown as untrusted.&lt;br&gt;Checked by verify-isolation.sh: TCP connects from sc-sandbox time out." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fontSize=11;fillColor=#FFF5F5;strokeColor=#B85450;fontColor=#7A1F1A;" vertex="1" parent="1">
+     <mxGeometry x="220" y="1420" width="460" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="e1" value="&lt;b&gt;8443/tcp HTTPS&lt;/b&gt; (TLS 1.3)&lt;br&gt;resident and merchant API:&lt;br&gt;login, pay, balance, history (JSON)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#1F5FA8;fontColor=#1F5FA8;strokeWidth=1.5;" edge="1" parent="1" source="wan" target="dmz">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e2" value="&lt;b&gt;9100/tcp TLS&lt;/b&gt;&lt;br&gt;QUOTE / SETTLE requests&lt;br&gt;(replies re-validated by banking)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#1F5FA8;fontColor=#1F5FA8;strokeWidth=1.5;" edge="1" parent="1" source="dmz" target="sandbox">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e3" value="&lt;b&gt;9543/tcp mTLS&lt;/b&gt; (priority)&lt;br&gt;officer requests:&lt;br&gt;LOGIN, OVERRIDE, STREETLIGHT" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#D77A00;fontColor=#9A5700;strokeWidth=3;" edge="1" parent="1" source="officer" target="safety">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e4" value="&lt;b&gt;9444/tcp mTLS&lt;/b&gt; (priority)&lt;br&gt;signed Emergency Override and&lt;br&gt;streetlight commands (Ed25519 envelope)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#D77A00;fontColor=#9A5700;strokeWidth=3;" edge="1" parent="1" source="safety" target="ot">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e5" value="&lt;b&gt;9443/tcp mTLS&lt;/b&gt;&lt;br&gt;signed actuation commands (Ed25519 envelope&lt;br&gt;+ capability token), QUERY_OUTCOME; signed receipts back" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.958333;exitDx=0;exitDy=0;entryX=0;entryY=0.0357143;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#1F5FA8;fontColor=#1F5FA8;strokeWidth=1.5;" edge="1" parent="1" source="dmz" target="ot">
+     <mxGeometry x="0.158" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1010" y="750"/>
+       <mxPoint x="1010" y="970"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e6" value="&lt;b&gt;9444/tcp mTLS&lt;/b&gt; (priority)&lt;br&gt;telemetry reads: GET_TELEMETRY,&lt;br&gt;signed meter readings back" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0416667;exitDx=0;exitDy=0;entryX=0.0217391;entryY=1;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#D77A00;fontColor=#9A5700;strokeWidth=3;" edge="1" parent="1" source="mgmt" target="ot">
+     <mxGeometry x="-0.294" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1850" y="1390"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e7" value="&lt;b&gt;9701/tcp TLS&lt;/b&gt;&lt;br&gt;signed audit checkpoints&lt;br&gt;{idx, headHash, ts, sig}" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.964286;exitDx=0;exitDy=0;entryX=0.978261;entryY=0;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;strokeColor=#1F5FA8;fontColor=#1F5FA8;strokeWidth=1.5;" edge="1" parent="1" source="ot" target="mgmt">
+     <mxGeometry x="-0.294" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1480" y="1230"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e8" value="&lt;b&gt;DENIED: no Sandbox to OT flow&lt;/b&gt;&lt;br&gt;default drop at router; no key, token&lt;br&gt;or accepted certificate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.571429;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=cross;endSize=12;startArrow=none;dashed=1;dashPattern=4 4;strokeColor=#CC0000;fontColor=#CC0000;strokeWidth=2.5;" edge="1" parent="1" source="sandbox" target="ot">
+     <mxGeometry x="-0.7" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e9" value="&lt;b&gt;9700/udp&lt;/b&gt;&lt;br&gt;metric and alert datagrams (HMAC)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.875;exitDx=0;exitDy=0;entryX=0;entryY=0.0416667;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#7B4FA3;fontColor=#7B4FA3;strokeWidth=1.5;" edge="1" parent="1" source="dmz" target="mgmt">
+     <mxGeometry x="-0.683" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1000" y="730"/>
+       <mxPoint x="1000" y="1390"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e10" value="&lt;b&gt;9700/udp&lt;/b&gt; metrics only&lt;br&gt;(crypto.* names, untrusted)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.958333;exitDx=0;exitDy=0;entryX=0;entryY=0.125;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#7B4FA3;fontColor=#7B4FA3;strokeWidth=1.5;" edge="1" parent="1" source="sandbox" target="mgmt">
+     <mxGeometry x="-0.415" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="990" y="1230"/>
+       <mxPoint x="990" y="1410"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e11" value="&lt;b&gt;9700/udp&lt;/b&gt;&lt;br&gt;metric and alert datagrams (HMAC)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.954545;exitDx=0;exitDy=0;entryX=1;entryY=0.125;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#7B4FA3;fontColor=#7B4FA3;strokeWidth=1.5;" edge="1" parent="1" source="safety" target="mgmt">
+     <mxGeometry x="-0.701" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1520" y="690"/>
+       <mxPoint x="1520" y="1410"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e12" value="&lt;b&gt;9700/udp&lt;/b&gt;&lt;br&gt;metric and alert datagrams (HMAC)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0652174;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.208333;entryDx=0;entryDy=0;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endSize=8;dashed=1;strokeColor=#7B4FA3;fontColor=#7B4FA3;strokeWidth=1.5;" edge="1" parent="1" source="ot" target="mgmt">
+     <mxGeometry x="0.333" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1870" y="1430"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e13" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.95;exitDx=0;exitDy=0;entryX=0.0227273;entryY=0;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="wan" target="router">
+     <mxGeometry x="-0.383" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1050" y="310"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e14" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.384615;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="dmz" target="router">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e15" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.0416667;exitDx=0;exitDy=0;entryX=0.0227273;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="sandbox" target="router">
+     <mxGeometry x="-0.362" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1050" y="1010"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e16" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.192308;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="safety" target="router">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e17" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.0217391;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.961538;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="ot" target="router">
+     <mxGeometry x="0.315" relative="1" as="geometry">
+      <Array as="points">
+       <mxPoint x="1850" y="790"/>
+      </Array>
+     </mxGeometry>
+    </mxCell>
+    <mxCell id="e18" value="veth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontSize=10;labelBackgroundColor=#FFFFFF;endArrow=none;strokeColor=#9E9E9E;strokeWidth=3;" edge="1" parent="1" source="mgmt" target="router">
+     <mxGeometry x="0.0" relative="1" as="geometry"/>
+    </mxCell>
+   </root>
+  </mxGraphModel>
+ </diagram>
+</mxfile>
