@@ -113,7 +113,10 @@ Changes: five transient systemd units `sc-monitor`, `sc-city`, `sc-crypto`, `sc-
 `sc-banking` (same classes and arguments as `./run.sh all`, the monitor with `--headless`, plus
 the JVM options of `network/lib.sh`); `chattr +a` on `run/city/audit.log`; a client directory
 `evidence/phase6/raw/wan-client/` owned by you (CA certificate, a trust store, a copy of the demo
-users' passwords, two client profile files). Undo: `sudo network/sandbox-run.sh stop all`,
+users' passwords, two client profile files). The users file is written by the banking service,
+so `wan-client.sh` treats it as untrusted: it refuses a symbolic link, reads the file with
+`sc-banking`'s identity, copies it only if every line is `name password`, and never passes it
+through a shell. Undo: `sudo network/sandbox-run.sh stop all`,
 `sudo network/sandbox-run.sh unseal-audit`, `rm -r evidence/phase6/raw/wan-client`.
 
 Expected from `status`: five lines `active`, each with its own user, its namespace,
@@ -125,9 +128,8 @@ at start with `Operation not permitted` is hitting the system call filter: start
 **Step 7. One request by hand** (your own user; proves the path WAN, router, banking, city).
 
 ```
-eval "$(network/wan-client.sh env)"      # sets B, CA, U, PW
-J='Content-Type: application/json'
-TOKEN=$(curl -s $CA -X POST $B/api/login -H "$J" -d "{\"user\":\"$U\",\"password\":\"$PW\"}" | jq -r .token)
+B=https://10.50.10.2:8443; CA="--cacert evidence/phase6/raw/wan-client/ca.pem"; J='Content-Type: application/json'
+TOKEN=$(network/wan-client.sh login)     # first demo user; "login res007" for another
 curl -s $CA -X POST $B/api/pay -H "$J" -H "Authorization: Bearer $TOKEN" \
      -d '{"service":"EV_CHARGE","target":"charger-07","amount":100,"method":"FIAT"}' | jq .
 ```
@@ -251,6 +253,8 @@ everything stops at T0+150 s. The first 20 s are warm-up and are discarded (spec
    ```
    It prints one line per second and ends with
    `SUMMARY emergency attempts=... ok=... late=... failed=... availability=...%`.
+   The officer's login is taken from `run/emergency/seed-officers.txt` in the same careful way
+   and handed to the unit as a systemd credential, not in the environment or on a command line.
    A probe counts as failed if it is late (over 250 ms from its scheduled time), unanswered,
    answered with an error or with a receipt that is not a fresh `EXECUTED` receipt for the
    command that was sent, or could not be sent.
@@ -760,7 +764,8 @@ Two defects found by the end-to-end rehearsal and fixed in the scripts:
 Not verified (needs root, the VM, or a real desktop):
 
 - `sandbox-run.sh` as root: user creation, `User=`, `NetworkNamespacePath=`, `AllowedCPUs=`,
-  cgroup limits, `chattr +a`, the `probe`, `exec` and `reset-bank` actions, parts D and E of
+  cgroup limits, `chattr +a`, the `probe` (with `LoadCredential=`; the mechanism itself was
+  checked in the user service manager), `exec` and `reset-bank` actions, parts D and E of
   `verify-isolation.sh`, the `--gui` path. The services were rehearsed without these.
 - `attack-run.sh` with the systemd sandbox (rehearsed with `SC_PLAIN=1`), in particular that
   `sc-banking` and `sc-crypto` can read everything their cases need inside the sandbox view.

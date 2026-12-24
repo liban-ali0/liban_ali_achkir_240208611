@@ -42,10 +42,12 @@ import tr.smartcity.common.TlsContexts;
  * faulty emergency service therefore cannot pass off an old receipt as a
  * fresh override.
  *
- * <p>The officer's name and password come from the environment variables
- * {@code PROBE_OFFICER_USER} and {@code PROBE_OFFICER_PASS}; when they are
- * not set, the first line of {@code <runDir>/emergency/seed-officers.txt} is
- * used (readable only where the emergency service's files are). A session
+ * <p>The officer's name and password come from the first line
+ * ({@code user password}) of the file named by the environment variable
+ * {@code PROBE_OFFICER_FILE}; without it, from the environment variables
+ * {@code PROBE_OFFICER_USER} and {@code PROBE_OFFICER_PASS}; when those are
+ * not set either, the first line of {@code <runDir>/emergency/seed-officers.txt}
+ * is used (readable only where the emergency service's files are). A session
  * that expired is renewed by the next call; the call that met the expiry
  * counts as a failure.
  */
@@ -73,12 +75,16 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
         Path run = Path.of(cfg.get("runDir"));
         String u = System.getenv("PROBE_OFFICER_USER");
         String p = System.getenv("PROBE_OFFICER_PASS");
-        if (u == null || p == null) {
-            Path seed = run.resolve("emergency").resolve("seed-officers.txt");
+        // PROBE_OFFICER_FILE names a file whose first line is "user password" (for example a
+        // systemd credential); it wins, so that the password need not be in the environment.
+        String file = System.getenv("PROBE_OFFICER_FILE");
+        if (file != null || u == null || p == null) {
+            Path seed = file != null ? Path.of(file) : run.resolve("emergency").resolve("seed-officers.txt");
             List<String> lines = Files.readAllLines(seed);
             String[] first = lines.isEmpty() ? new String[0] : lines.get(0).trim().split(" ");
             if (first.length != 2) {
-                throw new IOException("no officer credentials: set PROBE_OFFICER_USER and PROBE_OFFICER_PASS");
+                throw new IOException("no officer credentials in " + seed
+                        + ": set PROBE_OFFICER_FILE, or PROBE_OFFICER_USER and PROBE_OFFICER_PASS");
             }
             u = first[0];
             p = first[1];

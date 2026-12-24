@@ -17,11 +17,17 @@
 #                                                                 command-injection-target oversize-body
 # sandbox    in the crypto sandbox (sc-sandbox, user sc-crypto,   crypto-to-city
 #            run/crypto): the provider's code broke out
-# sandbox+   in sc-sandbox as root. The attack uses only          crypto-forged-metrics
-#            run/crypto; root is needed for the auditor's part,
-#            reading run/monitor/metrics.csv to see the rejection
-# auditor    on the host as root: works on a copy of the audit    audit-tamper
-#            log and of the witness directory, never on live data
+# sandbox+   in sc-sandbox as root with every capability but     crypto-forged-metrics
+#            "read any file" removed. The attack uses only
+#            run/crypto; reading run/monitor/metrics.csv to see
+#            the rejection is the auditor's part and needs it
+# auditor    on the host as the user who called sudo, on copies   audit-tamper
+#            of the audit log, the witness directory and the
+#            public keys. Root makes the copies, reading each
+#            file with the identity of its owner
+#
+# Files in run/<service> are written by service users. Root refuses them
+# when they are symbolic links and does not open them itself (lib.sh).
 #
 # Each case prints BLOCKED or NOT BLOCKED with the server's reply and, where
 # the city audited the rejection, the audit index. Exit status 1 if any case
@@ -78,6 +84,25 @@ if [ "$DRY_RUN" = 0 ]; then
   [ -f "$SC_CLIENT_DIR/client.properties" ] || die "no $SC_CLIENT_DIR/client.properties: run sudo network/wan-client.sh setup $PROFILE first"
 fi
 
+# Copies what the audit-tamper case reads into a directory of the calling
+# user: each source is refused if it is a link and read as its owner.
+AUDIT_DIR=$SC_PROJECT/evidence/phase6/raw/auditor
+auditor_copy() {
+  local f
+  as_caller rm -rf "$AUDIT_DIR"
+  as_caller mkdir -p "$AUDIT_DIR/city" "$AUDIT_DIR/monitor/witness" "$AUDIT_DIR/pub" || return 1
+  put() { as_caller sh -c 'umask 077; cat > "$1"' sh "$1"; }
+  ( cat_as_owner run/city/audit.log ) | put "$AUDIT_DIR/city/audit.log" || return 1
+  for f in run/monitor/witness/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "$(basename "$f")" in *[!A-Za-z0-9._-]*) continue;; esac
+    ( cat_as_owner "$f" ) | put "$AUDIT_DIR/monitor/witness/$(basename "$f")" || return 1
+  done
+  for f in run/pub/*.pub; do ( cat_as_owner "$f" ) | put "$AUDIT_DIR/pub/$(basename "$f")" || return 1; done
+  sed -e '/^#/d' -e "s|^runDir=.*|runDir=$AUDIT_DIR|" "$CONF" | put "$AUDIT_DIR/auditor.properties"
+  [ -s "$AUDIT_DIR/city/audit.log" ]
+}
+
 run_case() {
   local c=$1 pos=${POSITION[$1]} cmd
   case "$pos" in
@@ -93,9 +118,26 @@ run_case() {
       if [ "$PLAIN" = 1 ]; then cmd=(ip netns exec sc-sandbox "${JCMD[@]}" --config "$CONF" "$c")
       else cmd=("$SC_NET_DIR/sandbox-run.sh" exec crypto "$PROFILE" -- "${JCMD[@]}" --config "$CONF" "$c"); fi ;;
     sandbox+)
-      cmd=(ip netns exec sc-sandbox "${JCMD[@]}" --config "$CONF" "$c") ;;
+      if [ "$PLAIN" = 1 ]; then cmd=(ip netns exec sc-sandbox "${JCMD[@]}" --config "$CONF" "$c")
+      else
+        if [ "$DRY_RUN" = 0 ]; then
+          for f in run/crypto/metrics.key run/crypto/tls.p12 run/crypto/tls.pass run/crypto/trust.p12 run/monitor/metrics.csv; do
+            [ ! -L "$f" ] || { echo "NO RESULT    $c"; echo "    refusing $f: it is a symbolic link"; FAILED+=("$c"); return 0; }
+          done
+        fi
+        # Still uid 0, but the only capability left is CAP_DAC_READ_SEARCH and none can be regained.
+        cmd=(ip netns exec sc-sandbox setpriv "--bounding-set=-all,+dac_read_search" --inh-caps=-all --no-new-privs --
+             "${JCMD[@]}" --config "$CONF" "$c")
+      fi ;;
     auditor)
-      cmd=("${JCMD[@]}" --config "$CONF" "$c") ;;
+      if [ "$PLAIN" = 1 ]; then cmd=("${JCMD[@]}" --config "$CONF" "$c")
+      else
+        if [ "$DRY_RUN" = 0 ]; then auditor_copy || { echo "NO RESULT    $c"; FAILED+=("$c"); return 0; }; fi
+        cmd=("${JCMD[@]}" --config "$AUDIT_DIR/auditor.properties" "$c")
+        if [ -n "${SUDO_UID:-}" ]; then
+          cmd=(setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$SUDO_UID}" --init-groups --inh-caps=-all --bounding-set=-all -- "${cmd[@]}")
+        fi
+      fi ;;
   esac
   printf '# %-26s position %-9s cmd:' "$c" "$pos"; printf ' %q' "${cmd[@]}" | sed "s|$P/||g"; printf '\n'
   [ "$DRY_RUN" = 1 ] && return 0

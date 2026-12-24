@@ -83,27 +83,33 @@ if [ "$WHAT" = e2e ]; then
 
   echo "################ e2e: a resident on the WAN logs in and pays ################"
   network/wan-client.sh setup hardened >/dev/null
-  eval "$(network/wan-client.sh env)"
-  # shellcheck disable=SC2154,SC2086   # B, CA, U, PW come from the eval above
-  login=$(curl -s -m 10 $CA -X POST "$B/api/login" -H 'Content-Type: application/json' -d "{\"user\":\"$U\",\"password\":\"$PW\"}")
-  token=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("token",""))' "$login" 2>/dev/null || true)
+  B=https://10.50.10.2:8443
+  CA=(--cacert evidence/phase6/raw/wan-client/ca.pem)
+  token=$(network/wan-client.sh login 2>"$T/login.err" || true)
   check "POST /api/login from 10.50.0.254 returns a token" test -n "$token"
-  # shellcheck disable=SC2086
-  pay=$(curl -s -m 10 -w '\n%{http_code}' $CA -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+  pay=$(curl -s -m 10 -w '\n%{http_code}' "${CA[@]}" -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
         -d '{"service":"EV_CHARGE","target":"charger-07","amount":100,"method":"FIAT"}')
   echo "  pay: HTTP $(tail -n 1 <<< "$pay"), $(head -n 1 <<< "$pay" | cut -c1-120)..."
   check "POST /api/pay answers 200" test "$(tail -n 1 <<< "$pay")" = 200
   check "the payment is COMMITTED with an EXECUTED receipt of the city" python3 -c '
 import json, sys
 m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["status"] == "EXECUTED"' "$(head -n 1 <<< "$pay")"
-  # shellcheck disable=SC2086
-  check "without a token the API answers 401" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' $CA "$B/api/balance")" = 401
+  check "wan-client.sh refuses a users file with a line that is not 'name password'" bash -c '
+    f=evidence/phase6/raw/wan-client/banking/seed-users.txt; cp "$f" "$1/users.bak"
+    printf "%s\n" "res001 \$(touch $1/pwned)" > "$f"
+    network/wan-client.sh login >/dev/null 2>&1; rc=$?; cp "$1/users.bak" "$f"
+    [ $rc -ne 0 ] && [ ! -e "$1/pwned" ]' sh "$T"
+  check "wan-client.sh setup refuses a users file that is a symbolic link" bash -c '
+    s=run/banking/seed-users.txt; mv "$s" "$1/seed.real"; ln -s /etc/hostname "$s"
+    network/wan-client.sh setup hardened >"$1/setup-link.out" 2>&1; rc=$?; rm -f "$s"; mv "$1/seed.real" "$s"
+    [ $rc -ne 0 ] && grep -q "symbolic link" "$1/setup-link.out"' sh "$T"
+  network/wan-client.sh setup hardened >/dev/null
+  check "without a token the API answers 401" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' "${CA[@]}" "$B/api/balance")" = 401
 
   echo "################ e2e: every flow the services really use is in the rule set ################"
   # Probe and load first, so that all eight flows have carried real traffic.
   ip netns exec sc-safety "${J[@]}" tr.smartcity.tools.AvailabilityProbe --config "$C" --seconds 4 >/dev/null 2>&1 || true
-  # shellcheck disable=SC2086
-  curl -s -m 10 -o /dev/null $CA -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+  curl -s -m 10 -o /dev/null "${CA[@]}" -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
        -d '{"service":"EV_CHARGE","target":"charger-08","amount":100,"method":"CRYPTO","txRef":"E2Erehearsal'"$(date +%s)"'"}'
   sleep 3
   flows=$(ip netns exec sc-router nft list chain inet sc_filter forward)
@@ -142,6 +148,10 @@ m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["
   SC_PLAIN=1 network/attack-run.sh all hardened > "$T/attack.txt" 2>&1 || true
   grep -E '^(BLOCKED|NOT BLOCKED|NO RESULT|SUMMARY)' "$T/attack.txt" | cut -c1-150
   check "all 19 cases blocked" grep -q '^SUMMARY: 19 of 19 blocked' "$T/attack.txt"
+  # The two cases that need more than one user's files, the way the real run does them:
+  # on copies made file by file, and with every capability but "read" removed.
+  check "audit-tamper on copies read as their owners: BLOCKED" bash -c 'network/attack-run.sh audit-tamper hardened | grep "^BLOCKED " >/dev/null'
+  check "crypto-forged-metrics with reduced capabilities: BLOCKED" bash -c 'network/attack-run.sh crypto-forged-metrics hardened | grep "^BLOCKED " >/dev/null'
 
   echo "################ e2e: teardown ################"
   stop_services

@@ -102,6 +102,51 @@ need_tools() {
   fi
 }
 
+# ---- Files that a service user can write --------------------------------
+# After "sandbox-run.sh prepare" every run/<service> directory belongs to an
+# unprivileged service user. A root script that opens a path in there must
+# assume that the service put it there: it could be a symbolic link to any
+# file root can read, and its content is whatever the service chose. So such
+# a file is (1) refused if it is a link or not a regular file, (2) opened
+# with the identity of its owner, never as root, and (3) parsed strictly
+# before any use; it is never evaluated by a shell.
+
+# cat_as_owner <file>: prints the file, read as the user who owns it.
+cat_as_owner() {
+  local f=$1 uid gid
+  [ ! -L "$f" ] || die "refusing $f: it is a symbolic link"
+  [ -f "$f" ] || die "refusing $f: not a regular file"
+  uid=$(stat -c %u -- "$f"); gid=$(stat -c %g -- "$f")
+  if [ "$uid" = "$(id -u)" ]; then
+    cat -- "$f"
+  else
+    setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --bounding-set=-all -- cat -- "$f"
+  fi
+}
+
+# The only shape a line of seed-users.txt or seed-officers.txt may have:
+# a lower-case name, one space, a password of letters, digits, _ and -.
+SC_CRED_LINE='^[a-z0-9]+ [A-Za-z0-9_-]+$'
+
+# credential_lines <file>: prints the file if EVERY line has that shape, dies otherwise.
+credential_lines() {
+  local text bad
+  text=$(cat_as_owner "$1") || exit 1
+  [ -n "$text" ] || die "$1 is empty"
+  bad=$(grep -cvE "$SC_CRED_LINE" <<< "$text" || true)
+  [ "$bad" = 0 ] || die "$1 has $bad line(s) that are not 'name password' in the expected alphabet: refusing to use it"
+  printf '%s\n' "$text"
+}
+
+# Runs a command as the user who called sudo (as the current user when there is none).
+as_caller() {
+  if [ -n "${SUDO_UID:-}" ] && [ "$(id -u)" = 0 ]; then
+    setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$SUDO_UID}" --init-groups --inh-caps=-all --bounding-set=-all -- "$@"
+  else
+    "$@"
+  fi
+}
+
 ns_exists() { ip netns list 2>/dev/null | awk -v n="$1" '$1 == n {found = 1} END {exit !found}'; }
 
 check_profile() {

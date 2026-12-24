@@ -274,8 +274,12 @@ status_service() {
   fi
 }
 
+# The audit log lives in a directory sc-city can write: never act on a link.
+audit_log_is_file() { [ -f "$RUN_DIR/city/audit.log" ] && [ ! -L "$RUN_DIR/city/audit.log" ]; }
+
 audit_sealed() {
   local attrs
+  audit_log_is_file || return 1
   attrs=$(lsattr "$RUN_DIR/city/audit.log" 2>/dev/null | awk '{print $1}' || true)
   case "$attrs" in *a*) return 0 ;; *) return 1 ;; esac
 }
@@ -298,14 +302,18 @@ case "$ACTION" in
     for svc in "${SC_SERVICES[@]}" probe; do
       d=$RUN_DIR/$(svc_dir "$svc"); u=$(svc_user "$svc")
       run mkdir -p "$d"
-      run chown -R "$u:$u" "$d"
+      # -h: a symbolic link inside is re-owned itself, its target is never touched.
+      # (A second "prepare" runs over a tree its service user can write.)
+      [ ! -L "$d" ] || die "refusing $d: it is a symbolic link"
+      run chown -hR "$u:$u" "$d"
       run chmod 700 "$d"
     done
     [ "$resealed" = 0 ] || run chattr +a "$RUN_DIR/city/audit.log"
     step "4. run/pub (public keys) readable by all; run/ca (offline authority, CA key) root only"
-    run chown -R root:root "$RUN_DIR/pub" "$RUN_DIR/ca"
+    [ ! -L "$RUN_DIR/pub" ] && [ ! -L "$RUN_DIR/ca" ] || die "refusing: run/pub or run/ca is a symbolic link"
+    run chown -hR root:root "$RUN_DIR/pub" "$RUN_DIR/ca"
     run chmod 755 "$RUN_DIR/pub"
-    run find "$RUN_DIR/pub" -type f -exec chmod 644 {} +
+    run find "$RUN_DIR/pub" -xdev -type f -exec chmod 644 {} +
     run chmod 700 "$RUN_DIR/ca"
     step "5. The path down to the project must be searchable for the bind mounts' sources (root resolves them; nothing to change)"
     note "prepared. Start with: sudo $0 all [hardened|baseline]"
@@ -333,7 +341,7 @@ case "$ACTION" in
 
   seal-audit)
     need_root; need_tools chattr lsattr
-    [ "$DRY_RUN" = 1 ] || [ -f "$RUN_DIR/city/audit.log" ] || die "no $RUN_DIR/city/audit.log yet: start the city once first"
+    [ "$DRY_RUN" = 1 ] || audit_log_is_file || die "no regular file $RUN_DIR/city/audit.log (missing, or a symbolic link): start the city once first"
     # Append-only: even the owner (sc-city) can no longer truncate, overwrite,
     # rename or delete the file; only root can clear the flag. The city opens
     # the log with O_APPEND, so it keeps working.
@@ -343,6 +351,7 @@ case "$ACTION" in
 
   unseal-audit)
     need_root; need_tools chattr
+    [ "$DRY_RUN" = 1 ] || audit_log_is_file || die "no regular file $RUN_DIR/city/audit.log"
     run chattr -a "$RUN_DIR/city/audit.log"
     ;;
 
@@ -353,8 +362,11 @@ case "$ACTION" in
     step "2. Clear the append-only flag, give run/ back to its owner"
     if audit_sealed; then run chattr -a "$RUN_DIR/city/audit.log"; fi
     # Owner recorded by prepare; failing that, whoever owns the project directory.
-    owner=$(cat "$RUN_DIR/.sc-owner" 2>/dev/null || stat -c '%u:%g' "$P")
-    run chown -R "$owner" "$RUN_DIR"
+    owner=
+    if [ -f "$RUN_DIR/.sc-owner" ] && [ ! -L "$RUN_DIR/.sc-owner" ]; then owner=$(head -n 1 "$RUN_DIR/.sc-owner"); fi
+    [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]] || owner=$(stat -c '%u:%g' "$P")
+    # -h: links that a service may have left in its directory are re-owned, not followed.
+    run chown -hR "$owner" "$RUN_DIR"
     run chmod 755 "$RUN_DIR/pub"
     run rm -f "$RUN_DIR/.sc-owner"
     if [ "$REMOVE_USERS" = 1 ]; then
@@ -418,9 +430,13 @@ case "$ACTION" in
   probe)
     # The availability probe of spec 8.1, from the officer station. It logs
     # in as an officer, so it needs an officer's credentials: the first line
-    # of run/emergency/seed-officers.txt, which only root and sc-emergency can
-    # read. They are handed to the unit through the environment, by name, so
-    # the password does not appear in a command line.
+    # of run/emergency/seed-officers.txt, which only sc-emergency can read.
+    # The line is read with sc-emergency's identity (the file is refused if
+    # it is a symbolic link), checked for its shape, written to a root-only
+    # file on /run and handed to the unit as a systemd credential
+    # (LoadCredential=). The probe reads it from $CREDENTIALS_DIRECTORY, a
+    # directory only the unit's user can read. The password is therefore in
+    # no command line, no environment and no unit property.
     need_root; need_tools systemd-run
     profile=${ARGS[1]:-hardened}
     check_profile "$profile"
@@ -430,21 +446,29 @@ case "$ACTION" in
     esac
     build_props probe "$profile"
     java=${JAVA:-$(command -v java || true)}
+    cred=$SC_STATE_DIR/probe-officer.$$
     opts=(--unit="sc-probe-$$" --description="SmartCity availability probe ($profile)" --collect --wait --pipe --quiet
-          --setenv=PROBE_OFFICER_USER --setenv=PROBE_OFFICER_PASS)
+          --property="LoadCredential=officer:$cred")
     for p in "${PROPS[@]}"; do opts+=(--property="$p"); done
-    cmd=("$java" -Xmx256m "${SC_JVM_OPTS[@]}" -cp "out/main:$(cd "$P" && find lib -maxdepth 1 -name 'h2-*.jar' | sort | head -n 1)"
+    # The small shell only points the probe at the credential and is replaced by the JVM.
+    # shellcheck disable=SC2016   # expanded by that shell inside the unit, not here
+    cmd=(/bin/sh -c 'PROBE_OFFICER_FILE="$CREDENTIALS_DIRECTORY/officer" exec "$@"' sh
+         "$java" -Xmx256m "${SC_JVM_OPTS[@]}" -cp "out/main:$(cd "$P" && find lib -maxdepth 1 -name 'h2-*.jar' | sort | head -n 1)"
          tr.smartcity.tools.AvailabilityProbe --config "$(config_for "$profile")" "${CMD[@]}")
     if [ "$DRY_RUN" = 1 ]; then
-      note "PROBE_OFFICER_USER and PROBE_OFFICER_PASS are read from the first line of run/emergency/seed-officers.txt"
+      note "the first line of run/emergency/seed-officers.txt goes, checked, into the root-only file $cred"
       run systemd-run "${opts[@]}" -- "${cmd[@]}"
     else
+      need_tools setpriv stat
       require_router_rules
       seed=$RUN_DIR/emergency/seed-officers.txt
-      [ -r "$seed" ] || die "no $seed: start the emergency service once (it writes the file at its first start)"
-      read -r PROBE_OFFICER_USER PROBE_OFFICER_PASS _ < "$seed" || true
-      [ -n "${PROBE_OFFICER_PASS:-}" ] || die "$seed has no 'user password' line"
-      export PROBE_OFFICER_USER PROBE_OFFICER_PASS
+      [ -e "$seed" ] || [ -L "$seed" ] || die "no $seed: start the emergency service once (it writes the file at its first start)"
+      line=$(credential_lines "$seed" | head -n 1) || exit 1
+      [[ "$line" =~ $SC_CRED_LINE ]] || die "$seed: no usable 'user password' line"
+      [ -d "$SC_STATE_DIR" ] && [ ! -L "$SC_STATE_DIR" ] || die "$SC_STATE_DIR missing: run network/netns-up.sh"
+      trap 'rm -f "$cred"' EXIT
+      ( umask 077; printf '%s\n' "$line" > "$cred" )
+      unset line
       systemd-run "${opts[@]}" -- "${cmd[@]}"
     fi
     ;;
