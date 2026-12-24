@@ -228,8 +228,9 @@ public final class PaymentService {
 
     /**
      * Sets how many crypto-funded actuations (EV charging and transit paid
-     * with CRYPTO) one user may claim in any hour; 0 means no limit, which is
-     * the default. The bank cannot check a crypto transfer itself: it trusts
+     * with CRYPTO) one user may claim in any hour; 0 means no limit. A new
+     * service has no limit until this is called; BankingMain always calls it
+     * (5 unless the profile says otherwise). The bank cannot check a crypto transfer itself: it trusts
      * the provider's CONFIRMED, so a provider that confirms anything gives a
      * logged-in resident free actuations. The limit does not prevent that; it
      * bounds how many of them one account gets per hour. The next request

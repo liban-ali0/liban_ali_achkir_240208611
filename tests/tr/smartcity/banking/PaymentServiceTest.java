@@ -1,5 +1,7 @@
 package tr.smartcity.banking;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PrivateKey;
@@ -18,6 +20,7 @@ import tr.smartcity.banking.PaymentService.Decision;
 import tr.smartcity.banking.PaymentService.PayRequest;
 import tr.smartcity.city.CityController;
 import tr.smartcity.city.CityMain;
+import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
 import tr.smartcity.common.Envelope;
 import tr.smartcity.common.Receipt;
@@ -570,6 +573,45 @@ public final class PaymentServiceTest implements Suite {
                             bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-14", 100, "txlimit000" + i)).state());
                 }
                 T.throwsEx(IllegalArgumentException.class, () -> bank.payments.setCryptoActuationLimit(-1));
+            }
+        });
+
+        t.test("crypto: every shipped profile sets the limit to 5, and with it the 6th actuation in an hour is 429", () -> {
+            for (String profile : List.of("hardened", "baseline", "netns", "netns-baseline")) {
+                Config cfg = Config.load(Path.of("config", profile + ".properties"));
+                ByteArrayOutputStream warnings = new ByteArrayOutputStream();
+                T.eq(5, BankingMain.cryptoLimit(cfg, new PrintStream(warnings)));
+                T.eq("", warnings.toString());
+            }
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                bank.payments.setCryptoActuationLimit(BankingMain.cryptoLimit(
+                        Config.load(Path.of("config", "hardened.properties")), System.err));
+                Session s = BankFixture.user(bank.db, "res070", "RESIDENT", "", 1_000);
+                for (int i = 1; i <= 5; i++) {
+                    T.eq("COMMITTED",
+                            bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-15", 100, "txprofile0" + i)).state());
+                }
+                long actuations = CITY.actuations("charger-15");
+                PaymentException e = T.throwsEx(PaymentException.class,
+                        () -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-15", 100, "txprofile06")));
+                T.eq(429, e.status());
+                T.eq("crypto_limit_reached", e.code());
+                T.eq(actuations, CITY.actuations("charger-15"));
+            }
+        });
+
+        t.test("crypto: a missing limit key means 5, 0 is honoured with a warning, anything else stops the start", () -> {
+            ByteArrayOutputStream warnings = new ByteArrayOutputStream();
+            PrintStream warn = new PrintStream(warnings);
+            T.eq(5, BankingMain.cryptoLimit(Config.of(Map.of()), warn));
+            T.eq(12, BankingMain.cryptoLimit(Config.of(Map.of("banking.crypto.maxPerHour", "12")), warn));
+            T.eq("", warnings.toString());
+            T.eq(0, BankingMain.cryptoLimit(Config.of(Map.of("banking.crypto.maxPerHour", "0")), warn));
+            T.check(warnings.toString().contains("WARNING") && warnings.toString().contains("is OFF"),
+                    warnings.toString());
+            for (String bad : List.of("-1", "many", "")) {
+                T.throwsEx(IllegalArgumentException.class,
+                        () -> BankingMain.cryptoLimit(Config.of(Map.of("banking.crypto.maxPerHour", bad)), warn));
             }
         });
     }
