@@ -74,7 +74,7 @@ public final class ProvisionTest implements Suite {
         t.test("provision: each directory holds exactly its files, all mode 0600", () -> {
             Set<String> tls = Set.of("tls.p12", "tls.pass", "trust.p12");
             expectFiles(run.resolve("ca"), Set.of("ca.p12", "ca.pass", "authority.key"));
-            expectFiles(run.resolve("officer"), tls);
+            expectFiles(run.resolve("officer"), with(tls, "metrics.key"));
             expectFiles(run.resolve("crypto"), with(tls, "metrics.key"));
             expectFiles(run.resolve("banking"), with(tls, "metrics.key", "banking-payments.key",
                     "banking-delinquency.key", "cap-banking-payments.token", "cap-banking-delinquency.token"));
@@ -82,8 +82,8 @@ public final class ProvisionTest implements Suite {
             expectFiles(run.resolve("city"), with(tls, "metrics.key", "city-receipt.key", "city-audit.key"));
             expectFiles(run.resolve("monitor"), with(tls, "metrics.key", "monitor.key", "witness.key",
                     "cap-monitor.token", "metrics-keys"));
-            expectFiles(run.resolve("monitor/metrics-keys"), SERVICES.stream().map(s -> s + ".key")
-                    .collect(Collectors.toSet()));
+            expectFiles(run.resolve("monitor/metrics-keys"), Stream.concat(SERVICES.stream(), Stream.of("probe"))
+                    .map(s -> s + ".key").collect(Collectors.toSet()));
             T.eq(new TreeSet<>(Set.of("authority.pub", "banking-payments.pub", "banking-delinquency.pub",
                     "emergency.pub", "monitor.pub", "witness.pub", "city-receipt.pub", "city-audit.pub")),
                     names(run.resolve("pub")));
@@ -221,7 +221,12 @@ public final class ProvisionTest implements Suite {
                 T.eq(key, Files.readString(run.resolve("monitor/metrics-keys").resolve(svc + ".key")));
                 distinct.add(key);
             }
-            T.eq(SERVICES.size(), distinct.size());
+            // The availability probe reports as "probe" with the key kept at the officer's station.
+            String probe = Files.readString(run.resolve("officer/metrics.key"));
+            T.eq(32, Crypto.unb64(probe.trim()).length);
+            T.eq(probe, Files.readString(run.resolve("monitor/metrics-keys/probe.key")));
+            distinct.add(probe);
+            T.eq(SERVICES.size() + 1, distinct.size());
         });
 
         t.test("provision: refuses to overwrite an existing run directory", () -> {
@@ -276,7 +281,7 @@ public final class ProvisionTest implements Suite {
                     Map.entry("city.priority.port", "9444"),
                     Map.entry("emergency.host", "127.0.20.1"), Map.entry("emergency.port", "9543"),
                     Map.entry("monitor.host", "127.0.50.1"), Map.entry("monitor.metrics.port", "9700"),
-                    Map.entry("monitor.checkpoint.port", "9701"),
+                    Map.entry("monitor.checkpoint.port", "9701"), Map.entry("probe.host", "127.0.20.9"),
                     Map.entry("city.normal.workers", "8"), Map.entry("city.normal.queue", "64"),
                     Map.entry("city.priority.workers", "4"), Map.entry("city.priority.queue", "32"),
                     Map.entry("banking.workers", "16"), Map.entry("banking.queue", "128"),

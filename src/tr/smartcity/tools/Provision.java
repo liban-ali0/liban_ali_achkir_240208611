@@ -32,8 +32,9 @@ import tr.smartcity.common.Crypto;
  * pub/       authority.pub and one keyId.pub per Ed25519 identity
  * SERVICE/   tls.p12 tls.pass trust.p12 metrics.key, plus for each of its
  *            identities keyId.key and, if it has scopes, cap-keyId.token
- * monitor/metrics-keys/   SERVICE.key, a copy of every service's metrics key
- * officer/   tls.p12 tls.pass trust.p12              (client certificate officer-01)
+ * monitor/metrics-keys/   SERVICE.key, a copy of every service's metrics key, and probe.key
+ * officer/   tls.p12 tls.pass trust.p12 metrics.key  (client certificate officer-01; the
+ *            metrics key is the one the availability probe reports with, as process "probe")
  * </pre>
  * {@code tls.pass} is the random password of both stores in its directory;
  * {@code trust.p12} holds only the CA certificate. The crypto sandbox gets
@@ -77,6 +78,8 @@ public final class Provision {
             new Identity("city-audit", "city", List.of()));
 
     private static final String OFFICER = "officer-01";
+    /** Process name under which the availability probe reports its metrics. */
+    private static final String PROBE = "probe";
 
     private Provision() {
     }
@@ -222,12 +225,19 @@ public final class Provision {
     private static void metricsKeys(Path runDir) throws IOException {
         Path copies = privateDir(runDir.resolve("monitor").resolve("metrics-keys"));
         for (Service s : SERVICES) {
-            byte[] key = new byte[32];
-            RANDOM.nextBytes(key);
-            String line = Crypto.b64(key) + "\n";
-            writeSecret(runDir.resolve(s.name()).resolve("metrics.key"), line);
-            writeSecret(copies.resolve(s.name() + ".key"), line);
+            metricsKey(runDir.resolve(s.name()), copies, s.name());
         }
+        // The availability probe runs at the officer's station and reports as the process "probe".
+        metricsKey(runDir.resolve("officer"), copies, PROBE);
+    }
+
+    /** Writes a fresh HMAC key to {@code owner/metrics.key} and its copy for the collector. */
+    private static void metricsKey(Path owner, Path copies, String proc) throws IOException {
+        byte[] key = new byte[32];
+        RANDOM.nextBytes(key);
+        String line = Crypto.b64(key) + "\n";
+        writeSecret(owner.resolve("metrics.key"), line);
+        writeSecret(copies.resolve(proc + ".key"), line);
     }
 
     // ---- files ----

@@ -366,7 +366,8 @@ public final class CryptoFailureTest implements Suite {
 
         t.test("source scan: the crypto package cannot reach OT code, signing or private keys", () -> {
             // Built from pieces so this test file would pass its own scan.
-            Pattern forbidden = Pattern.compile("tr\\.smartcity\\.(?!common\\b|crypto\\b)\\w+"
+            // The one class allowed from outside is the metrics emitter, which itself uses only common code.
+            Pattern forbidden = Pattern.compile("tr\\.smartcity\\.(?!common\\b|crypto\\b|monitoring\\.MetricEmitter\\b)\\w+"
                     + "|\\bCrypto\\s*\\.|\\b(KeyRegistry|CapabilityToken|Envelope|Receipt)\\b"
                     + "|\\b(PrivateKey|KeyFactory|Signature|PKCS8EncodedKeySpec|KeyPairGenerator)\\b"
                     + "|\\b(ProcessBuilder|Runtime\\s*\\.\\s*getRuntime)\\b");
@@ -384,7 +385,8 @@ public final class CryptoFailureTest implements Suite {
             }
             // The scan itself must be able to find what it forbids.
             for (String hit : List.of("import tr.smartcity." + "city.CityController;", "tr.smartcity." + "gateway.X",
-                    "tr.smartcity." + "audit.AuditLog", "Crypto" + ".sign(key, data)", "Crypto" + ".loadPrivate(p)",
+                    "tr.smartcity." + "audit.AuditLog", "tr.smartcity." + "monitoring.SecurityEventBus",
+                    "Crypto" + ".sign(key, data)", "Crypto" + ".loadPrivate(p)",
                     "java.security." + "PrivateKey")) {
                 T.check(forbidden.matcher(hit).find(), "scan misses: " + hit);
             }

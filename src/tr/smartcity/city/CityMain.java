@@ -13,7 +13,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -22,11 +24,14 @@ import javax.net.ssl.SSLContext;
 
 import tr.smartcity.audit.AuditLog;
 import tr.smartcity.audit.Checkpoint;
+import tr.smartcity.audit.WitnessClient;
 import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
 import tr.smartcity.common.KeyRegistry;
+import tr.smartcity.common.LineClient;
 import tr.smartcity.common.LineHandler;
 import tr.smartcity.common.LineServer;
+import tr.smartcity.common.PeerInfo;
 import tr.smartcity.common.Receipt;
 import tr.smartcity.common.TlsContexts;
 import tr.smartcity.gateway.EmergencyCommandProcessor;
@@ -36,6 +41,12 @@ import tr.smartcity.gateway.RejectionListener;
 import tr.smartcity.gateway.ReplayGuard;
 import tr.smartcity.gateway.SecureCommandProcessor;
 import tr.smartcity.gateway.SecurityGateway;
+import tr.smartcity.monitoring.AlertObserver;
+import tr.smartcity.monitoring.AuditObserver;
+import tr.smartcity.monitoring.MetricEmitter;
+import tr.smartcity.monitoring.MetricsObserver;
+import tr.smartcity.monitoring.SecurityEvent;
+import tr.smartcity.monitoring.SecurityEventBus;
 
 /**
  * The {@code city} process: the OT side of the bridge. It wires the security
@@ -54,17 +65,36 @@ import tr.smartcity.gateway.SecurityGateway;
  * answers BUSY to either listener, and priority audit records queue like
  * normal ones. All security checks are unchanged. A missing key means true.
  *
+ * <p>Monitoring, when {@code monitor.host} is configured: signed audit
+ * checkpoints go to the monitor's witness through a {@link WitnessClient},
+ * and a {@link MetricEmitter} bound to the city's own address reports the
+ * timing {@code cmd.latency} (queue wait included when the split is off),
+ * the counter {@code cmd.ok}, one counter {@code reject.<reason>} per
+ * {@link Reason}, and the gauges {@code audit.lastIdx},
+ * {@code queue.depth.normal} and {@code queue.depth.priority}. Refused
+ * commands reach the monitor through a {@link SecurityEventBus} (Observer
+ * pattern) with a {@link MetricsObserver}, an {@link AlertObserver} and an
+ * {@link AuditObserver}. None of this can block or fail a command: with the
+ * monitor down the city runs the same. Without {@code monitor.host} nothing
+ * is sent and checkpoints are kept locally.
+ *
  * <p>Files, all under {@code <runDir>/city/}: {@code audit.log},
  * {@code outcomes.log}, {@code replay-normal.state},
- * {@code replay-priority.state} and, until the witness service takes over,
+ * {@code replay-priority.state} and, when no monitor is configured,
  * {@code witness-local/checkpoints.log}.
  */
 public final class CityMain {
+    /** Process name in metrics and security events. */
+    public static final String PROC = "city";
+
     private static final String BUSY_ID = "0".repeat(64);
+    /** How an executed command (or telemetry read) shows in the reply line; its other fields cannot contain it. */
+    private static final String EXECUTED_MARK = "\"status\":\"" + SecureCommandProcessor.EXECUTED + "\"";
 
     private final Config cfg;
     private final Path cityDir;
     private volatile Consumer<Checkpoint> checkpointSink;
+    private volatile boolean sinkReplaced;
     private volatile RejectionListener rejectionListener = (processor, reason, detail, peer) -> { };
 
     private AuditLog audit;
@@ -75,6 +105,12 @@ public final class CityMain {
     private LineServer priority;
     /** The one pool both listeners share when the priority split is off; null otherwise. */
     private ThreadPoolExecutor sharedPool;
+    private MetricEmitter emitter;
+    private SecurityEventBus bus;
+    /** The link to the monitor's witness; null while checkpoints go to another sink. */
+    private WitnessClient witness;
+    private ScheduledExecutorService sampler;
+    private long refusedSeen; // sampler thread only
 
     /** Creates the service from a profile; nothing is opened until {@link #start}. */
     public CityMain(Config cfg) {
@@ -129,6 +165,16 @@ public final class CityMain {
             char[] pass = Files.readString(cityDir.resolve("tls.pass")).trim().toCharArray();
             SSLContext tls = TlsContexts.server(cityDir.resolve("tls.p12"), pass, cityDir.resolve("trust.p12"), pass);
 
+            emitter = MetricEmitter.forService(cfg, PROC, cityDir.resolve("metrics.key"));
+            String monitorHost = cfg.get("monitor.host", null);
+            if (monitorHost != null && !sinkReplaced) {
+                // Leaves from the city's own address, the only one the witness serves. Only queues: never blocks.
+                witness = new WitnessClient(new LineClient(
+                        TlsContexts.client(cityDir.resolve("tls.p12"), pass, cityDir.resolve("trust.p12"), pass),
+                        new InetSocketAddress(host(), 0), new InetSocketAddress(InetAddress.getByName(monitorHost),
+                                cfg.getInt("monitor.checkpoint.port")), 1000));
+                checkpointSink = witness;
+            }
             // The sink is read on every checkpoint, so it can be replaced while running.
             audit = new AuditLog(cityDir.resolve("audit.log"), Crypto.loadPrivate(cityDir.resolve("city-audit.key")),
                     cfg.getInt("audit.checkpointRecords"), cfg.getInt("audit.checkpointMs"),
@@ -141,16 +187,23 @@ public final class CityMain {
                     addresses("city.normal.allowedPeers"), outcomes);
             EmergencyCommandProcessor emergency = new EmergencyCommandProcessor(priorityReplay, audit, receiptKey,
                     addresses("city.priority.allowedPeers"));
-            // Read the listener field on every event, so it can be replaced while running.
-            payment.setRejectionListener((p, reason, detail, peer) -> rejectionListener.onRejected(p, reason, detail, peer));
-            emergency.setRejectionListener((p, reason, detail, peer) -> rejectionListener.onRejected(p, reason, detail, peer));
+            // Observer pattern: refused commands are published once and each observer does its part.
+            // The gateway audits its rejections itself, so the audit observer records the other events only.
+            bus = new SecurityEventBus();
+            bus.subscribe(new MetricsObserver(emitter));
+            bus.subscribe(new AlertObserver(emitter));
+            bus.subscribe(new AuditObserver(audit, false));
+            RejectionListener bridge = this::onRejected;
+            payment.setRejectionListener(bridge);
+            emergency.setRejectionListener(bridge);
 
             String busy = busyReply(receiptKey);
             if (prioritySplit()) {
-                normal = listener("normal", tls, Set.of("banking"), busy, payment::process,
+                normal = listener("normal", tls, Set.of("banking"), busy, measured(payment::process),
                         cfg.getInt("city.normal.workers"), cfg.getInt("city.normal.queue"));
-                priority = listener("priority", tls, Set.of("emergency", "monitor"), busy, emergency::process,
-                        cfg.getInt("city.priority.workers"), cfg.getInt("city.priority.queue"));
+                priority = listener("priority", tls, Set.of("emergency", "monitor"), busy,
+                        measured(emergency::process), cfg.getInt("city.priority.workers"),
+                        cfg.getInt("city.priority.queue"));
             } else {
                 // No split: the listener threads only hold connections (enough of them to fill the
                 // shared queue); every command is run by the shared pool, in arrival order.
@@ -163,21 +216,34 @@ public final class CityMain {
                             return t;
                         });
                 emergency.setAuditPriority(false);
-                normal = listener("normal", tls, Set.of("banking"), busy, shared(payment::process, busy),
+                normal = listener("normal", tls, Set.of("banking"), busy, measured(shared(payment::process, busy)),
                         workers + queue, queue);
                 priority = listener("priority", tls, Set.of("emergency", "monitor"), busy,
-                        shared(emergency::process, busy), workers + queue, queue);
+                        measured(shared(emergency::process, busy)), workers + queue, queue);
             }
             normal.start();
             priority.start();
+            sampler = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "city-metrics-sampler");
+                t.setDaemon(true);
+                return t;
+            });
+            sampler.scheduleAtFixedRate(this::sample, 0, 1, TimeUnit.SECONDS);
         } catch (IOException | GeneralSecurityException | RuntimeException e) {
             stop();
             throw e;
         }
     }
 
-    /** Stops both listeners, saves replay state and closes the audit log (which emits a last checkpoint). */
+    /**
+     * Stops both listeners, saves replay state and closes the audit log
+     * (which emits a last checkpoint), then gives the witness link a few
+     * seconds to deliver what is queued and sends a last metrics report.
+     */
     public synchronized void stop() {
+        if (sampler != null) {
+            sampler.shutdownNow();
+        }
         if (normal != null) {
             normal.stop();
         }
@@ -196,20 +262,35 @@ public final class CityMain {
                 System.err.println("city: cannot save replay state: " + e);
             }
         }
+        if (bus != null) {
+            bus.close(); // delivers what is queued while the audit log is still open
+        }
         if (audit != null) {
             audit.close();
         }
         if (outcomes != null) {
             outcomes.close();
         }
+        if (witness != null) {
+            try {
+                witness.close();
+            } catch (IllegalStateException e) {
+                System.err.println("city: " + e.getMessage());
+            }
+        }
+        if (emitter != null) {
+            emitter.close();
+        }
     }
 
     /**
-     * Replaces where signed audit checkpoints go (default: appended to
+     * Replaces where signed audit checkpoints go (default: the monitor's
+     * witness if {@code monitor.host} is configured, else appended to
      * {@code <runDir>/city/witness-local/}). The sink runs on the audit
      * writer thread and must return quickly. May be called at any time.
      */
     public void setCheckpointSink(Consumer<Checkpoint> sink) {
+        this.sinkReplaced = true;
         this.checkpointSink = sink;
     }
 
@@ -263,6 +344,49 @@ public final class CityMain {
                 System.currentTimeMillis(), receiptKey).toJson();
     }
 
+    /**
+     * Bridge from the gateway's hook to the event bus and the hook set by
+     * {@link #setRejectionListener}. Runs on a command's worker thread: it
+     * only queues the event.
+     */
+    private void onRejected(String processor, Reason reason, String detail, PeerInfo peer) {
+        String from = peer == null || peer.address() == null ? "?" : peer.address().getHostAddress();
+        bus.publish(SecurityEvent.rejected(PROC, reason, processor + ": " + detail + " (from " + from + ")"));
+        rejectionListener.onRejected(processor, reason, detail, peer);
+    }
+
+    /** Wraps a listener's handler so that every command is timed and executed ones are counted. */
+    private LineHandler measured(LineHandler handler) {
+        MetricEmitter metrics = emitter;
+        return (line, peer) -> {
+            long start = System.nanoTime();
+            String reply = handler.handle(line, peer);
+            metrics.timing("cmd.latency", (System.nanoTime() - start) / 1000);
+            if (reply != null && reply.contains(EXECUTED_MARK)) {
+                metrics.count("cmd.ok");
+            }
+            return reply;
+        };
+    }
+
+    /** Once a second: sets the gauges and reports checkpoints the witness refused for good. */
+    private void sample() {
+        try {
+            emitter.gauge("audit.lastIdx", audit.lastIdx());
+            emitter.gauge("queue.depth.normal",
+                    normal.queued() + (sharedPool == null ? 0 : sharedPool.getQueue().size()));
+            emitter.gauge("queue.depth.priority", priority.queued());
+            long refused = witness == null ? 0 : witness.refused();
+            if (refused > refusedSeen) {
+                bus.publish(SecurityEvent.of(PROC, SecurityEvent.ALERT, "the witness refused "
+                        + (refused - refusedSeen) + " audit checkpoint(s): the log no longer matches what it holds"));
+                refusedSeen = refused;
+            }
+        } catch (RuntimeException e) {
+            // stopping, or a figure is not available this second: the next run tries again
+        }
+    }
+
     private ReplayGuard replayGuard(String file, long startMs) {
         return new ReplayGuard(cityDir.resolve(file), cfg.getInt("replay.windowMs"), cfg.getInt("replay.seqWindow"),
                 startMs);
@@ -290,6 +414,7 @@ public final class CityMain {
             try {
                 return pool.submit(() -> handler.handle(line, peer)).get();
             } catch (RejectedExecutionException e) {
+                emitter.count("reject.busy");
                 return busy;
             } catch (ExecutionException e) {
                 return null; // cannot happen (process never throws); drop the connection if it does

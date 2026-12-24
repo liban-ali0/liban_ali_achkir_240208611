@@ -67,8 +67,8 @@ public final class AuditLog implements AutoCloseable {
     private final Consumer<Checkpoint> sink;
     private final Thread writer;
 
-    // Chain state below is touched by the writer thread only.
-    private long count;
+    // Chain state below is touched by the writer thread only (count is also read by lastIdx()).
+    private volatile long count;
     private String head;
     private long checkpointedCount;
     private long lastCheckpointNanos = System.nanoTime(); // last checkpoint or failed attempt
@@ -140,6 +140,11 @@ public final class AuditLog implements AutoCloseable {
         } catch (ExecutionException e) {
             throw new IllegalStateException("audit append failed", e.getCause());
         }
+    }
+
+    /** Index of the last record written, or -1 while the log is empty; a figure for metrics. */
+    public long lastIdx() {
+        return count - 1;
     }
 
     /** Number of records waiting for the writer (both queues); a load figure for metrics and tests. */
