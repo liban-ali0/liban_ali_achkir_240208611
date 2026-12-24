@@ -233,7 +233,7 @@ public final class CollectorAuthTest implements Suite {
             c.handle(r, r.length, LO, now + 2000);
             T.eq(0.0, c.current(now + 2000).proc("banking").rates().get("pay.ok"));
         });
-        t.test("only the last 100 alerts of a process are kept, details capped, and the snapshot is immutable", () -> {
+        t.test("only the last 50 genuine alerts of a process are kept, details capped, and the snapshot is immutable", () -> {
             MetricCollector c = collector();
             long now = 9_000_000L;
             for (int i = 1; i <= 250; i++) {
@@ -243,11 +243,12 @@ public final class CollectorAuthTest implements Suite {
                 c.handle(d, d.length, LO, at);
             }
             MetricCollector.Snapshot snap = c.current(now + 25_000);
-            T.eq(100, snap.alerts().size());
-            T.check(snap.alerts().get(0).detail().startsWith("#151 "), "oldest kept is #151");
-            T.check(snap.alerts().get(99).detail().startsWith("#250 "), "newest is #250");
+            T.eq(50, snap.alerts().size());
+            T.check(snap.alerts().get(0).detail().startsWith("#201 "), "oldest kept is #201");
+            T.check(snap.alerts().get(49).detail().startsWith("#250 "), "newest is #250");
             T.eq(200, snap.alerts().get(0).detail().length());
-            T.eq(now + 15_100, snap.alerts().get(0).time());
+            T.eq(now + 20_100, snap.alerts().get(0).time());
+            T.check(!snap.alerts().get(0).coalesced(), "genuine alert");
             T.throwsEx(UnsupportedOperationException.class, () -> snap.alerts().clear());
             T.throwsEx(UnsupportedOperationException.class, () -> snap.procs().clear());
             T.throwsEx(UnsupportedOperationException.class, () -> snap.rejected().put("x", 1L));
@@ -357,17 +358,77 @@ public final class CollectorAuthTest implements Suite {
             T.eq("authentic", snap.alerts().get(0).detail());
             T.eq(9L, snap.proc("city").gauges().get("queue.depth"));
         });
-        t.test("work before authentication is bounded by a global cap with its own cause", () -> {
+        t.test("a flood from an unknown address or from crypto's address leaves city's datagrams accepted", () -> {
             MetricCollector c = collector();
             long now = 3_000_000L;
+            InetAddress unknown = InetAddress.getByAddress(new byte[] {127, 0, 0, 3});
             byte[] junk = "{\"proc\":\"city\",\"mac\":\"AAAA\"}".getBytes(StandardCharsets.UTF_8);
-            for (int i = 0; i < MetricCollector.MAX_GLOBAL_PER_SEC + 700; i++) {
-                c.handle(junk, junk.length, LO, now);
+            byte[] huge = new byte[1500];
+            for (int i = 0; i < 20_000; i++) {
+                c.handle(junk, junk.length, unknown, now); // unknown source: costs no budget
+                c.handle(huge, huge.length, LO, now); // oversize: costs no budget either
             }
-            T.eq(700L, c.current(now).rejected().get("flood"));
-            byte[] real = MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 1L, null, now + 100, 1);
-            c.handle(real, real.length, LO, now + 100);
-            T.eq(1L, c.current(now + 100).accepted());
+            for (int i = 0; i < MetricCollector.MAX_PREAUTH_PER_SOURCE + 3000; i++) {
+                c.handle(junk, junk.length, lo2, now); // crypto's address claiming to be city
+            }
+            byte[] real = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.replay", 1L, "authentic", now, 1);
+            byte[] bank = MetricEmitter.encode("banking", BANK_KEY, "COUNT", "pay.ok", 1L, null, now, 1);
+            byte[] cry = MetricEmitter.encode("crypto", CRYPTO_KEY, "COUNT", "crypto.quotes", 1L, null, now, 1);
+            c.handle(real, real.length, LO, now);
+            c.handle(bank, bank.length, LO, now);
+            c.handle(cry, cry.length, lo2, now); // crypto's own address is the one that is exhausted
+            MetricCollector.Snapshot snap = c.current(now);
+            T.eq(2L, snap.accepted());
+            T.eq("authentic", snap.alerts().get(0).detail());
+            T.eq(Map.of("source", 20_000L + MetricCollector.MAX_PREAUTH_PER_SOURCE, "oversize", 20_000L,
+                    "flood", 3001L), snap.rejected());
+            c.handle(cry, cry.length, lo2, now + 1000);
+            T.eq(3L, c.current(now + 1000).accepted());
+        });
+        t.test("500 coalesced rejection alerts from city do not evict a genuine city alert", () -> {
+            MetricCollector c = collector();
+            long now = 8_000_000L;
+            byte[] genuine = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.audit", 1L, "chain broken", now, 1);
+            c.handle(genuine, genuine.length, LO, now);
+            for (int i = 1; i <= 500; i++) {
+                long at = now + i * 100L;
+                byte[] d = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.replay_nonce", 1L, "x9 n" + i, at,
+                        1 + i, true);
+                c.handle(d, d.length, LO, at);
+            }
+            long end = now + 50_000;
+            MetricCollector.Snapshot snap = c.current(end);
+            T.eq(1 + MetricCollector.MAX_ALERTS_PER_KIND, snap.alerts().size());
+            T.eq("chain broken", snap.alerts().get(0).detail());
+            T.check(!snap.alerts().get(0).coalesced() && snap.alerts().get(1).coalesced(), "kinds are told apart");
+            T.eq("x9 n451", snap.alerts().get(1).detail());
+            // the flag is covered by the MAC: stripping it is a forgery, and it must be exactly true
+            String flagged = new String(MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.replay_nonce", 1L,
+                    "promote me", end, 9000, true), StandardCharsets.UTF_8);
+            byte[] stripped = flagged.replace("\"coalesced\":true,", "").getBytes(StandardCharsets.UTF_8);
+            T.check(stripped.length < flagged.length(), "flag present in the datagram");
+            c.handle(stripped, stripped.length, LO, end);
+            T.eq(1L, c.current(end).rejected().get("mac"));
+        });
+        t.test("1000 crypto alerts do not remove any city alert from the snapshot", () -> {
+            MetricCollector c = collector();
+            long now = 10_000_000L;
+            for (int i = 1; i <= 30; i++) {
+                byte[] d = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.audit", 1L, "city " + i, now + i * 100L, i);
+                c.handle(d, d.length, LO, now + i * 100L);
+            }
+            for (int i = 1; i <= 1000; i++) {
+                long at = now + 4000 + i * 60L;
+                byte[] d = MetricEmitter.encode("crypto", CRYPTO_KEY, "ALERT", "crypto.alert", 1L, "noise", at, 2L * i);
+                byte[] r = MetricEmitter.encode("crypto", CRYPTO_KEY, "ALERT", "crypto.reject", 1L, "noise", at,
+                        2L * i + 1, true);
+                c.handle(d, d.length, lo2, at);
+                c.handle(r, r.length, lo2, at);
+            }
+            MetricCollector.Snapshot snap = c.current(now + 70_000);
+            T.eq(30L, snap.alerts().stream().filter(a -> a.proc().equals("city")).count());
+            T.eq(30 + MetricCollector.MAX_ALERTS_PER_PROC, snap.alerts().size());
+            T.eq("city 1", snap.alerts().get(0).detail());
         });
         t.test("crypto flooding alerts cannot evict a city alert and is rate limited on its own", () -> {
             MetricCollector c = collector();
@@ -387,12 +448,12 @@ public final class CollectorAuthTest implements Suite {
             MetricCollector.Snapshot snap = c.current(now + 10_000);
             T.check(snap.rejected().get("alert_rate") >= 1700, "most of the flood is dropped: " + snap.rejected());
             T.eq(null, snap.rejected().get("rate"));
-            T.eq(MetricCollector.MAX_ALERTS_PER_PROC + 1, snap.alerts().size());
+            T.eq(MetricCollector.MAX_ALERTS_PER_KIND + 1, snap.alerts().size());
             T.eq("real one", snap.alerts().get(0).detail());
             T.check(snap.alerts().get(0).trusted() && !snap.alerts().get(1).trusted(), "trust flags kept");
             T.eq(2000L, snap.proc("crypto").gauges().get("crypto.depth"));
         });
-        t.test("alerts of all processes are merged by time and capped at 200", () -> {
+        t.test("alerts of all processes are merged by time, none cut across processes", () -> {
             MetricCollector c = collector();
             long now = 6_000_000L;
             for (int i = 1; i <= 150; i++) {
@@ -405,12 +466,12 @@ public final class CollectorAuthTest implements Suite {
                 c.handle(x, x.length, lo2, at + 2);
             }
             java.util.List<MetricCollector.Alert> alerts = c.current(now + 20_000).alerts();
-            T.eq(MetricCollector.MAX_ALERTS, alerts.size());
+            T.eq(150, alerts.size());
             for (int i = 1; i < alerts.size(); i++) {
                 T.check(alerts.get(i - 1).time() <= alerts.get(i).time(), "oldest first");
             }
-            T.eq("cry 150", alerts.get(199).detail());
-            T.eq("bank 84", alerts.get(0).detail());
+            T.eq("cry 150", alerts.get(149).detail());
+            T.eq("city 101", alerts.get(0).detail());
         });
         t.test("control and format characters and a split surrogate pair in a detail are sanitised", () -> {
             MetricCollector c = collector();
@@ -446,6 +507,8 @@ public final class CollectorAuthTest implements Suite {
                 T.eq(1000L, coalescedTotal(snap));
                 T.check(snap.alerts().size() <= 4, "a handful of datagrams, not a thousand: " + snap.alerts().size());
                 T.check(snap.alerts().stream().anyMatch(a -> a.detail().endsWith(" nonce 1000")), "last detail kept");
+                T.check(snap.alerts().stream().allMatch(
+                        a -> a.coalesced() == a.name().equals("alert.replay_nonce")), "coalesced flag travels");
                 T.eq(0L, snap.rejectedTotal());
                 T.eq(0L, e.dropped());
             } finally {

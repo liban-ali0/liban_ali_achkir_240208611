@@ -42,7 +42,10 @@ import tr.smartcity.common.Json;
  *     {@code {"n","p50","p95","p99"}}, sample count and percentiles in
  *     microseconds over the last interval (sent only if there were samples);</li>
  * <li>ALERT: {@code value} is 1 and an extra string field {@code detail}
- *     (at most 200 characters) describes the incident.</li>
+ *     (at most 200 characters) describes the incident. Alerts sent through
+ *     {@link #alertCoalesced} also carry {@code "coalesced":true}, covered by
+ *     the MAC like every field, so the monitor can keep attacker-triggered
+ *     rejection alerts apart from genuine ones.</li>
  * </ul>
  * {@code ts} is wall-clock milliseconds, {@code ctr} strictly increases per
  * process (it starts from the clock, so it keeps increasing over a restart),
@@ -191,7 +194,7 @@ public final class MetricEmitter implements AutoCloseable {
     public void alert(String name, String detail) {
         try {
             if (closed || !validName(name) || !alertCap.tryTake(System.nanoTime())
-                    || !alerts.offer(new String[] {name, clean(detail)})) {
+                    || !alerts.offer(new String[] {name, clean(detail), null})) {
                 dropped.increment();
             }
         } catch (RuntimeException e) {
@@ -220,7 +223,7 @@ public final class MetricEmitter implements AutoCloseable {
                     repeats.put(name, r);
                 }
                 boolean quiet = r.pending == 0 && (!r.sent || now - r.lastSent >= FLUSH_NANOS);
-                if (quiet && repeatCap.tryTake(now) && alerts.offer(new String[] {name, clean("x1 " + d)})) {
+                if (quiet && repeatCap.tryTake(now) && alerts.offer(new String[] {name, clean("x1 " + d), "coalesced"})) {
                     r.sent = true;
                     r.lastSent = now;
                 } else {
@@ -266,7 +269,7 @@ public final class MetricEmitter implements AutoCloseable {
                     }
                 });
             }
-            due.forEach(a -> send(ALERT, a[0], 1L, a[1]));
+            due.forEach(a -> send(ALERT, a[0], 1L, a[1], true));
             // last, so the figure includes drops of this flush; crypto may only use names under "crypto."
             send(COUNT, MetricCollector.UNTRUSTED_PROC.equals(proc) ? proc + "." + DROPPED : DROPPED, dropped.sum(),
                     null);
@@ -294,7 +297,7 @@ public final class MetricEmitter implements AutoCloseable {
             Thread.currentThread().interrupt();
         }
         for (String[] a = alerts.poll(); a != null; a = alerts.poll()) {
-            send(ALERT, a[0], 1L, a[1]); // alerts raised just before shutdown still go out
+            send(ALERT, a[0], 1L, a[1], a[2] != null); // alerts raised just before shutdown still go out
         }
         flush();
         if (socket != null) {
@@ -317,12 +320,19 @@ public final class MetricEmitter implements AutoCloseable {
         return true;
     }
 
-    /**
-     * Builds one authenticated datagram. {@code detail} is added only when it
-     * is not null. Package-visible so the tests can craft forgeries.
-     */
+    /** Builds one authenticated datagram that is not a coalesced alert. */
     static byte[] encode(String proc, byte[] key, String kind, String name, Object value, String detail,
             long ts, long ctr) {
+        return encode(proc, key, kind, name, value, detail, ts, ctr, false);
+    }
+
+    /**
+     * Builds one authenticated datagram. {@code detail} is added only when it
+     * is not null, {@code "coalesced":true} only when asked for.
+     * Package-visible so the tests can craft forgeries.
+     */
+    static byte[] encode(String proc, byte[] key, String kind, String name, Object value, String detail,
+            long ts, long ctr, boolean coalesced) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("proc", proc);
         m.put("kind", kind);
@@ -330,6 +340,9 @@ public final class MetricEmitter implements AutoCloseable {
         m.put("value", value);
         if (detail != null) {
             m.put("detail", detail);
+        }
+        if (coalesced) {
+            m.put("coalesced", true);
         }
         m.put("ts", ts);
         m.put("ctr", ctr);
@@ -380,9 +393,14 @@ public final class MetricEmitter implements AutoCloseable {
     }
 
     /** Signs and sends one datagram; failures are counted, never reported to the caller. */
-    private synchronized void send(String kind, String name, Object value, String detail) {
+    private void send(String kind, String name, Object value, String detail) {
+        send(kind, name, value, detail, false);
+    }
+
+    /** As above; {@code coalesced} marks an alert that came through {@link #alertCoalesced}. */
+    private synchronized void send(String kind, String name, Object value, String detail, boolean coalesced) {
         try {
-            byte[] d = encode(proc, key, kind, name, value, detail, System.currentTimeMillis(), ++ctr);
+            byte[] d = encode(proc, key, kind, name, value, detail, System.currentTimeMillis(), ++ctr, coalesced);
             if (socket == null || d.length > MAX_DATAGRAM) {
                 dropped.increment();
                 return;
@@ -406,7 +424,7 @@ public final class MetricEmitter implements AutoCloseable {
                 }
                 String[] alert = alerts.poll(wait, TimeUnit.NANOSECONDS);
                 if (alert != null) {
-                    send(ALERT, alert[0], 1L, alert[1]);
+                    send(ALERT, alert[0], 1L, alert[1], alert[2] != null);
                 }
             } catch (InterruptedException e) {
                 return;
