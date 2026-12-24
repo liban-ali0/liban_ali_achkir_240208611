@@ -1,0 +1,42 @@
+SpotBugs 4.10.5 + FindSecBugs 1.14.0, -effort:max -low, input out/main (scripts/spotbugs.sh)
+Triage and reasons: docs/report/08-static-analysis.md
+
+                                        before   after
+all findings (unfiltered)                  182     155
+  priority 1 / 2 / 3                 3/119/60  3/97/55
+with scripts/spotbugs-exclude.xml          149     122
+judged real                                 21       0
+harmless, cleaned up                         6       0
+false positives / deliberate               155     155
+
+Patterns that changed (before -> after):
+  IS2_INCONSISTENT_SYNC                 17 -> 0
+  EI_EXPOSE_REP2                        24 -> 23
+  EI_EXPOSE_REP                         17 -> 16
+  RV_RETURN_VALUE_IGNORED_BAD_PRACTICE   4 -> 3
+  DCN_NULLPOINTER_EXCEPTION              2 -> 0
+  FORMAT_STRING_MANIPULATION             2 -> 1
+  DM_CONVERT_CASE                        1 -> 0
+  NP_BOOLEAN_RETURN_NULL                 1 -> 0
+  DB_DUPLICATE_BRANCHES                  1 -> 0
+  URF_UNREAD_FIELD                       1 -> 0
+
+Real findings (before-run locations under src/tr/smartcity/), all fixed:
+  DM_CONVERT_CASE                       city/CityController.java:260   rejection text depends on the locale (tr-TR dotless i)
+  FORMAT_STRING_MANIPULATION            city/CityController.java:80    device ids seeded with the default locale's digits (ar-SA)
+  RV_RETURN_VALUE_IGNORED_BAD_PRACTICE  banking/Db.java:207            release(): pool slot lost for good when a broken connection cannot be replaced
+  NP_BOOLEAN_RETURN_NULL                audit/WitnessClient.java:220   nullable Boolean as a three-valued result
+  IS2_INCONSISTENT_SYNC                 common/LineServer.java:126     serverSocket read by the acceptor without the lock
+  IS2_INCONSISTENT_SYNC (4)             emergency/EmergencyMain.java:135 (2), :139, :151   allowedPeers, overrides, emitter, bus
+  IS2_INCONSISTENT_SYNC (7)             city/CityMain.java:248, :266, :269, :276, :282, :314, :412   audit, bus, emitter, normal, priority, sharedPool, witness
+  IS2_INCONSISTENT_SYNC (4)             monitoring/MonitorMain.java:178, :195, :206, :213   collector, csv, telemetry, witness
+  IS2_INCONSISTENT_SYNC                 banking/BankingMain.java:321   workers
+
+Harmless, cleaned up:
+  DCN_NULLPOINTER_EXCEPTION             audit/Checkpoint.java:42, common/CapabilityToken.java:81
+  URF_UNREAD_FIELD                      gateway/ReplayGuard.java:75
+  DB_DUPLICATE_BRANCHES                 gui/DashboardPanel.java:649
+  EI_EXPOSE_REP, EI_EXPOSE_REP2         gui/ChartPanel.java:33 (Series.dash)
+
+Not committed (reproduce with scripts/spotbugs.sh): spotbugs-before.html (324 KB), spotbugs-before.xml, spotbugs-after.xml.
+The documented patch (section 5 of the report): DM_CONVERT_CASE; test output in locale-test-before-fix.txt and locale-test-after-fix.txt.
