@@ -1,0 +1,8 @@
+out/
+lib/
+run/
+tools/
+*.pcap
+evidence/**/raw/
+.claude-flow/
+.superpowers/

@@ -1,0 +1,8 @@
+== tr.smartcity.testkit.SelfTest
+PASS  eq accepts equal values and nulls
+PASS  eq rejects different values
+PASS  check throws with its message
+PASS  throwsEx fails when nothing is thrown or the type is wrong
+PASS  a failing test is recorded as FAIL, a passing one as PASS
+
+1 suites, 5 passed, 0 failed
