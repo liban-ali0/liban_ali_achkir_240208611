@@ -56,7 +56,8 @@ final class Deployment {
         city = CityMain.loopback(run, cityConf);
         city.start();
         Map<String, String> cryptoConf = new HashMap<>(toMonitor);
-        cryptoConf.putAll(Map.of("runDir", run.toString(), "crypto.host", "127.0.30.1", "crypto.port", "0"));
+        cryptoConf.putAll(Map.of("runDir", run.toString(), "crypto.host", "127.0.30.1", "crypto.port", "0",
+                "crypto.allowedPeers", "127.0.10.1"));
         crypto = new CryptoMain(Config.of(cryptoConf));
         crypto.start();
         emergency = EmergencyMain.loopback(run, city.host(), priorityPort, toMonitor);

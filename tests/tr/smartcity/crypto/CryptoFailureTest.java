@@ -379,6 +379,66 @@ public final class CryptoFailureTest implements Suite {
                     broken.handle("{\"op\":\"QUOTE\",\"asset\":\"BTC\",\"fiatMinor\":5000000}", null));
         });
 
+        t.test("crypto.allowedPeers: the right certificate from a wrong address is refused", () -> {
+            Path run = Files.createTempDirectory("smartcity-crypto-peers");
+            try {
+                Path dir = Files.createDirectories(run.resolve("crypto"));
+                Files.copy(pki.serverStore(), dir.resolve("tls.p12"));
+                Files.copy(pki.trustStore(), dir.resolve("trust.p12"));
+                Files.writeString(dir.resolve("tls.pass"), new String(pw) + "\n");
+                // Only 127.0.10.1 (the bank's zone address) is listed; workers and queue come from the config too.
+                CryptoMain sandbox = new CryptoMain(Config.of(Map.of("runDir", run.toString(),
+                        "crypto.host", "127.0.0.1", "crypto.port", "0", "crypto.allowedPeers", "127.0.10.1",
+                        "crypto.workers", "3", "crypto.queue", "4")));
+                sandbox.start();
+                try {
+                    InetSocketAddress addr = new InetSocketAddress(LOOPBACK, sandbox.port());
+                    InetSocketAddress stranger = new InetSocketAddress(InetAddress.getByName("127.0.10.9"), 0);
+                    InetSocketAddress bank = new InetSocketAddress(InetAddress.getByName("127.0.10.1"), 0);
+                    // Same banking certificate, so the CN check passes; only the address differs.
+                    refused(() -> CryptoClient.connect(bankingCtx, stranger, addr));
+                    refused(() -> CryptoClient.connect(bankingCtx, null, addr)); // 127.0.0.1 is not listed either
+                    try (CryptoClient c = connected(() -> CryptoClient.connect(bankingCtx, bank, addr),
+                            x -> x.quote("USDT", 400_000))) {
+                        T.eq("USDT", c.quote("USDT", 400_000).asset());
+                    }
+                } finally {
+                    sandbox.stop();
+                }
+                // The key is required: a sandbox that would serve any address does not start.
+                T.throwsEx(IllegalArgumentException.class, () -> new CryptoMain(Config.of(Map.of(
+                        "runDir", run.toString(), "crypto.host", "127.0.0.1", "crypto.port", "0"))));
+            } finally {
+                try (Stream<Path> s = Files.walk(run)) {
+                    s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                }
+            }
+        });
+
+        t.test("crypto limits from the profile: breaker threshold and open time apply, the timeout can only be lowered",
+                () -> {
+            AtomicLong clock = new AtomicLong(1_000_000);
+            Sandbox sb = new Sandbox();
+            InetSocketAddress gone = sb.addr();
+            sb.close(); // nothing listens there any more: every call fails fast
+            CryptoClient.Limits limits = new CryptoClient.Limits(50, 2, 3000);
+            try (CryptoClient c = new CryptoClient(new LineClient(bankingCtx, null, gone, limits.timeoutMs()),
+                    clock::get, limits)) {
+                T.check(T.throwsEx(CryptoException.class, () -> c.quote("BTC", 5_000_000)).code() != Code.OPEN, "1st");
+                T.check(T.throwsEx(CryptoException.class, () -> c.quote("BTC", 5_000_000)).code() != Code.OPEN, "2nd");
+                expect(Code.OPEN, () -> c.quote("BTC", 5_000_000)); // open after 2 failures, not the default 5
+                clock.addAndGet(2999);
+                expect(Code.OPEN, () -> c.quote("BTC", 5_000_000));
+                clock.addAndGet(1); // 3 s, not the default 10 s: the trial call is let through (and fails)
+                T.check(T.throwsEx(CryptoException.class, () -> c.quote("BTC", 5_000_000)).code() != Code.OPEN, "trial");
+            }
+            T.eq(new CryptoClient.Limits(100, 5, 10_000), CryptoClient.Limits.DEFAULT);
+            T.throwsEx(IllegalArgumentException.class, () -> new CryptoClient.Limits(101, 5, 10_000));
+            T.throwsEx(IllegalArgumentException.class, () -> new CryptoClient.Limits(0, 5, 10_000));
+            T.throwsEx(IllegalArgumentException.class, () -> new CryptoClient.Limits(100, 0, 10_000));
+            T.throwsEx(IllegalArgumentException.class, () -> new CryptoClient.Limits(100, 5, 0));
+        });
+
         t.test("CryptoMain from a config: serves banking, refuses others, FAULT only with the test flag", () -> {
             Path run = Files.createTempDirectory("smartcity-crypto-run");
             try {
@@ -387,7 +447,7 @@ public final class CryptoFailureTest implements Suite {
                 Files.copy(pki.trustStore(), dir.resolve("trust.p12"));
                 Files.writeString(dir.resolve("tls.pass"), new String(pw) + "\n");
                 Map<String, String> base = Map.of("runDir", run.toString(),
-                        "crypto.host", "127.0.0.1", "crypto.port", "0");
+                        "crypto.host", "127.0.0.1", "crypto.port", "0", "crypto.allowedPeers", "127.0.0.1");
 
                 CryptoMain plain = new CryptoMain(Config.of(base));
                 plain.start();

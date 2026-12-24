@@ -44,8 +44,10 @@ import tr.smartcity.common.Crypto;
 public final class OfficerAuth {
     /** The one role this service knows. */
     public static final String ROLE = "SAFETY_OFFICER";
-    /** Lifetime of a session. */
+    /** Lifetime of a session unless the profile sets another ({@code session.lifetimeMin}). */
     public static final long SESSION_MS = 15 * 60_000L;
+    /** Longest session lifetime a profile may ask for: one day. */
+    public static final long MAX_SESSION_MS = 24 * 60 * 60_000L;
     /** Consecutive failed logins that lock a (user, peer) pair. */
     public static final int MAX_FAILURES = 5;
     /** How long a lock lasts. */
@@ -79,6 +81,7 @@ public final class OfficerAuth {
     }
 
     private final LongSupplier clockMs;
+    private final long sessionMs;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Officer> officers = new HashMap<>(); // read-only after construction
     private final byte[] dummySalt = randomBytes(SALT_BYTES);
@@ -97,6 +100,15 @@ public final class OfficerAuth {
      * not start with an unknown set of officers.
      */
     public OfficerAuth(Path dir, LongSupplier clockMs) throws IOException {
+        this(dir, clockMs, SESSION_MS);
+    }
+
+    /** As above, with the lifetime of a session in milliseconds (1 ms to {@link #MAX_SESSION_MS}). */
+    public OfficerAuth(Path dir, LongSupplier clockMs, long sessionMs) throws IOException {
+        if (sessionMs < 1 || sessionMs > MAX_SESSION_MS) {
+            throw new IllegalArgumentException("session lifetime must be between 1 ms and one day");
+        }
+        this.sessionMs = sessionMs;
         this.clockMs = clockMs;
         Path file = dir.resolve("officers.txt");
         if (!Files.exists(file)) {
@@ -148,7 +160,7 @@ public final class OfficerAuth {
             if (sessions.size() >= MAX_SESSIONS) {
                 sessions.remove(sessions.keySet().iterator().next()); // the oldest login makes room
             }
-            sessions.put(tokenHash(token), new Session(user, now + SESSION_MS));
+            sessions.put(tokenHash(token), new Session(user, now + sessionMs));
         }
         return token;
     }

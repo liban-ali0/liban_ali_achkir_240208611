@@ -293,6 +293,15 @@ public final class EmergencyTest implements Suite {
             clock.addAndGet(1);
             T.eq(null, auth.officer(token));
 
+            // session.lifetimeMin: with a configured lifetime of one minute the session ends after one minute.
+            OfficerAuth shortLived = new OfficerAuth(dir, clock::get, 60_000L);
+            String brief = shortLived.login("off03", good, "peer-c");
+            clock.addAndGet(59_999);
+            T.eq("off03", shortLived.officer(brief));
+            clock.addAndGet(1);
+            T.eq(null, shortLived.officer(brief));
+            T.throwsEx(IllegalArgumentException.class, () -> new OfficerAuth(dir, clock::get, 0));
+
             String second = auth.login("off03", good, "peer-a");
             auth.logout(second);
             T.eq(null, auth.officer(second));

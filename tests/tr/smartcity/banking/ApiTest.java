@@ -131,7 +131,7 @@ public final class ApiTest implements Suite {
                 Files.readString(dir.resolve("tls.pass")).trim().toCharArray());
         CityMain city = BankFixture.freshCity();
         CryptoMain sandbox = new CryptoMain(Config.of(Map.of("runDir", run.toString(), "crypto.host", "127.0.30.1",
-                "crypto.port", "0")));
+                "crypto.port", "0", "crypto.allowedPeers", "127.0.10.1")));
         sandbox.start();
         Faulty[] net = new Faulty[1];
         BankingMain bank = BankingMain.loopback(run, city.normalPort(), Map.of("banking.crypto.enabled", "true",

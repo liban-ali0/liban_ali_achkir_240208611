@@ -66,8 +66,10 @@ import tr.smartcity.common.Crypto;
 public final class AuthService {
     /** Opening balance of a seeded resident, in minor units. */
     public static final long SEED_BALANCE_MINOR = 1_000_000;
-    /** Lifetime of a session. */
+    /** Lifetime of a session unless the profile sets another ({@code session.lifetimeMin}). */
     public static final long SESSION_MS = 15 * 60_000L;
+    /** Longest session lifetime a profile may ask for: one day. */
+    public static final long MAX_SESSION_MS = 24 * 60 * 60_000L;
     /** Consecutive failed logins that lock a user name. */
     public static final int MAX_FAILURES = 5;
     /** How long a lock on a (user, source) pair or a refusal of a source lasts. */
@@ -124,6 +126,7 @@ public final class AuthService {
 
     private final Db db;
     private final LongSupplier clockMs;
+    private final long sessionMs;
     private final SecureRandom random = new SecureRandom();
     private final byte[] dummySalt = randomBytes(SALT_BYTES);
     private final byte[] dummyHash = randomBytes(HASH_BITS / 8);
@@ -154,12 +157,26 @@ public final class AuthService {
 
     /** As above, with the number of login password hashes allowed to run at once. */
     public AuthService(Db db, LongSupplier clockMs, int hashPermits) {
+        this(db, clockMs, hashPermits, SESSION_MS);
+    }
+
+    /** As above, with the lifetime of a session in milliseconds (1 ms to {@link #MAX_SESSION_MS}). */
+    public AuthService(Db db, LongSupplier clockMs, int hashPermits, long sessionMs) {
         if (hashPermits < 1) {
             throw new IllegalArgumentException("hash permits must be at least 1");
         }
+        if (sessionMs < 1 || sessionMs > MAX_SESSION_MS) {
+            throw new IllegalArgumentException("session lifetime must be between 1 ms and one day");
+        }
+        this.sessionMs = sessionMs;
         this.db = db;
         this.clockMs = clockMs;
         this.hashPermits = new Semaphore(hashPermits, true);
+    }
+
+    /** How long a session lasts from login, in milliseconds. */
+    public long sessionMs() {
+        return sessionMs;
     }
 
     /** {@link #login(String, String, InetAddress)} for a caller with no known address (counted as loopback). */
@@ -229,7 +246,7 @@ public final class AuthService {
                 del.executeUpdate();
                 ins.setString(1, tokenHash(token));
                 ins.setLong(2, userId);
-                ins.setLong(3, now + SESSION_MS);
+                ins.setLong(3, now + sessionMs);
                 ins.executeUpdate();
             }
             return token;

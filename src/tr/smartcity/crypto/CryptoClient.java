@@ -46,11 +46,15 @@ import tr.smartcity.crypto.CryptoException.Code;
  * ping's reply is ignored and its failure does not count for the breaker.
  */
 public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable {
-    /** Connect and reply timeout of the link, in milliseconds. */
+    /**
+     * Connect and reply timeout of the link, in milliseconds: the default and
+     * also the hard upper limit. {@code crypto.timeoutMs} can only lower it, so
+     * no profile can let the untrusted sandbox hold a payment thread longer.
+     */
     public static final int TIMEOUT_MS = 100;
-    /** Consecutive failures that open the breaker. */
+    /** Consecutive failures that open the breaker, unless {@code crypto.breaker.failures} says otherwise. */
     public static final int FAILURE_THRESHOLD = 5;
-    /** How long the breaker stays open before one trial call is allowed. */
+    /** How long the breaker stays open before one trial call is allowed ({@code crypto.breaker.openMs}). */
     public static final long OPEN_MS = 10_000;
     /**
      * Default period of {@link #keepWarm}. Two periods stay below
@@ -59,11 +63,29 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     public static final int KEEP_WARM_MS = 1000;
 
     private static final String PING = "{\"op\":\"PING\"}";
-    /** How long the keep-warm thread waits for one ping, which may have to reconnect first. */
-    private static final int PING_BUDGET_MS = 5 * TIMEOUT_MS;
+
+    /**
+     * The settings a profile may change. {@code timeoutMs} is 1..{@link #TIMEOUT_MS},
+     * {@code failures} at least 1 and {@code openMs} at least 1.
+     */
+    public record Limits(int timeoutMs, int failures, long openMs) {
+        /** The built-in values. */
+        public static final Limits DEFAULT = new Limits(TIMEOUT_MS, FAILURE_THRESHOLD, OPEN_MS);
+
+        /** Checks the ranges; a timeout above the hard limit is refused, not silently reduced. */
+        public Limits {
+            if (timeoutMs < 1 || timeoutMs > TIMEOUT_MS) {
+                throw new IllegalArgumentException("crypto.timeoutMs must be 1.." + TIMEOUT_MS + " ms");
+            }
+            if (failures < 1 || openMs < 1) {
+                throw new IllegalArgumentException("crypto.breaker.failures and crypto.breaker.openMs must be positive");
+            }
+        }
+    }
 
     private final LineClient client;
     private final LongSupplier clockMs;
+    private final Limits limits;
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "crypto-client-io");
         t.setDaemon(true);
@@ -87,13 +109,26 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
      * give epoch milliseconds: it times the breaker and checks quote expiry.
      */
     public CryptoClient(LineClient client, LongSupplier clockMs) {
+        this(client, clockMs, Limits.DEFAULT);
+    }
+
+    /** As above with the profile's limits (the line client should use {@code limits.timeoutMs()}). */
+    public CryptoClient(LineClient client, LongSupplier clockMs, Limits limits) {
         this.client = client;
         this.clockMs = clockMs;
+        this.limits = limits;
     }
 
     /** Creates a client for the sandbox at remote with the standard timeout and the system clock. */
     public static CryptoClient connect(SSLContext ctx, InetSocketAddress local, InetSocketAddress remote) {
-        return new CryptoClient(new LineClient(ctx, local, remote, TIMEOUT_MS), System::currentTimeMillis);
+        return connect(ctx, local, remote, Limits.DEFAULT);
+    }
+
+    /** Creates a client for the sandbox at remote with the profile's limits and the system clock. */
+    public static CryptoClient connect(SSLContext ctx, InetSocketAddress local, InetSocketAddress remote,
+            Limits limits) {
+        return new CryptoClient(new LineClient(ctx, local, remote, limits.timeoutMs()), System::currentTimeMillis,
+                limits);
     }
 
     /**
@@ -204,7 +239,7 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
         }
     }
 
-    /** Sends one line on the I/O thread and waits for the reply, at most {@link #TIMEOUT_MS} in total. */
+    /** Sends one line on the I/O thread and waits for the reply, at most the configured timeout in total. */
     private String exchange(String line) {
         Future<String> pending;
         try {
@@ -213,19 +248,19 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
             throw new CryptoException(Code.UNAVAILABLE, "client closed");
         }
         try {
-            String reply = pending.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            String reply = pending.get(limits.timeoutMs(), TimeUnit.MILLISECONDS);
             lastUsedNanos = System.nanoTime();
             return reply;
         } catch (TimeoutException e) {
             pending.cancel(true); // a request still waiting for the I/O thread is never sent
-            throw new CryptoException(Code.TIMEOUT, "no reply within " + TIMEOUT_MS + " ms");
+            throw new CryptoException(Code.TIMEOUT, "no reply within " + limits.timeoutMs() + " ms");
         } catch (InterruptedException e) {
             pending.cancel(true);
             Thread.currentThread().interrupt();
             throw new CryptoException(Code.UNAVAILABLE, "interrupted");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof SocketTimeoutException) {
-                throw new CryptoException(Code.TIMEOUT, "no reply within " + TIMEOUT_MS + " ms");
+                throw new CryptoException(Code.TIMEOUT, "no reply within " + limits.timeoutMs() + " ms");
             }
             throw new CryptoException(Code.UNAVAILABLE, "link failed");
         }
@@ -243,7 +278,7 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
             return; // closed
         }
         try {
-            pending.get(PING_BUDGET_MS, TimeUnit.MILLISECONDS);
+            pending.get(5L * limits.timeoutMs(), TimeUnit.MILLISECONDS); // it may have to reconnect first
             lastUsedNanos = System.nanoTime();
         } catch (TimeoutException e) {
             pending.cancel(true);
@@ -258,7 +293,7 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     /** Lets a call through, or throws OPEN while the breaker is open or a trial is running. */
     private synchronized void admit() {
         if (openedAt >= 0) {
-            if (trial || clockMs.getAsLong() - openedAt < OPEN_MS) {
+            if (trial || clockMs.getAsLong() - openedAt < limits.openMs()) {
                 throw new CryptoException(Code.OPEN, "circuit breaker open");
             }
             trial = true; // half-open: exactly one call may test the link
@@ -272,7 +307,7 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
         if (success) {
             failures = 0;
             openedAt = -1;
-        } else if (wasTrial || ++failures >= FAILURE_THRESHOLD) {
+        } else if (wasTrial || ++failures >= limits.failures()) {
             failures = 0;
             openedAt = clockMs.getAsLong();
         }

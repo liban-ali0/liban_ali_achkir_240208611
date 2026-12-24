@@ -209,7 +209,7 @@ public final class ApiHandlers implements HttpHandler {
             String token = auth.login(text(body, "user"), text(body, "password"), source);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("token", token);
-            m.put("expiresInSec", AuthService.SESSION_MS / 1000);
+            m.put("expiresInSec", auth.sessionMs() / 1000);
             send(x, 200, m);
         } catch (AuthException e) {
             throw new ApiError(401, "invalid_credentials");

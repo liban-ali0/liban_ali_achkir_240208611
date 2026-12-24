@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -32,9 +33,11 @@ import tr.smartcity.monitoring.MetricEmitter;
  * <p>If {@code monitor.host} is configured it reports to the monitor with
  * the key in {@code <runDir>/crypto/metrics.key}: the counters
  * {@code crypto.quote}, {@code crypto.settle}, {@code crypto.error} and
- * {@code crypto.bad_request}, and the alerts {@code crypto.alert.provider}
- * (a provider failure, coalesced) and {@code crypto.alert.fault} (the test
- * hook was used). Every name starts with {@code crypto.}: the monitor accepts
+ * {@code crypto.bad_request} and {@code crypto.bad_peer}, and the alerts
+ * {@code crypto.alert.provider} (a provider failure, coalesced),
+ * {@code crypto.alert.peer} (a request from an address outside
+ * {@code crypto.allowedPeers}, coalesced) and {@code crypto.alert.fault} (the
+ * test hook was used). Every name starts with {@code crypto.}: the monitor accepts
  * nothing else from this process and shows all of it as untrusted.
  */
 public final class CryptoMain {
@@ -42,16 +45,25 @@ public final class CryptoMain {
     public static final String BUSY_REPLY = "{\"ok\":false,\"error\":\"BUSY\"}";
     /** The only client certificate CN that is served. */
     public static final String ALLOWED_CN = "banking";
-    private static final int WORKERS = 2;
-    private static final int QUEUE = 8;
+    private static final int DEFAULT_WORKERS = 2;
+    private static final int DEFAULT_QUEUE = 8;
 
     /** Everything read from the configuration; the key names live only here. */
-    private record Settings(String host, int port, Path dir, boolean testFaults) {
-        static Settings from(Config cfg) {
+    private record Settings(String host, int port, Path dir, boolean testFaults, Set<InetAddress> allowedPeers,
+            int workers, int queue) {
+        static Settings from(Config cfg) throws IOException {
+            Set<InetAddress> peers = new HashSet<>();
+            for (String a : cfg.get("crypto.allowedPeers").split(",")) {
+                if (!a.isBlank()) {
+                    peers.add(InetAddress.getByName(a.trim()));
+                }
+            }
             return new Settings(cfg.get("crypto.host"), cfg.getInt("crypto.port"),
                     Path.of(cfg.get("runDir"), "crypto"),
                     // Anything but the exact word "true" leaves the test hook off.
-                    cfg.get("crypto.testFaults", "false").equals("true"));
+                    cfg.get("crypto.testFaults", "false").equals("true"), Set.copyOf(peers),
+                    Integer.parseInt(cfg.get("crypto.workers", Integer.toString(DEFAULT_WORKERS))),
+                    Integer.parseInt(cfg.get("crypto.queue", Integer.toString(DEFAULT_QUEUE))));
         }
     }
 
@@ -60,7 +72,10 @@ public final class CryptoMain {
 
     /**
      * Builds the sandbox from a configuration (keys crypto.host,
-     * crypto.port, runDir, optional crypto.testFaults). TLS files are read from
+     * crypto.port, crypto.allowedPeers, runDir, optional crypto.workers,
+     * crypto.queue and crypto.testFaults). A client is served only if its
+     * certificate CN is {@link #ALLOWED_CN} and its address is one of
+     * crypto.allowedPeers; an empty list serves nobody. TLS files are read from
      * {@code <runDir>/crypto}: tls.p12, trust.p12 and tls.pass, the password of both.
      */
     public CryptoMain(Config cfg) throws IOException, GeneralSecurityException {
@@ -71,8 +86,27 @@ public final class CryptoMain {
         SimulatedCryptoApi api = new SimulatedCryptoApi(System::currentTimeMillis);
         CryptoPaymentProvider provider = new CryptoGatewayAdapter(api, System::currentTimeMillis);
         server = new LineServer("crypto", ctx, new InetSocketAddress(InetAddress.getByName(s.host()), s.port()),
-                true, Set.of(ALLOWED_CN), WORKERS, QUEUE, BUSY_REPLY,
-                handler(provider, s.testFaults() ? api : null, metrics));
+                true, Set.of(ALLOWED_CN), s.workers(), s.queue(), BUSY_REPLY,
+                allowedOnly(s.allowedPeers(), handler(provider, s.testFaults() ? api : null, metrics), metrics));
+    }
+
+    /**
+     * Second transport check, after the certificate CN that the line server
+     * verified: the peer's address must be on the allowlist. Another peer gets
+     * no reply and its connection is closed (the same rule as on the city's
+     * listeners), and the refusal is counted and raised as a coalesced alert.
+     */
+    static LineHandler allowedOnly(Set<InetAddress> allowedPeers, LineHandler inner, MetricEmitter metrics) {
+        return (line, peer) -> {
+            if (peer == null || peer.address() == null || !allowedPeers.contains(peer.address())) {
+                if (metrics != null) {
+                    metrics.count("crypto.bad_peer");
+                    metrics.alertCoalesced("crypto.alert.peer", "request from an address that is not allowed");
+                }
+                return null;
+            }
+            return inner.handle(line, peer);
+        };
     }
 
     /** Starts listening. */

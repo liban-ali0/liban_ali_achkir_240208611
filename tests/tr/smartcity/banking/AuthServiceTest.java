@@ -161,6 +161,24 @@ public final class AuthServiceTest implements Suite {
             }
         });
 
+        t.test("session.lifetimeMin: a configured lifetime of 2 minutes ends the session after 2 minutes", () -> {
+            try (Fixture f = new Fixture()) {
+                AuthService shortLived = new AuthService(f.db, f.clock::get, AuthService.DEFAULT_HASH_PERMITS,
+                        2 * 60_000L);
+                T.eq(120_000L, shortLived.sessionMs());
+                T.eq(AuthService.SESSION_MS, f.auth.sessionMs());
+                f.auth.createUser("zeynep", PW, "RESIDENT", "");
+                String token = shortLived.login("zeynep", PW);
+                f.clock.addAndGet(2 * 60_000L - 1);
+                shortLived.require(token); // still valid just before the configured end
+                f.clock.addAndGet(1);
+                T.throwsEx(AuthException.class, () -> shortLived.require(token));
+                T.throwsEx(IllegalArgumentException.class, () -> new AuthService(f.db, f.clock::get, 4, 0));
+                T.throwsEx(IllegalArgumentException.class,
+                        () -> new AuthService(f.db, f.clock::get, 4, AuthService.MAX_SESSION_MS + 1));
+            }
+        });
+
         t.test("only the SHA-256 of a token is stored; the token cannot be read from the table", () -> {
             try (Fixture f = new Fixture()) {
                 f.auth.createUser("alice", PW, "RESIDENT", "");

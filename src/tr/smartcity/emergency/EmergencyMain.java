@@ -129,7 +129,8 @@ public final class EmergencyMain {
             throw new IllegalStateException("emergency was already started");
         }
         try {
-            auth = new OfficerAuth(dir, System::currentTimeMillis);
+            auth = new OfficerAuth(dir, System::currentTimeMillis, Long.parseLong(cfg.get("session.lifetimeMin",
+                    Long.toString(OfficerAuth.SESSION_MS / 60_000))) * 60_000L);
             emitter = MetricEmitter.forService(cfg, PROC, dir.resolve("metrics.key"));
             bus = new SecurityEventBus();
             bus.subscribe(new MetricsObserver(emitter));

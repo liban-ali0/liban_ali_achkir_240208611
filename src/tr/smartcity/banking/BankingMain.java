@@ -244,7 +244,8 @@ public final class BankingMain {
         db = new Db(cfg.get("banking.db.url", "jdbc:h2:file:" + dir.resolve("bank").toAbsolutePath()),
                 workerCount + 2);
         db.migrate();
-        auth = new AuthService(db, System::currentTimeMillis);
+        auth = new AuthService(db, System::currentTimeMillis, AuthService.DEFAULT_HASH_PERMITS,
+                intOf("session.lifetimeMin", (int) (AuthService.SESSION_MS / 60_000)) * 60_000L);
         if (cfg.get("banking.seed", "true").equals("true")) {
             auth.seed(dir.resolve("seed-users.txt"));
         }
@@ -354,8 +355,13 @@ public final class BankingMain {
         if (!cfg.get("banking.crypto.enabled", "true").equals("true")) {
             return null;
         }
+        // Out-of-range values (a timeout above the 100 ms hard limit, for one) stop the start.
+        CryptoClient.Limits limits = new CryptoClient.Limits(intOf("crypto.timeoutMs", CryptoClient.TIMEOUT_MS),
+                intOf("crypto.breaker.failures", CryptoClient.FAILURE_THRESHOLD),
+                intOf("crypto.breaker.openMs", (int) CryptoClient.OPEN_MS));
         cryptoClient = CryptoClient.connect(tls, local,
-                new InetSocketAddress(InetAddress.getByName(cfg.get("crypto.host")), cfg.getInt("crypto.port")));
+                new InetSocketAddress(InetAddress.getByName(cfg.get("crypto.host")), cfg.getInt("crypto.port")),
+                limits);
         // The very first TLS handshake of a JVM can exceed the 100 ms deadline, so try a few times.
         for (int attempt = 1; attempt <= WARM_UP_TRIES; attempt++) {
             try {
