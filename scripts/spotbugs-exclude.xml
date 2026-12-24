@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclude filter, used by scripts/spotbugs.sh for the SECOND summary
+  only (evidence/phase6/spotbugs-<label>-filtered.txt). The main reports
+  (spotbugs-<label>.html/.xml/.txt) are always written without this filter,
+  so nothing is hidden from the triage in docs/report/08-static-analysis.md.
+
+  An entry belongs here only if the pattern cannot apply to this project by
+  construction, whatever the code at the reported line looks like. Findings
+  that are false positives for a reason found by reading the code stay in the
+  unfiltered report and in the triage table. No real finding is listed here.
+-->
+<FindBugsFilter>
+  <!--
+    "Transient field is not restored by deserialization." The four reports
+    are Swing components and a table model, which are Serializable only by
+    inheritance. The project never serialises an object: there is no
+    ObjectOutputStream or ObjectInputStream anywhere under src/.
+  -->
+  <Match>
+    <Bug pattern="SE_TRANSIENT_FIELD_NOT_RESTORED"/>
+    <Package name="tr.smartcity.gui"/>
+  </Match>
+
+  <!--
+    "Synchronizing on a publicly reachable object lets untrusted code hold
+    its lock." The pattern assumes hostile code inside the same JVM. Each
+    service is its own process that loads only this project's classes and
+    H2: no plug-ins, no scripting, no deserialised objects. The reported
+    objects are the service objects created by main() and by the tests.
+  -->
+  <Match>
+    <Bug pattern="USO_UNSAFE_METHOD_SYNCHRONIZATION"/>
+  </Match>
+
+  <!--
+    "Method declares throws Exception", limited to main(String[]). An entry
+    point that fails at start is meant to end the process with the stack
+    trace; it has no caller that could handle a narrower type. The same
+    pattern on other methods is NOT excluded and stays in the triage.
+  -->
+  <Match>
+    <Bug pattern="THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION"/>
+    <Method name="main" params="java.lang.String[]" returns="void"/>
+  </Match>
+</FindBugsFilter>
