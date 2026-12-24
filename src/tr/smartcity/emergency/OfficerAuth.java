@@ -153,6 +153,15 @@ public final class OfficerAuth {
         return token;
     }
 
+    /**
+     * True if the text is the name of an officer on file. Only such a name
+     * may be shown to an operator: anything else a client sends as a user
+     * name is attacker-chosen text.
+     */
+    public boolean knows(String user) {
+        return user != null && USERNAME.matcher(user).matches() && officers.containsKey(user);
+    }
+
     /** Returns the officer a session token belongs to, or null if it is malformed, unknown or expired. */
     public String officer(String token) {
         if (token == null || !TOKEN.matcher(token).matches()) {

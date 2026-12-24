@@ -212,7 +212,10 @@ public final class EmergencyMain {
                     String token = auth.login(Json.getString(m, "user"), Json.getString(m, "password"),
                             peer.address().getHostAddress() + "/" + peer.certCn());
                     if (token == null) {
-                        return unauthorized("officer login failed for user '" + Json.getString(m, "user") + "'", peer);
+                        // The user field is attacker-chosen text: only the name of a known officer is repeated.
+                        String user = Json.getString(m, "user");
+                        return unauthorized("officer login failed for "
+                                + (auth.knows(user) ? "user " + user : "<unknown user>"), peer);
                     }
                     return Json.write(reply("token", token));
                 }
@@ -267,10 +270,14 @@ public final class EmergencyMain {
         }
     }
 
-    /** Publishes a failed authentication as a security event and returns the reply for it. */
+    /**
+     * Publishes a failed authentication as a security event and returns the
+     * reply for it. The peer address comes first, so it survives any
+     * shortening of the text; {@code what} must not contain client input.
+     */
     private String unauthorized(String what, PeerInfo peer) {
         bus.publish(SecurityEvent.rejected(PROC, Reason.BAD_SESSION,
-                what + " (from " + peer.address().getHostAddress() + ")"));
+                "from " + peer.address().getHostAddress() + ": " + what));
         return error("unauthorized");
     }
 

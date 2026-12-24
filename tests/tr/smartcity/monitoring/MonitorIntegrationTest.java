@@ -183,6 +183,25 @@ public final class MonitorIntegrationTest implements Suite {
                 await(3000, "alert for the failed login", () -> hasAlert(monitor, "emergency", "alert.bad_session"));
             });
 
+            t.test("monitor: a login alert names the peer first and never repeats attacker-chosen text", () -> {
+                try (LineClient officer = client("officer", "127.0.0.1", em.host(), em.port())) {
+                    Map<String, Object> reply = Json.parseObject(officer.request(Json.write(
+                            Map.of("op", "LOGIN", "user", "x'; DROP", "password", "not-the-password"))));
+                    T.eq(Map.of("ok", false, "error", "unauthorized"), reply);
+                }
+                await(3000, "alert for the unknown user", () -> monitor.snapshot().alerts().stream()
+                        .anyMatch(a -> a.proc().equals("emergency") && a.detail().contains("<unknown user>")));
+                for (Alert a : monitor.snapshot().alerts()) {
+                    if (a.proc().equals("emergency")) {
+                        T.check(!a.detail().contains("DROP") && !a.detail().contains("x'"), a.detail());
+                        T.check(a.detail().matches("x\\d+ from 127\\.0\\.0\\.1: .*"), a.detail());
+                    }
+                }
+                // A known officer's name is safe to show and useful to the operator.
+                T.check(monitor.snapshot().alerts().stream().anyMatch(a -> a.detail().contains("user off01")),
+                        "the earlier failed login of off01 names the officer");
+            });
+
             t.test("monitor: Emergency Override availability comes from the external probe, not from the service",
                     () -> {
                 T.eq(null, probe(monitor, "emergency")); // nothing is shown before the probe has reported
@@ -268,6 +287,34 @@ public final class MonitorIntegrationTest implements Suite {
                     T.eq("EXECUTED", Receipt.fromJson(bank.request(unlock("charger-20", "pay-down-x").toJson())).status());
                 }
                 T.eq("UNLOCKED", controller.deviceState("charger-20"));
+            });
+
+            t.test("monitor: a witnessed conflict survives a restart of the monitor", () -> {
+                MonitorMain again = MonitorMain.loopback(run, priorityPort, Map.of());
+                again.start();
+                try {
+                    T.check(again.audit().verifierStatus().startsWith("MISMATCH"), again.audit().verifierStatus());
+                    T.check(hasAlert(again, "monitor", MonitorMain.WITNESS_ALERT), "the conflict is alerted again");
+                } finally {
+                    again.stop();
+                }
+                String record = Files.readAllLines(monitor.witnessDir().resolve(WitnessStore.CONFLICT_FILE)).get(0);
+                Map<String, Object> m = Json.parseObject(record);
+                T.check(Json.getString(m, "detail").startsWith("conflict at index"), record);
+                T.eq("f".repeat(64), Checkpoint.fromJson(Json.getString(m, "checkpoint")).headHash());
+
+                // Only an operator's acknowledgement clears it, and the record is kept under another name.
+                Path kept = WitnessStore.acknowledgeConflicts(monitor.witnessDir());
+                T.eq(record, Files.readAllLines(kept).get(0));
+                T.eq(null, WitnessStore.acknowledgeConflicts(monitor.witnessDir()));
+                MonitorMain cleared = MonitorMain.loopback(run, priorityPort, Map.of());
+                cleared.start();
+                try {
+                    T.eq("OK", cleared.audit().verifierStatus());
+                    T.check(!hasAlert(cleared, "monitor", MonitorMain.WITNESS_ALERT), "no alert after the ack");
+                } finally {
+                    cleared.stop();
+                }
             });
         } finally {
             monitor.stop();

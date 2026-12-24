@@ -7,10 +7,13 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -31,6 +34,14 @@ import tr.smartcity.common.LineHandler;
  * after it had been witnessed; both are refused and reported to the conflict
  * listener.
  *
+ * <p>Every refused conflict or rollback is also written to
+ * {@link #CONFLICT_FILE} in the same directory, as one JSON line
+ * {@code {"ts","detail","checkpoint"}} with the offending checkpoint, and
+ * forced to disk before the refusal is returned. The file is read again at
+ * start, so the evidence and the warning outlive a restart of the monitor;
+ * they stay until an operator has looked into it and calls
+ * {@link #acknowledgeConflicts}, which keeps the file under another name.
+ *
  * <p>Each stored line is the checkpoint JSON plus {@code wsig}, the witness's
  * Ed25519 signature over {@code idx|headHash|ts}. The line is forced to disk
  * before the reply is given, so an OK means the checkpoint survives a crash.
@@ -39,7 +50,12 @@ public final class WitnessStore {
     /** Reply for a {@link tr.smartcity.common.LineServer} whose queue is full; {@link WitnessClient} retries on it. */
     public static final String BUSY_REPLY = "{\"ok\":false,\"error\":\"busy\"}";
 
+    /** File in the witness directory that records refused conflicting or rolled-back checkpoints. */
+    public static final String CONFLICT_FILE = "conflicts.log";
+
     private final Path file;
+    private final Path conflictFile;
+    private final List<String> conflicts = new ArrayList<>(); // guarded by this: details, oldest first
     private final PublicKey cityAudit;
     private final PrivateKey witnessKey;
     private final FileChannel channel;
@@ -58,6 +74,7 @@ public final class WitnessStore {
      */
     public WitnessStore(Path dir, PublicKey cityAudit, PrivateKey witnessKey) {
         this.file = dir.resolve(Checkpoint.FILE);
+        this.conflictFile = dir.resolve(CONFLICT_FILE);
         this.cityAudit = cityAudit;
         this.witnessKey = witnessKey;
         try {
@@ -67,6 +84,11 @@ public final class WitnessStore {
                     throw new IllegalStateException("witness file " + file + " is damaged at checkpoint " + c.idx());
                 }
                 remember(c);
+            }
+            if (Files.exists(conflictFile)) {
+                for (String line : Files.readAllLines(conflictFile, StandardCharsets.UTF_8)) {
+                    conflicts.add(Json.getString(Json.parseObject(line), "detail"));
+                }
             }
             this.channel = FileChannel.open(file,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
@@ -112,11 +134,12 @@ public final class WitnessStore {
             return ok(c.idx()); // re-sent after a restart or a lost reply: already stored
         }
         if (c.idx() == lastIdx) {
-            alert("conflict at index " + c.idx() + ": witness holds " + lastHash + ", city now sends " + c.headHash());
+            alert("conflict at index " + c.idx() + ": witness holds " + lastHash + ", city now sends " + c.headHash(),
+                    c);
             return refuse("conflict: another hash is already witnessed for index " + c.idx());
         }
         if (c.idx() < lastIdx) {
-            alert("rollback: city sent index " + c.idx() + " after index " + lastIdx + " was witnessed");
+            alert("rollback: city sent index " + c.idx() + " after index " + lastIdx + " was witnessed", c);
             return refuse("stale: index " + lastIdx + " is already witnessed");
         }
         store(c);
@@ -180,8 +203,54 @@ public final class WitnessStore {
         lastTs = c.ts();
     }
 
-    /** Tells the listener; a listener that throws must not change the reply. */
-    private void alert(String detail) {
+    /**
+     * Details of the conflicts on record that no operator has acknowledged
+     * yet, oldest first: those of earlier runs, read from the conflict file,
+     * and those of this run. Empty if there are none.
+     */
+    public synchronized List<String> conflicts() {
+        return List.copyOf(conflicts);
+    }
+
+    /**
+     * Operator action, after the conflicts were investigated: renames the
+     * conflict file of a witness directory to
+     * {@code conflicts.acked-<epoch ms>.log}, so the evidence is kept and a
+     * witness opened afterwards reports no conflict. Returns the new path,
+     * or null if there was nothing to acknowledge. A running witness keeps
+     * reporting until it is restarted.
+     */
+    public static Path acknowledgeConflicts(Path dir) throws IOException {
+        Path from = dir.resolve(CONFLICT_FILE);
+        if (!Files.exists(from)) {
+            return null;
+        }
+        Path to = dir.resolve("conflicts.acked-" + System.currentTimeMillis() + ".log");
+        return Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /**
+     * Records the conflict durably, then tells the listener; a listener
+     * that throws must not change the reply. Throws UncheckedIOException if
+     * the record cannot be written: no refusal is given then, the connection
+     * drops and the client offers the checkpoint again.
+     */
+    private void alert(String detail, Checkpoint offending) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ts", System.currentTimeMillis());
+        m.put("detail", detail);
+        m.put("checkpoint", offending.toJson());
+        try (FileChannel ch = FileChannel.open(conflictFile,
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+            ByteBuffer buf = ByteBuffer.wrap((Json.write(m) + "\n").getBytes(StandardCharsets.UTF_8));
+            while (buf.hasRemaining()) {
+                ch.write(buf);
+            }
+            ch.force(true);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot record a checkpoint conflict in " + conflictFile, e);
+        }
+        conflicts.add(detail);
         try {
             conflictListener.accept(detail);
         } catch (RuntimeException e) {

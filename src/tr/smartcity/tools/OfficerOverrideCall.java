@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -26,7 +27,14 @@ import tr.smartcity.common.TlsContexts;
  * the officer certificate in {@code <runDir>/officer/}, after a password
  * login. The service is therefore measured from outside, through its whole
  * path (emergency listener, signing, the city's priority listener, audit),
- * and the answer counts only if it carries the city's signed EXECUTED receipt.
+ * and the answer counts only if it carries the city's signed EXECUTED receipt
+ * for this very request. The station cannot see the command the emergency
+ * service signed, so it binds the receipt to the request by what it can
+ * check: the city's signed timestamp must not be older than the moment this
+ * call started (less {@value #SKEW_MS} ms for clock differences), and the
+ * receipt's command id must not have been accepted before. A compromised or
+ * faulty emergency service therefore cannot pass off an old receipt as a
+ * fresh override.
  *
  * <p>The officer's name and password come from the environment variables
  * {@code PROBE_OFFICER_USER} and {@code PROBE_OFFICER_PASS}; when they are
@@ -39,6 +47,11 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
     /** The corridor every probe overrides; repeating an override only extends its hold. */
     static final String CORRIDOR = "corridor-a";
 
+    /** Allowed difference between this station's clock and the city's, in milliseconds. */
+    static final long SKEW_MS = 1000;
+    /** Number of accepted command ids remembered; older ones are already excluded by their timestamp. */
+    static final int REMEMBERED = 1024;
+
     private static final int TIMEOUT_MS = 1000;
 
     private final String user;
@@ -46,6 +59,8 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
     private final PublicKey cityReceiptKey;
     private final LineClient client;
     private volatile String token;
+    /** Command ids of the receipts accepted most recently, oldest first; guarded by itself. */
+    private final LinkedHashSet<String> accepted = new LinkedHashSet<>();
 
     /** Loads the officer certificate and the credentials; nothing is dialled before {@link #login}. */
     OfficerOverrideCall(Config cfg) throws IOException, GeneralSecurityException {
@@ -92,6 +107,7 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
     /** Requests one override; true if the reply carries the city's signed EXECUTED receipt. */
     @Override
     public Boolean call() throws IOException {
+        long started = System.currentTimeMillis();
         login();
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("op", "OVERRIDE");
@@ -105,7 +121,23 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
             return false;
         }
         Receipt r = Receipt.fromJson(Json.write(reply.get("receipt")));
-        return r.verify(cityReceiptKey) && "EXECUTED".equals(r.status());
+        return r.verify(cityReceiptKey) && "EXECUTED".equals(r.status()) && fresh(r, started);
+    }
+
+    /** True if the receipt was signed after this call began and its command id was never accepted before. */
+    private boolean fresh(Receipt r, long startedMs) {
+        if (r.ts() < startedMs - SKEW_MS) {
+            return false;
+        }
+        synchronized (accepted) {
+            if (!accepted.add(r.cmdId())) {
+                return false;
+            }
+            if (accepted.size() > REMEMBERED) {
+                accepted.remove(accepted.iterator().next());
+            }
+            return true;
+        }
     }
 
     /** Closes the connection to the emergency service. */
