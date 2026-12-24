@@ -39,8 +39,8 @@ import tr.smartcity.common.Crypto;
  * <pre>
  * RunExperiment &lt;hardened|baseline&gt; &lt;normal|http-flood&gt; [--repeats 3] [--seconds 120] [--warmup 20]
  *               [--rate 200] [--users 50] [--seed 1] [--flood 256] [--flood-sources 1] [--legit-sources 0]
- *               [--port-offset 0] [--tag name] [--set key=value]... [--evidence evidence/phase5]
- *               [--work out/experiments]
+ *               [--port-offset 0] [--load-cpus 8-11] [--tag name] [--set key=value]...
+ *               [--evidence evidence/phase5] [--work out/experiments]
  * RunExperiment summary [--evidence evidence/phase5]       (only rebuilds summary.md)
  * </pre>
  *
@@ -54,6 +54,9 @@ import tr.smartcity.common.Crypto;
  * and, the moment the warm-up ends, {@link AvailabilityProbe} in this JVM
  * against Emergency Override and Grid Telemetry. The probes run for one
  * second less than the measured window so that every probe lies inside it.
+ * {@code --load-cpus} pins the load generator (and with it the flood) to
+ * the given CPUs with {@code taskset}, so that on a single host the attacker
+ * does not take the cores of the services and of the probe (spec 8.1).
  * Then it stops exactly the processes it started, checks the city's audit
  * log against the witness with {@link AuditVerifier}, and writes
  * {@code <evidence>/<profile>-<scenario>-<n>.csv} (one {@code metric,value}
@@ -125,7 +128,8 @@ public final class RunExperiment {
         Map<String, String> opts = new LinkedHashMap<>(Map.of("repeats", "3", "seconds", "120", "warmup", "20",
                 "rate", "200", "users", "50", "seed", "1", "flood", "256", "flood-sources", "1",
                 "legit-sources", "0"));
-        opts.putAll(Map.of("port-offset", "0", "tag", "", "evidence", "evidence/phase5", "work", "out/experiments"));
+        opts.putAll(Map.of("port-offset", "0", "tag", "", "evidence", "evidence/phase5", "work", "out/experiments",
+                "load-cpus", ""));
         Map<String, String> overrides = new TreeMap<>();
         List<String> words = new ArrayList<>();
         try {
@@ -146,13 +150,14 @@ public final class RunExperiment {
             }
             boolean summaryOnly = words.equals(List.of("summary"));
             if (!summaryOnly && (words.size() != 2 || !PROFILES.contains(words.get(0))
-                    || !SCENARIOS.contains(words.get(1)) || !opts.get("tag").matches("[A-Za-z0-9_.]*"))) {
+                    || !SCENARIOS.contains(words.get(1)) || !opts.get("tag").matches("[A-Za-z0-9_.]*") || !opts.get("load-cpus").matches("[0-9,-]*"))) {
                 throw new IllegalArgumentException("profile and scenario");
             }
         } catch (RuntimeException e) {
             System.err.println("usage: RunExperiment <hardened|baseline> <normal|http-flood> [--repeats 3] "
                     + "[--seconds 120] [--warmup 20] [--rate 200] [--users 50] [--seed 1] [--flood 256] "
-                    + "[--flood-sources 1] [--legit-sources 0] [--port-offset 0] [--tag name] [--set key=value]... "
+                    + "[--flood-sources 1] [--legit-sources 0] [--port-offset 0] [--load-cpus 8-11] [--tag name] "
+                    + "[--set key=value]... "
                     + "[--evidence dir] [--work dir]   |   RunExperiment summary [--evidence dir]");
             System.exit(2);
             return;
@@ -200,6 +205,7 @@ public final class RunExperiment {
         for (String k : List.of("seconds", "warmup", "rate", "users", "seed", "legit-sources")) {
             row.put(k.replace('-', '_'), opts.get(k));
         }
+        row.put("load_cpus", opts.get("load-cpus").replace(',', ' '));
         row.put("flood_connections", Integer.toString(flood));
         row.put("flood_sources", flood == 0 ? "0" : opts.get("flood-sources"));
         row.put("overrides", String.join(";", overrides.entrySet().stream()
@@ -311,7 +317,11 @@ public final class RunExperiment {
     private List<AvailabilityProbe.Result> load(String name, Config cfg, Path configFile, Path work, Path raw,
             int seconds, int flood, Map<String, String> row) throws Exception {
         Path summary = work.resolve("load.summary");
-        List<String> cmd = new ArrayList<>(List.of(java(), "-Xmx1g", "-cp", System.getProperty("java.class.path"),
+        List<String> cmd = new ArrayList<>();
+        if (!opts.get("load-cpus").isEmpty()) {
+            cmd.addAll(List.of("taskset", "-c", opts.get("load-cpus")));
+        }
+        cmd.addAll(List.of(java(), "-Xmx1g", "-cp", System.getProperty("java.class.path"),
                 "tr.smartcity.tools.LoadClient", "--config", configFile.toString(), "--rate", opts.get("rate"),
                 "--users", opts.get("users"), "--seconds", Integer.toString(seconds), "--warmup", opts.get("warmup"),
                 "--seed", opts.get("seed"), "--legit-sources", opts.get("legit-sources"),
@@ -512,7 +522,9 @@ public final class RunExperiment {
                         + "/s global)" : "off")
                 .append(", priority split ").append(r.get("defence.prioritySplit").equals("true") ? "on" : "off")
                 .append(", ").append(r.get("banking.workers")).append(" workers, queue ")
-                .append(r.get("banking.queue")).append(". Host: ").append(r.get("host_cores")).append(" cores, ")
+                .append(r.get("banking.queue")).append("; load generator ")
+                .append(r.getOrDefault("load_cpus", "").isEmpty() ? "not pinned"
+                        : "pinned to CPUs " + r.get("load_cpus")).append(". Host: ").append(r.get("host_cores")).append(" cores, ")
                 .append(r.get("os")).append(", JDK ").append(r.get("jdk"))
                 .append("; other work was running on the machine: 1-minute load average before each run ");
         list.forEach(x -> sb.append(x.get("load_avg_before")).append(' '));
