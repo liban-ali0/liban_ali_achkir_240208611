@@ -1,0 +1,17 @@
+== tr.smartcity.city.CityControllerTest
+PASS  getInstance returns the same object on 16 threads
+PASS  seeded devices exist with their initial state
+PASS  each actuation changes exactly its device
+PASS  unknown device, wrong device kind and bad percent throw IllegalArgumentException
+FAIL  the rejection text for an unknown device is the same under a Turkish default locale  -> java.lang.AssertionError: expected <unknown light: nope> but was <unknown lıght: nope>
+        at tr.smartcity.testkit.T.eq(T.java:55)
+        at tr.smartcity.city.CityControllerTest.lambda$run$17(CityControllerTest.java:146)
+        at tr.smartcity.testkit.T.test(T.java:29)
+        at tr.smartcity.city.CityControllerTest.run(CityControllerTest.java:140)
+PASS  1000 concurrent unlocks on 20 chargers leave consistent state
+PASS  emergency override holds the corridor green and its gates open until the expiry
+PASS  every gate belongs to exactly one corridor
+PASS  telemetry is deterministic, near the base load and counts throttled meters per segment
+PASS  resetForTests restores the seeded state and the real clock
+
+1 suites, 9 passed, 1 failed
