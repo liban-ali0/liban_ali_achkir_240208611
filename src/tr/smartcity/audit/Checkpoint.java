@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.PrivateKey;
@@ -74,10 +75,15 @@ public record Checkpoint(long idx, String headHash, long ts, String sig) {
         }
     }
 
-    /** Reads every checkpoint stored in the witness directory, in file order; none if the file does not exist. */
+    /**
+     * Reads every checkpoint stored in the witness directory, in file order.
+     * Only a file that is confirmed absent (or a null directory) gives an
+     * empty list; any other read error throws UncheckedIOException so that
+     * "cannot read the witness" is never mistaken for "nothing witnessed".
+     */
     public static List<Checkpoint> readAll(Path witnessDir) {
         List<Checkpoint> all = new ArrayList<>();
-        if (witnessDir == null || !Files.exists(witnessDir.resolve(FILE))) {
+        if (witnessDir == null) {
             return all;
         }
         try {
@@ -86,6 +92,8 @@ public record Checkpoint(long idx, String headHash, long ts, String sig) {
                     all.add(fromJson(line));
                 }
             }
+        } catch (NoSuchFileException e) {
+            return all;
         } catch (IOException e) {
             throw new UncheckedIOException("cannot read checkpoints in " + witnessDir, e);
         }

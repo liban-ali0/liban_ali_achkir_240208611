@@ -39,8 +39,26 @@ public final class AuditVerifier {
     }
 
     /**
-     * Verifies the log against the witness directory (which may be null or
-     * empty: then only the chain is checked). Never throws for bad input.
+     * Checks the hash chain alone, without any witness. A passing result only
+     * says the file is internally consistent: whoever controls the city host
+     * can rewrite or shorten the log and recompute the chain, so the detail
+     * states that the result is NOT witnessed.
+     */
+    public static Result verifyChainOnly(Path log) {
+        if (!Files.isRegularFile(log)) {
+            return new Result(false, 0, "log file is missing: " + log);
+        }
+        Chain chain = scan(log, (idx, hash) -> null);
+        return !chain.result.ok ? chain.result : new Result(true, -1, chain.count
+                + " records, chain consistent, NOT witnessed: a rewritten or truncated log would also pass");
+    }
+
+    /**
+     * Verifies the log against the witness directory. Never throws for bad
+     * input. A non-empty log with no witnessed checkpoint at all (missing
+     * directory, missing or empty file) fails: an absent witness must not
+     * look like a verified log. Use {@link #verifyChainOnly} to check the
+     * chain alone.
      */
     public static Result verify(Path log, Path witnessDir, PublicKey auditKey) {
         TreeMap<Long, List<Checkpoint>> witnessed = new TreeMap<>();
@@ -83,6 +101,10 @@ public final class AuditVerifier {
                     beyond = new Result(false, c.idx(), "checkpoint " + c.idx() + " has an invalid signature");
                 }
             }
+        }
+        if (beyond == null && total == 0 && chain.count > 0) {
+            return new Result(false, -1, "no witnessed checkpoint found in " + witnessDir + " for a log of "
+                    + chain.count + " records; the chain alone proves nothing (see --chain-only)");
         }
         return beyond != null ? beyond
                 : new Result(true, -1, chain.count + " records, " + total + " checkpoints verified");
@@ -153,13 +175,16 @@ public final class AuditVerifier {
 
     /** Runs the command line and returns the exit code: 0 if the log verifies, 1 otherwise. */
     static int run(String[] args, PrintStream out) {
-        if (args.length != 3) {
+        boolean chainOnly = args.length == 2 && args[0].equals("--chain-only");
+        if (!chainOnly && args.length != 3) {
             out.println("usage: AuditVerifier <audit.log> <witnessDir> <auditPublicKeyFile>");
+            out.println("       AuditVerifier --chain-only <audit.log>   (no witness: consistency only)");
             return 1;
         }
         Result r;
         try {
-            r = verify(Path.of(args[0]), Path.of(args[1]), Crypto.loadPublic(Path.of(args[2])));
+            r = chainOnly ? verifyChainOnly(Path.of(args[1]))
+                    : verify(Path.of(args[0]), Path.of(args[1]), Crypto.loadPublic(Path.of(args[2])));
         } catch (RuntimeException e) {
             r = new Result(false, -1, e.getMessage());
         }
@@ -167,7 +192,10 @@ public final class AuditVerifier {
         return r.ok ? 0 : 1;
     }
 
-    /** Command line: {@code AuditVerifier <audit.log> <witnessDir> <auditPublicKeyFile>}; exits 0 or 1. */
+    /**
+     * Command line: {@code AuditVerifier <audit.log> <witnessDir> <auditPublicKeyFile>}, or
+     * {@code AuditVerifier --chain-only <audit.log>} for the unwitnessed consistency check; exits 0 or 1.
+     */
     public static void main(String[] args) {
         System.exit(run(args, System.out));
     }

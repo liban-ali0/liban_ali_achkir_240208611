@@ -39,7 +39,8 @@ import tr.smartcity.common.Crypto;
  * <p>After every {@code checkpointEvery} records, or {@code checkpointMs} after
  * the previous checkpoint if there are new records, the writer signs the head
  * of the chain and gives the {@link Checkpoint} to the sink (the witness
- * client). The sink runs on the writer thread and must return quickly.
+ * client). The sink runs on the writer thread and must return quickly; if it
+ * throws, the records stay unattested and the checkpoint is retried.
  */
 public final class AuditLog implements AutoCloseable {
     /** prevHash of the first record: 64 zeros. */
@@ -70,7 +71,10 @@ public final class AuditLog implements AutoCloseable {
     private long count;
     private String head;
     private long checkpointedCount;
-    private long lastCheckpointNanos = System.nanoTime();
+    private long lastCheckpointNanos = System.nanoTime(); // last checkpoint or failed attempt
+    private boolean sinkFailing;
+    /** Set by the writer if the last checkpoint attempt at close failed; read by close() after join. */
+    private IllegalStateException undelivered;
 
     /**
      * Opens (or creates) the log and starts the writer. An existing file is
@@ -151,7 +155,10 @@ public final class AuditLog implements AutoCloseable {
     /**
      * Writes everything still queued, emits a final checkpoint if there are
      * records without one, stops the writer and closes the file. Later
-     * appends are refused. Calling it again does nothing.
+     * appends are refused. If the sink refuses that final checkpoint, the
+     * file is still flushed and closed first and then IllegalStateException
+     * is thrown, so the caller knows the tail of the log is not witnessed.
+     * Calling it again does nothing.
      */
     @Override
     public void close() {
@@ -172,6 +179,11 @@ public final class AuditLog implements AutoCloseable {
         }
         if (interrupted) {
             Thread.currentThread().interrupt();
+        }
+        IllegalStateException failure = undelivered;
+        undelivered = null;
+        if (failure != null) {
+            throw failure;
         }
     }
 
@@ -285,20 +297,35 @@ public final class AuditLog implements AutoCloseable {
         return true;
     }
 
-    /** Signs the head and passes it to the sink if the record or time limit is reached (or {@code force}). */
-    private void checkpointIfDue(boolean force) {
+    /**
+     * Signs the head and passes it to the sink if the record or time limit is
+     * reached (or {@code last}, the attempt made at close). Records count as
+     * attested only once the sink has returned normally. If it throws they
+     * stay pending and the checkpoint is retried, but not before another
+     * {@code checkpointMs} has passed, so a dead witness costs the writer one
+     * cheap attempt per period. A failure of the last attempt is kept for close().
+     */
+    private void checkpointIfDue(boolean last) {
         long fresh = count - checkpointedCount;
         long now = System.nanoTime();
-        if (fresh == 0 || !(force || fresh >= checkpointEvery || now - lastCheckpointNanos >= checkpointNanos)) {
+        boolean due = now - lastCheckpointNanos >= checkpointNanos || (!sinkFailing && fresh >= checkpointEvery);
+        if (fresh == 0 || !(last || due)) {
             return;
         }
-        checkpointedCount = count;
         lastCheckpointNanos = now;
         try {
             sink.accept(Checkpoint.create(count - 1, head, System.currentTimeMillis(), auditKey));
+            checkpointedCount = count;
+            sinkFailing = false;
         } catch (RuntimeException e) {
             // A failing witness must never stop command processing.
-            System.err.println("audit: checkpoint sink failed at index " + (count - 1) + ": " + e);
+            sinkFailing = true;
+            System.err.println("audit: checkpoint sink failed at index " + (count - 1) + ", will retry: " + e);
+            if (last) {
+                undelivered = new IllegalStateException("audit log is flushed and closed, but the final checkpoint"
+                        + " for index " + (count - 1) + " was not delivered: records after index "
+                        + (checkpointedCount - 1) + " are not witnessed", e);
+            }
         }
     }
 }
