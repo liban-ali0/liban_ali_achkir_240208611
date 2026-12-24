@@ -7,3 +7,4 @@ evidence/**/raw/
 .claude-flow/
 .superpowers/
 .claude/
+/*.zip
