@@ -16,6 +16,7 @@ import java.util.Map;
 
 import tr.smartcity.common.Crypto;
 import tr.smartcity.common.Json;
+import tr.smartcity.common.JsonException;
 
 /**
  * A signed statement by the city that the audit record at {@code idx} has hash
@@ -56,12 +57,15 @@ public record Checkpoint(long idx, String headHash, long ts, String sig) {
     /**
      * Parses the JSON form. Extra fields are ignored so that the witness can
      * store its countersignature on the same line; a missing or mistyped field
-     * throws JsonException.
+     * or a negative index throws JsonException.
      */
     public static Checkpoint fromJson(String json) {
         Map<String, Object> m = Json.parseObject(json);
-        return new Checkpoint(Json.getLong(m, "idx"), Json.getString(m, "headHash"),
-                Json.getLong(m, "ts"), Json.getString(m, "sig"));
+        long idx = Json.getLong(m, "idx");
+        if (idx < 0) {
+            throw new JsonException("checkpoint index must not be negative");
+        }
+        return new Checkpoint(idx, Json.getString(m, "headHash"), Json.getLong(m, "ts"), Json.getString(m, "sig"));
     }
 
     /** Appends this checkpoint to {@code checkpoints.log} in the witness directory, creating both if needed. */
