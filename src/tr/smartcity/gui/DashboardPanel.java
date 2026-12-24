@@ -48,7 +48,7 @@ import tr.smartcity.monitoring.MetricCollector;
 public final class DashboardPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
-    /** One row of the zone panel: process name, zone and where it listens (spec section 5.1). */
+    /** One row of the zone panel: process name, zone and where it listens. */
     private record Zone(String proc, String zone, String address) {
     }
 

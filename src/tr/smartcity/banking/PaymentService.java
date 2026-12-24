@@ -26,7 +26,7 @@ import tr.smartcity.crypto.Sanitizer;
 /**
  * Takes payments and keeps money and city actuation consistent.
  *
- * <p>Lifecycle (spec section 13). {@code RESERVED}: the amount is reserved on
+ * <p>Lifecycle (also in docs/report/03-transaction-consistency.md). {@code RESERVED}: the amount is reserved on
  * the account and the payment row exists, in one transaction that locks the
  * account row ({@code SELECT ... FOR UPDATE}), so concurrent payments can
  * never reserve more than the balance. {@code SENT}: the signed command, its
@@ -626,7 +626,7 @@ public final class PaymentService {
                 if (limit > 0 && COMMAND.containsKey(q.service())) {
                     // The account lock makes count and insert one step for this user: parallel requests cannot pass.
                     lockAccount(c, s.userId());
-                    if (count(c, COUNT_CRYPTO_ACTUATIONS, s.userId(), clockMs.getAsLong() - HOUR_MS) >= limit) {
+                    if (cryptoActuationsSince(c, s.userId(), clockMs.getAsLong() - HOUR_MS) >= limit) {
                         throw new PaymentException(429, "crypto_limit_reached");
                     }
                 }
@@ -769,8 +769,9 @@ public final class PaymentService {
         }
     }
 
-    private static long count(Connection c, String sql, long userId, long sinceTs) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+    /** How many crypto payments for an actuating service the user has claimed since the given time. */
+    private static long cryptoActuationsSince(Connection c, long userId, long sinceTs) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(COUNT_CRYPTO_ACTUATIONS)) {
             ps.setLong(1, userId);
             ps.setLong(2, sinceTs);
             try (ResultSet rs = ps.executeQuery()) {

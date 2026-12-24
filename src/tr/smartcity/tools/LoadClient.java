@@ -122,7 +122,7 @@ public final class LoadClient {
     public record Options(Config cfg, double rate, int users, int seconds, int warmup, Map<String, Integer> mix,
             long seed, Path out, Path summary, int flood, int floodSources, int legitSources, String legitSource,
             String floodSource) {
-        /** The defaults of spec section 8.1 for the deployment the profile describes. */
+        /** The default load (rate, users, duration, warm-up, mix, seed) for the deployment the profile describes. */
         public static Options defaults(Config cfg) {
             Map<String, Integer> mix = new LinkedHashMap<>();
             mix.put("ev", 70);

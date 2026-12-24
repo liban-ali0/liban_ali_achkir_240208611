@@ -133,7 +133,7 @@ public final class AuditLog implements AutoCloseable {
 
     /** Cuts the file back to {@code goodBytes}, the end of its last complete record. */
     private static void removeTornTail(Path file, long goodBytes, long records) {
-        long size = -1;
+        long size;
         try (FileChannel ch = FileChannel.open(file, StandardOpenOption.WRITE)) {
             size = ch.size();
             ch.truncate(goodBytes);
