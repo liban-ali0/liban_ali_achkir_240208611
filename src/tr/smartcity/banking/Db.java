@@ -85,6 +85,7 @@ public final class Db implements AutoCloseable {
             "CREATE UNIQUE INDEX IF NOT EXISTS payments_tx_ref ON payments(tx_ref)");
 
     private final String jdbcUrl;
+    private final int poolSize;
     private final List<Connection> all = new ArrayList<>();
     private final BlockingQueue<Connection> idle;
     private volatile boolean closed;
@@ -100,6 +101,7 @@ public final class Db implements AutoCloseable {
             throw new IllegalArgumentException("pool size must be at least 1");
         }
         this.jdbcUrl = jdbcUrl;
+        this.poolSize = poolSize;
         this.idle = new ArrayBlockingQueue<>(poolSize);
         try {
             for (int i = 0; i < poolSize; i++) {
@@ -127,18 +129,24 @@ public final class Db implements AutoCloseable {
     /**
      * Borrows a connection (auto-commit on). Its {@code close()} rolls back any
      * open transaction and returns it to the pool. Waits up to five seconds
-     * for a free connection, then fails.
+     * for a free connection, then fails. A slot that was lost because a broken
+     * connection could not be replaced at the time is opened again here.
      */
     public Connection get() throws SQLException {
         if (closed) {
             throw new SQLException("database is closed");
         }
-        Connection raw;
-        try {
-            raw = idle.poll(ACQUIRE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new SQLException("interrupted while waiting for a connection", e);
+        Connection raw = idle.poll();
+        if (raw == null) {
+            raw = reopen();
+        }
+        if (raw == null) {
+            try {
+                raw = idle.poll(ACQUIRE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new SQLException("interrupted while waiting for a connection", e);
+            }
         }
         if (raw == null) {
             throw new SQLException("no free database connection");
@@ -203,8 +211,37 @@ public final class Db implements AutoCloseable {
         } catch (SQLException e) {
             back = replace(raw);
         }
-        if (back != null && !closed) {
-            idle.offer(back);
+        if (back != null && (closed || !idle.offer(back))) {
+            // Not pooled: the pool was closed meanwhile (the queue cannot be full, it has one place
+            // per connection). Close it here so that no path leaves a connection open and unowned.
+            synchronized (all) {
+                all.remove(back);
+            }
+            try {
+                back.close();
+            } catch (SQLException e) {
+                // Nothing useful can be done with a connection that fails to close.
+            }
+        }
+    }
+
+    /**
+     * Opens a connection for a pool slot that {@link #replace} had to give up
+     * (the database was unreachable then). Returns null if the pool is at its
+     * size, closed, or the database is still unreachable.
+     */
+    private Connection reopen() {
+        synchronized (all) {
+            if (closed || all.size() >= poolSize) {
+                return null;
+            }
+            try {
+                Connection fresh = DriverManager.getConnection(jdbcUrl);
+                all.add(fresh);
+                return fresh;
+            } catch (SQLException e) {
+                return null;
+            }
         }
     }
 
@@ -224,7 +261,7 @@ public final class Db implements AutoCloseable {
                 all.add(fresh);
                 return fresh;
             } catch (SQLException e) {
-                return null; // The pool shrinks by one; get() reports exhaustion if none are left.
+                return null; // The slot stays empty for now; get() opens it again (reopen) when the database is back.
             }
         }
     }

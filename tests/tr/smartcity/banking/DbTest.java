@@ -1,19 +1,27 @@
 package tr.smartcity.banking;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
+import java.sql.DriverManager;
+import java.sql.DriverPropertyInfo;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -155,8 +163,115 @@ public final class DbTest implements Suite {
         return found;
     }
 
+    /**
+     * A JDBC driver for {@code jdbc:flaky:h2:...} that hands out H2 connections and can be told to
+     * fail: while {@code down} no connection can be opened, and while {@code broken} every open
+     * connection fails its transaction calls, as after the loss of the database.
+     */
+    private static final class FlakyDriver implements Driver {
+        volatile boolean down;
+        volatile boolean broken;
+
+        @Override
+        public Connection connect(String url, Properties info) throws SQLException {
+            if (!acceptsURL(url)) {
+                return null;
+            }
+            if (down) {
+                throw new SQLException("database unreachable (test)");
+            }
+            Connection real = DriverManager.getConnection("jdbc:" + url.substring("jdbc:flaky:".length()));
+            return (Connection) Proxy.newProxyInstance(DbTest.class.getClassLoader(),
+                    new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                        if (broken && method.getName().equals("getAutoCommit")) {
+                            throw new SQLException("connection lost (test)");
+                        }
+                        if (method.getName().equals("equals")) {
+                            return proxy == args[0]; // the pool looks its connections up in a list
+                        }
+                        try {
+                            return method.invoke(real, args);
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    });
+        }
+
+        @Override
+        public boolean acceptsURL(String url) {
+            return url != null && url.startsWith("jdbc:flaky:");
+        }
+
+        @Override
+        public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) {
+            return new DriverPropertyInfo[0];
+        }
+
+        @Override
+        public int getMajorVersion() {
+            return 1;
+        }
+
+        @Override
+        public int getMinorVersion() {
+            return 0;
+        }
+
+        @Override
+        public boolean jdbcCompliant() {
+            return false;
+        }
+
+        @Override
+        public Logger getParentLogger() throws SQLFeatureNotSupportedException {
+            throw new SQLFeatureNotSupportedException();
+        }
+    }
+
     @Override
     public void run(T t) {
+        t.test("pool slots lost while the database was unreachable are refilled once it is back", () -> {
+            // Found while triaging SpotBugs RV_RETURN_VALUE_IGNORED_BAD_PRACTICE in Db.release: a connection
+            // that failed on return and could not be replaced used to shrink the pool for good.
+            FlakyDriver driver = new FlakyDriver();
+            DriverManager.registerDriver(driver);
+            try (Db db = new Db("jdbc:flaky:" + memUrl().substring("jdbc:".length()), 2)) {
+                Connection a = db.get();
+                Connection b = db.get();
+                driver.broken = true;
+                driver.down = true;
+                a.close(); // cannot be reset and cannot be replaced
+                b.close();
+                driver.broken = false;
+                driver.down = false;
+                long start = System.nanoTime();
+                try (Connection c = db.get(); Connection d = db.get();
+                        PreparedStatement ps = c.prepareStatement("SELECT 1"); ResultSet rs = ps.executeQuery()) {
+                    T.check(rs.next() && !d.isClosed(), "the refilled connections must work");
+                }
+                T.check(System.nanoTime() - start < 2_000_000_000L, "get() waited instead of reopening");
+                // Returned and borrowed again: both slots stay usable.
+                try (Connection c = db.get(); Connection d = db.get()) {
+                    T.check(!c.isClosed() && !d.isClosed(), "both slots must be usable again");
+                }
+            } finally {
+                DriverManager.deregisterDriver(driver);
+            }
+        });
+
+        t.test("a connection returned after close() is closed and never handed out again", () -> {
+            Db db = new Db(memUrl(), 1);
+            Connection leased = db.get();
+            Connection raw;
+            try (PreparedStatement ps = leased.prepareStatement("SELECT 1")) {
+                raw = ps.getConnection(); // the pooled connection behind the lease
+            }
+            db.close();
+            leased.close();
+            T.check(raw.isClosed(), "the pooled connection must be closed");
+            T.throwsEx(SQLException.class, db::get);
+        });
+
         t.test("migrate creates the four tables with the planned columns and is idempotent", () -> {
             try (Db db = open(2)) {
                 db.migrate();
