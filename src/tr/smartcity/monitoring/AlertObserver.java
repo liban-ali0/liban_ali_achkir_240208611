@@ -3,10 +3,12 @@ package tr.smartcity.monitoring;
 import java.util.Objects;
 
 /**
- * Observer pattern, role ConcreteObserver: forwards every rejection and
- * every event of kind {@link SecurityEvent#ALERT} to the monitor as an alert
- * named {@code alert.<reason>} or {@code alert.<kind>}. The emitter caps the
- * alert rate, so an attack cannot turn this observer into a flood.
+ * Observer pattern, role ConcreteObserver: forwards rejections and events of
+ * kind {@link SecurityEvent#ALERT} to the monitor, named {@code alert.<reason>}
+ * or {@code alert.<kind>}. Rejections are what an attacker can produce at
+ * will, so they are coalesced (one alert per reason per second with a count);
+ * genuine ALERT events use the emitter's separate budget and cannot be
+ * starved by a flood of rejected commands.
  */
 public final class AlertObserver implements SecurityEventObserver {
     private final MetricEmitter emitter;
@@ -16,11 +18,11 @@ public final class AlertObserver implements SecurityEventObserver {
         this.emitter = Objects.requireNonNull(emitter);
     }
 
-    /** Sends an alert for rejections and ALERT events; ignores everything else. */
+    /** Sends a coalesced alert for a rejection, an immediate one for an ALERT event; ignores everything else. */
     @Override
     public void onEvent(SecurityEvent e) {
         if (e.reason() != null) {
-            emitter.alert("alert." + MetricsObserver.lower(e.reason().name()), e.detail());
+            emitter.alertCoalesced("alert." + MetricsObserver.lower(e.reason().name()), e.detail());
         } else if (SecurityEvent.ALERT.equals(e.kind())) {
             emitter.alert("alert." + MetricsObserver.lower(e.kind()), e.detail());
         }

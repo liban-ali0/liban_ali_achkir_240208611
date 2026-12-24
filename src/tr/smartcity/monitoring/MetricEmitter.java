@@ -6,7 +6,10 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -25,7 +28,9 @@ import tr.smartcity.common.Json;
  * method returns at once and never throws: counters, gauges and latency
  * histograms are aggregated in memory and sent once a second by a daemon
  * thread; alerts are queued and sent immediately by the same thread; any
- * error (monitor down, bad name, full queue) is swallowed and counted.
+ * error (monitor down, bad name, full queue) is swallowed, counted, and the
+ * count is itself reported as the counter {@code emitter.dropped}
+ * ({@code crypto.emitter.dropped} for the crypto process).
  *
  * Datagram: one line of JSON, at most 1024 bytes,
  * {@code {"proc","kind","name","value","ts","ctr","mac"}}:
@@ -44,9 +49,14 @@ import tr.smartcity.common.Json;
  * {@code mac} is base64 HMAC-SHA256 under the process's metrics key over the
  * canonical JSON of all other fields.
  *
- * Traffic is bounded whatever the service does: at most 20 counters, 4 gauges
- * and 4 timings per second plus 20 alerts per second, which stays under the
- * collector's limit of 50 datagrams a second per source.
+ * Traffic is bounded whatever the service does: at most 20 counters (plus
+ * the drop counter), 4 gauges and 4 timings per second, under the collector's
+ * 50 metric datagrams a second per process; and two separate alert budgets of
+ * 10 a second each, together the collector's 20 alerts a second per process.
+ * {@link #alert} is for genuine incidents; {@link #alertCoalesced} is for
+ * events an attacker can cause at will (rejected commands) and sends at most
+ * one alert per name per second, carrying a count, so a flood of rejections
+ * can never use up the budget of genuine alerts.
  */
 public final class MetricEmitter implements AutoCloseable {
     /** Datagram kinds. */
@@ -64,10 +74,24 @@ public final class MetricEmitter implements AutoCloseable {
     static final int MAX_COUNTERS = 20;
     static final int MAX_GAUGES = 4;
     static final int MAX_TIMINGS = 4;
-    /** Alerts per second let through, and the size of a burst. */
-    static final int ALERTS_PER_SEC = 20;
+    /** Genuine alerts per second let through, and the size of a burst. */
+    static final int ALERTS_PER_SEC = 10;
+    /** Coalesced alerts per second let through, and the size of a burst. */
+    static final int REPEATS_PER_SEC = 10;
+    /** Most distinct names accepted by {@link #alertCoalesced}. */
+    static final int MAX_REPEAT_NAMES = 12;
+    /** Name of the counter that reports {@link #dropped()}. */
+    static final String DROPPED = "emitter.dropped";
 
     private static final long FLUSH_NANOS = 1_000_000_000L;
+
+    /** Occurrences of one coalesced alert name that have not been sent yet. */
+    private static final class Repeat {
+        long pending;
+        String last = "";
+        long lastSent;
+        boolean sent;
+    }
 
     private final String proc;
     private final byte[] key;
@@ -78,6 +102,8 @@ public final class MetricEmitter implements AutoCloseable {
     private final Map<String, Histogram> timings = new ConcurrentHashMap<>();
     private final BlockingQueue<String[]> alerts = new ArrayBlockingQueue<>(64);
     private final RateCap alertCap = new RateCap(ALERTS_PER_SEC, ALERTS_PER_SEC);
+    private final RateCap repeatCap = new RateCap(REPEATS_PER_SEC, REPEATS_PER_SEC);
+    private final Map<String, Repeat> repeats = new HashMap<>(); // guarded by itself
     private final LongAdder dropped = new LongAdder();
     private final Thread sender;
     private long ctr = System.currentTimeMillis() * 1000; // guarded by this
@@ -159,13 +185,13 @@ public final class MetricEmitter implements AutoCloseable {
     }
 
     /**
-     * Queues an alert for immediate sending. More than 20 alerts a second are
-     * dropped here, so an attack on the service cannot become a flood on the monitor.
+     * Queues a genuine alert for immediate sending. More than 10 a second are
+     * dropped here, so a faulty service cannot flood the monitor.
      */
     public void alert(String name, String detail) {
         try {
             if (closed || !validName(name) || !alertCap.tryTake(System.nanoTime())
-                    || !alerts.offer(new String[] {name, clip(detail)})) {
+                    || !alerts.offer(new String[] {name, clean(detail)})) {
                 dropped.increment();
             }
         } catch (RuntimeException e) {
@@ -174,7 +200,41 @@ public final class MetricEmitter implements AutoCloseable {
     }
 
     /**
-     * Sends the aggregated counters, gauges and timings now, on the calling
+     * Reports an event that may repeat very often, such as a rejected
+     * command. The first occurrence after a quiet second is sent at once;
+     * further ones are only counted and go out with the next flush as one
+     * alert whose detail is {@code x<count> <latest detail>}.
+     */
+    public void alertCoalesced(String name, String detail) {
+        try {
+            String d = detail == null ? "" : detail.length() > MAX_DETAIL ? detail.substring(0, MAX_DETAIL) : detail;
+            long now = System.nanoTime();
+            synchronized (repeats) {
+                Repeat r = repeats.get(name);
+                if (r == null) {
+                    if (closed || !validName(name) || repeats.size() >= MAX_REPEAT_NAMES) {
+                        dropped.increment();
+                        return;
+                    }
+                    r = new Repeat();
+                    repeats.put(name, r);
+                }
+                boolean quiet = r.pending == 0 && (!r.sent || now - r.lastSent >= FLUSH_NANOS);
+                if (quiet && repeatCap.tryTake(now) && alerts.offer(new String[] {name, clean("x1 " + d)})) {
+                    r.sent = true;
+                    r.lastSent = now;
+                } else {
+                    r.pending++; // nothing is lost: it is reported with the next flush
+                    r.last = d;
+                }
+            }
+        } catch (RuntimeException e) {
+            dropped.increment();
+        }
+    }
+
+    /**
+     * Sends the aggregated counters, gauges, timings and coalesced alerts now, on the calling
      * thread. The sender thread does this every second; services only need it
      * at shutdown, tests use it to avoid waiting.
      */
@@ -193,6 +253,23 @@ public final class MetricEmitter implements AutoCloseable {
                     send(TIMING, name, v, null);
                 }
             });
+            // collected under the lock, sent outside it, so alertCoalesced() callers never wait for the network
+            List<String[]> due = new ArrayList<>();
+            synchronized (repeats) {
+                long now = System.nanoTime();
+                repeats.forEach((name, r) -> {
+                    if (r.pending > 0 && repeatCap.tryTake(now)) {
+                        due.add(new String[] {name, clean("x" + r.pending + " " + r.last)});
+                        r.pending = 0;
+                        r.sent = true;
+                        r.lastSent = now;
+                    }
+                });
+            }
+            due.forEach(a -> send(ALERT, a[0], 1L, a[1]));
+            // last, so the figure includes drops of this flush; crypto may only use names under "crypto."
+            send(COUNT, MetricCollector.UNTRUSTED_PROC.equals(proc) ? proc + "." + DROPPED : DROPPED, dropped.sum(),
+                    null);
         } catch (RuntimeException e) {
             dropped.increment();
         }
@@ -275,16 +352,31 @@ public final class MetricEmitter implements AutoCloseable {
         return made;
     }
 
-    /** Makes a detail safe to send: never null, no control characters, at most 200 characters. */
-    private static String clip(String detail) {
+    /**
+     * Makes a detail safe to send, store and display: never null, at most
+     * 200 characters without cutting a surrogate pair in half, and every
+     * control, format (zero-width, bidi override), line-separator or lone
+     * surrogate character replaced by '?'. Used on both ends of the channel.
+     */
+    static String clean(String detail) {
         if (detail == null) {
             return "";
         }
-        String s = detail.length() > MAX_DETAIL ? detail.substring(0, MAX_DETAIL) : detail;
-        if (!s.isEmpty() && Character.isHighSurrogate(s.charAt(s.length() - 1))) {
-            s = s.substring(0, s.length() - 1); // do not cut a character pair in half
+        int end = Math.min(detail.length(), MAX_DETAIL);
+        if (end < detail.length() && Character.isHighSurrogate(detail.charAt(end - 1))) {
+            end--;
         }
-        return s.replaceAll("\\p{Cntrl}", " ");
+        String cut = detail.substring(0, end);
+        StringBuilder sb = new StringBuilder(end);
+        for (int i = 0; i < end;) {
+            int cp = cut.codePointAt(i);
+            i += Character.charCount(cp);
+            int type = Character.getType(cp);
+            boolean unsafe = Character.isISOControl(cp) || type == Character.FORMAT || type == Character.SURROGATE
+                    || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR;
+            sb.appendCodePoint(unsafe ? '?' : cp);
+        }
+        return sb.toString();
     }
 
     /** Signs and sends one datagram; failures are counted, never reported to the caller. */
