@@ -1,5 +1,6 @@
 package tr.smartcity.banking;
 
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,13 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javax.crypto.SecretKeyFactory;
@@ -40,7 +48,11 @@ public final class AuthServiceTest implements Suite {
         final AuthService auth;
 
         Fixture() throws SQLException {
-            db = new Db(DbTest.memUrl());
+            this(Db.DEFAULT_POOL_SIZE);
+        }
+
+        Fixture(int poolSize) throws SQLException {
+            db = new Db(DbTest.memUrl(), poolSize);
             db.migrate();
             auth = new AuthService(db, clock::get);
         }
@@ -204,6 +216,174 @@ public final class AuthServiceTest implements Suite {
                 denied(f.auth, "alice", PW);
                 f.clock.addAndGet(1);
                 f.auth.require(f.auth.login("alice", PW));
+            }
+        });
+
+        t.test("20 concurrent wrong passwords for one user reach at most 5 password checks", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                AuthService auth = new AuthService(f.db, f.clock::get, 8); // room for all five checks at once
+                AtomicInteger hashes = new AtomicInteger();
+                auth.beforeHash = hashes::incrementAndGet;
+                ExecutorService pool = Executors.newFixedThreadPool(20);
+                try {
+                    CountDownLatch go = new CountDownLatch(1);
+                    List<Future<Boolean>> jobs = new ArrayList<>();
+                    for (int i = 0; i < 20; i++) {
+                        jobs.add(pool.submit(() -> {
+                            go.await();
+                            try {
+                                auth.login("alice", "wrong-password");
+                                return true;
+                            } catch (AuthException e) {
+                                return false;
+                            }
+                        }));
+                    }
+                    go.countDown();
+                    for (Future<Boolean> job : jobs) {
+                        T.check(!job.get(30, TimeUnit.SECONDS), "a wrong password was accepted");
+                    }
+                } finally {
+                    pool.shutdownNow();
+                }
+                T.check(hashes.get() <= 5, "password checks evaluated: " + hashes.get());
+                T.eq(5, hashes.get());
+                denied(auth, "alice", PW);
+                T.eq(5, hashes.get());
+            }
+        });
+
+        t.test("a login that is busy hashing holds no pooled connection", () -> {
+            try (Fixture f = new Fixture(1)) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                CountDownLatch hashing = new CountDownLatch(1);
+                CountDownLatch release = new CountDownLatch(1);
+                f.auth.beforeHash = () -> {
+                    hashing.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                };
+                CompletableFuture<String> login = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return f.auth.login("alice", PW);
+                    } catch (AuthException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                try {
+                    T.check(hashing.await(5, TimeUnit.SECONDS), "login never reached the hash");
+                    CompletableFuture<Integer> other = CompletableFuture.supplyAsync(() -> {
+                        try {
+                            return f.users().size();
+                        } catch (SQLException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    });
+                    T.eq(1, other.get(1, TimeUnit.SECONDS));
+                } finally {
+                    release.countDown();
+                }
+                f.auth.require(login.get(10, TimeUnit.SECONDS));
+            }
+        });
+
+        t.test("when every hashing permit is busy a login fails generically instead of queueing", () -> {
+            try (Fixture f = new Fixture()) {
+                AuthService auth = new AuthService(f.db, f.clock::get, 1);
+                auth.createUser("alice", PW, "RESIDENT", "");
+                auth.createUser("bob", PW, "RESIDENT", "");
+                CountDownLatch hashing = new CountDownLatch(1);
+                CountDownLatch release = new CountDownLatch(1);
+                AtomicInteger hashes = new AtomicInteger();
+                auth.beforeHash = () -> {
+                    hashes.incrementAndGet();
+                    hashing.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                };
+                CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return auth.login("alice", PW);
+                    } catch (AuthException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                try {
+                    T.check(hashing.await(5, TimeUnit.SECONDS), "login never reached the hash");
+                    for (int i = 0; i < 6; i++) {
+                        denied(auth, "bob", PW);
+                    }
+                    T.eq(1, hashes.get());
+                } finally {
+                    release.countDown();
+                }
+                auth.require(first.get(10, TimeUnit.SECONDS));
+                // Attempts refused for lack of capacity were not counted as failures.
+                auth.require(auth.login("bob", PW));
+            }
+        });
+
+        t.test("a lockout is per (user, source): the right password from another source still works", () -> {
+            try (Fixture f = new Fixture()) {
+                long id = f.auth.createUser("alice", PW, "RESIDENT", "");
+                InetAddress a = InetAddress.getByName("192.0.2.10");
+                InetAddress b = InetAddress.getByName("192.0.2.20");
+                for (int i = 0; i < 5; i++) {
+                    T.throwsEx(AuthException.class, () -> f.auth.login("alice", "wrong-password", a));
+                }
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, a));
+                T.eq(id, f.auth.require(f.auth.login("alice", PW, b)).userId());
+                T.eq(id, f.auth.require(f.auth.login("alice", PW)).userId());
+                T.eq(id, f.auth.require(f.auth.login("alice", PW, null)).userId());
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, a));
+                f.clock.addAndGet(60_000);
+                T.eq(id, f.auth.require(f.auth.login("alice", PW, a)).userId());
+            }
+        });
+
+        t.test("a source failing across many user names is refused for 60 s; others are not", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                InetAddress bad = InetAddress.getByName("192.0.2.66");
+                InetAddress good = InetAddress.getByName("192.0.2.7");
+                AtomicInteger hashes = new AtomicInteger();
+                f.auth.beforeHash = hashes::incrementAndGet;
+                for (int i = 0; i < 19; i++) {
+                    String name = "guess" + i;
+                    T.throwsEx(AuthException.class, () -> f.auth.login(name, "wrong-password", bad));
+                }
+                f.auth.login("alice", PW, bad); // 19 failures: still allowed, and a success is not a failure
+                T.throwsEx(AuthException.class, () -> f.auth.login("guess19", "wrong-password", bad));
+                T.eq(21, hashes.get());
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, bad));
+                T.eq(21, hashes.get());
+                f.auth.login("alice", PW, good);
+                f.clock.addAndGet(59_999);
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, bad));
+                f.clock.addAndGet(1);
+                f.auth.login("alice", PW, bad);
+            }
+        });
+
+        t.test("failures older than the one-minute window do not count against a source", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                InetAddress src = InetAddress.getByName("192.0.2.99");
+                for (int round = 0; round < 3; round++) {
+                    for (int i = 0; i < 15; i++) {
+                        String name = "guess" + i;
+                        T.throwsEx(AuthException.class, () -> f.auth.login(name, "wrong-password", src));
+                    }
+                    f.clock.addAndGet(60_000);
+                }
+                f.auth.login("alice", PW, src);
             }
         });
 
