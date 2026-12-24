@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -85,6 +86,14 @@ public final class AuditLogTest implements Suite {
         Path copy = tempDir().resolve("audit.log");
         Files.writeString(copy, lines.isEmpty() ? "" : String.join("\n", lines) + "\n");
         return new Fixture(copy, base.witness);
+    }
+
+    /** A copy of the log with one record removed from the middle. */
+    private static Path cutMid(Fixture base) throws Exception {
+        return tampered(base, l -> {
+            l.remove(40);
+            return l;
+        }).log;
     }
 
     private static void bad(long wantIdx, AuditVerifier.Result r) {
@@ -183,7 +192,8 @@ public final class AuditLogTest implements Suite {
             bad(firstWitnessed, r);
             T.check(r.detail().contains("checkpoint"), r.detail());
             // Without the witness the forgery is a perfectly valid chain: this is why checkpoints leave the host.
-            T.check(AuditVerifier.verify(forged.log, null, KEYS.getPublic()).ok(), "chain alone should verify");
+            AuditVerifier.Result chainOnly = AuditVerifier.verifyChainOnly(forged.log);
+            T.check(chainOnly.ok() && chainOnly.detail().contains("NOT witnessed"), chainOnly.toString());
         });
 
         t.test("a checkpoint signed by another key fails verification", () -> {
@@ -235,7 +245,7 @@ public final class AuditLogTest implements Suite {
                 T.check(idx < 5000, "priority record did not jump the queue: index " + idx);
             }
             T.eq(10_002, Files.readAllLines(file).size());
-            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken under load");
+            T.check(AuditVerifier.verifyChainOnly(file).ok(), "chain broken under load");
         });
 
         t.test("reopening continues the chain; a corrupt log refuses to open", () -> {
@@ -298,22 +308,79 @@ public final class AuditLogTest implements Suite {
             T.eq(2, got.size());
         });
 
-        t.test("a sink that throws does not stop the writer", () -> {
+        t.test("a missing or empty witness fails verification instead of passing unwitnessed", () -> {
+            Path nowhere = tempDir().resolve("no-such-dir");
+            for (Path witness : new Path[] {null, nowhere, tempDir()}) {
+                AuditVerifier.Result r = AuditVerifier.verify(base.log, witness, KEYS.getPublic());
+                T.check(!r.ok() && r.detail().contains("no witnessed checkpoint"), witness + " -> " + r);
+            }
+            Path emptyFile = tempDir();
+            Files.writeString(emptyFile.resolve(Checkpoint.FILE), "");
+            AuditVerifier.Result r = AuditVerifier.verify(base.log, emptyFile, KEYS.getPublic());
+            T.check(!r.ok() && r.detail().contains("no witnessed checkpoint"), r.toString());
+            // A witness file that exists but cannot be read is an error, not "no checkpoints".
+            Path unreadable = tempDir();
+            Files.createDirectory(unreadable.resolve(Checkpoint.FILE));
+            T.throwsEx(java.io.UncheckedIOException.class, () -> Checkpoint.readAll(unreadable));
+            T.check(!AuditVerifier.verify(base.log, unreadable, KEYS.getPublic()).ok(), "unreadable witness passed");
+            // Chain errors are still found in chain-only mode.
+            bad(5, AuditVerifier.verifyChainOnly(tampered(base, l -> {
+                l.remove(5);
+                return l;
+            }).log));
+        });
+
+        t.test("a sink that throws twice then recovers: the checkpoint is retried and covers the head", () -> {
             PrintStream realErr = System.err;
-            ByteArrayOutputStream captured = new ByteArrayOutputStream();
-            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            System.setErr(new PrintStream(new ByteArrayOutputStream()));
             Path file = tempDir().resolve("audit.log");
-            try (AuditLog log = new AuditLog(file, KEYS.getPrivate(), 1, NEVER, c -> {
-                throw new IllegalStateException("witness is down");
+            List<Checkpoint> got = new CopyOnWriteArrayList<>();
+            AtomicInteger calls = new AtomicInteger();
+            try (AuditLog log = new AuditLog(file, KEYS.getPrivate(), 3, 60, c -> {
+                if (calls.incrementAndGet() <= 2) {
+                    throw new IllegalStateException("witness is down");
+                }
+                got.add(c);
             })) {
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 3; i++) {
                     T.eq((long) i, log.append("{\"n\":" + i + "}", false));
+                }
+                long deadline = System.currentTimeMillis() + 3000;
+                while (got.isEmpty() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(5);
                 }
             } finally {
                 System.setErr(realErr);
             }
+            T.eq(1, got.size());
+            T.eq(3, calls.get());
+            T.eq(2L, got.get(0).idx());
+            String head = Files.readAllLines(file).get(2);
+            T.eq(head.substring(head.lastIndexOf('|') + 1), got.get(0).headHash());
+            T.check(got.get(0).verify(KEYS.getPublic()), "bad signature");
+        });
+
+        t.test("a sink that always throws does not stop the writer, and close() reports it", () -> {
+            PrintStream realErr = System.err;
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            Path file = tempDir().resolve("audit.log");
+            AuditLog log = new AuditLog(file, KEYS.getPrivate(), 1, NEVER, c -> {
+                throw new IllegalStateException("witness is down");
+            });
+            try {
+                for (int i = 0; i < 5; i++) {
+                    T.eq((long) i, log.append("{\"n\":" + i + "}", false));
+                }
+                IllegalStateException e = T.throwsEx(IllegalStateException.class, log::close);
+                T.check(e.getMessage().contains("checkpoint"), e.getMessage());
+                log.close(); // the failure is reported once; closing again does nothing
+            } finally {
+                System.setErr(realErr);
+            }
             T.check(captured.toString(StandardCharsets.UTF_8).contains("witness is down"), "sink failure not logged");
-            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken");
+            T.eq(5, Files.readAllLines(file).size());
+            T.check(AuditVerifier.verifyChainOnly(file).ok(), "chain broken");
         });
 
         t.test("records with '|' and non-ASCII text verify; bad input and use after close are refused", () -> {
@@ -328,7 +395,7 @@ public final class AuditLogTest implements Suite {
             T.throwsEx(IllegalStateException.class, () -> log.append("{}", false));
             String line = Files.readAllLines(file).get(0);
             T.check(line.startsWith("0|") && line.contains("|" + AuditLog.GENESIS + "|" + rec + "|"), line);
-            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken");
+            T.check(AuditVerifier.verifyChainOnly(file).ok(), "chain broken");
         });
 
         t.test("Checkpoint JSON round trip, tamper checks and witness file", () -> {
@@ -366,6 +433,11 @@ public final class AuditLogTest implements Suite {
                     new PrintStream(text)));
             T.check(text.toString().contains("60"), text.toString());
             T.eq(1, AuditVerifier.run(new String[] {base.log.toString()}, quiet));
+            T.eq(1, AuditVerifier.run(new String[] {base.log.toString(), keys.toString(), pub}, quiet));
+            ByteArrayOutputStream chainOnly = new ByteArrayOutputStream();
+            T.eq(0, AuditVerifier.run(new String[] {"--chain-only", base.log.toString()}, new PrintStream(chainOnly)));
+            T.check(chainOnly.toString().contains("NOT witnessed"), chainOnly.toString());
+            T.eq(1, AuditVerifier.run(new String[] {"--chain-only", cutMid(base).toString()}, quiet));
             T.eq(1, AuditVerifier.run(new String[] {"/nonexistent/audit.log", base.witness.toString(), pub}, quiet));
         });
     }
