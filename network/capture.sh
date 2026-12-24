@@ -94,7 +94,11 @@ fi
 SNAPLEN=${SC_SNAPLEN:-256}
 read -r -a CAP_IFACES <<< "${SC_CAP_IFACES:-rt-wan:wan rt-dmz:dmz rt-ot:ot}"
 OUT=$SC_PROJECT/evidence/phase6/raw
-run mkdir -p "$OUT"
+# Created with the caller's identity; root then writes only regular files it
+# names itself, and refuses a link where a capture file is to go.
+run as_caller mkdir -p "$OUT"
+[ "$DRY_RUN" = 1 ] || { [ -d "$OUT" ] && [ ! -L "$OUT" ] && [ ! -L "$SC_PROJECT/evidence" ] && [ ! -L "$SC_PROJECT/evidence/phase6" ]; } \
+  || die "$OUT (or a directory above it) is a symbolic link"
 
 snapshot() {
   local file=$OUT/$NAME-counters-$1.txt
@@ -121,7 +125,12 @@ stop_capture() {
   wait 2>/dev/null || true
   snapshot after
   # Hand the files to the user who called sudo, so Wireshark opens them without root.
-  if [ -n "${SUDO_UID:-}" ] && [ "$DRY_RUN" = 0 ]; then chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$SC_PROJECT/evidence/phase6" 2>/dev/null || true; fi
+  # Only the files this run wrote, and never through a link (-h).
+  if [ -n "${SUDO_UID:-}" ] && [ "$DRY_RUN" = 0 ]; then
+    for f in "$OUT/$NAME"-*; do
+      [ -f "$f" ] && [ ! -L "$f" ] && chown -h "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$f" 2>/dev/null || true
+    done
+  fi
   echo "Capture files:"
   for f in "${FILES[@]:-}"; do [ -f "$f" ] && ls -l "$f"; done
   if command -v capinfos >/dev/null && [ "$DRY_RUN" = 0 ]; then
@@ -136,6 +145,7 @@ trap stop_capture INT TERM EXIT
 for spec in "${CAP_IFACES[@]}"; do
   dev=${spec%%:*}; label=${spec##*:}
   file=$OUT/$NAME-$label.pcap
+  [ ! -L "$file" ] || die "refusing $file: it is a symbolic link"
   FILES+=("$file")
   # -n no name lookups, -U flush per packet (file is complete if interrupted),
   # -B 16 MiB kernel buffer (fewer "dropped by kernel" under flood),
