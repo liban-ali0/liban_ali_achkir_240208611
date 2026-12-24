@@ -342,7 +342,11 @@ public final class BankingMain {
                 receiptKey);
     }
 
-    /** The crypto provider: the sandbox client, warmed so the first payment does not pay for the handshake. */
+    /**
+     * The crypto provider: the sandbox client, warmed so the first payment
+     * does not pay for the handshake and kept warm so that a payment after an
+     * idle spell does not either.
+     */
     private CryptoPaymentProvider crypto(SSLContext tls, InetSocketAddress local) throws IOException {
         if (cryptoOverride != null) {
             return cryptoOverride;
@@ -363,6 +367,8 @@ public final class BankingMain {
                 }
             }
         }
+        // From here on an idle link is pinged, so that later payments never pay for a handshake either.
+        cryptoClient.keepWarm(CryptoClient.KEEP_WARM_MS);
         return cryptoClient;
     }
 

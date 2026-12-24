@@ -26,6 +26,7 @@ import tr.smartcity.common.LineServer;
 import tr.smartcity.common.TlsContexts;
 import tr.smartcity.crypto.CryptoException.Code;
 import tr.smartcity.crypto.CryptoPaymentProvider.Quote;
+import tr.smartcity.crypto.CryptoPaymentProvider.Settlement;
 import tr.smartcity.crypto.SimulatedCryptoApi.Fault;
 import tr.smartcity.testkit.Suite;
 import tr.smartcity.testkit.T;
@@ -119,6 +120,72 @@ public final class CryptoFailureTest implements Suite {
                 T.eq(100_000_000L, q.assetUnits()); // 12 000.00 fiat = 0.1 ETH = 1e8 gwei
                 T.eq(true, c.settle(q.quoteId(), REF).confirmed());
             }
+        });
+
+        t.test("keep-warm: after an idle spell a call reuses the connection instead of a new TLS handshake", () -> {
+            try (Sandbox sb = new Sandbox()) {
+                LineClient coldLine = new LineClient(bankingCtx, null, sb.addr(), CryptoClient.TIMEOUT_MS);
+                LineClient warmLine = new LineClient(bankingCtx, null, sb.addr(), CryptoClient.TIMEOUT_MS);
+                try (CryptoClient cold = new CryptoClient(coldLine, System::currentTimeMillis);
+                        CryptoClient warm = new CryptoClient(warmLine, System::currentTimeMillis)) {
+                    firstQuote(cold);
+                    firstQuote(warm);
+                    int coldBefore = coldLine.connects();
+                    int warmBefore = warmLine.connects();
+                    int linesBefore = sb.calls.get();
+                    warm.keepWarm(CryptoClient.KEEP_WARM_MS);
+                    Thread.sleep(LineClient.IDLE_RECONNECT_MS + 800); // the idle gap
+
+                    T.eq(warmBefore, warmLine.connects());
+                    T.check(sb.calls.get() - linesBefore >= 2, "the idle link was not pinged");
+                    T.eq("BTC", warm.quote("BTC", 5_000_000).asset());
+                    T.eq(warmBefore, warmLine.connects()); // no handshake inside the 100 ms deadline
+
+                    // The control: without keep-warm the same call has to connect again first,
+                    // which is what made the first payment after a quiet spell time out.
+                    try {
+                        cold.quote("BTC", 5_000_000);
+                    } catch (CryptoException e) {
+                        T.eq(Code.TIMEOUT, e.code()); // a slow machine shows the very failure
+                    }
+                    T.eq(coldBefore + 1, coldLine.connects());
+                }
+            }
+        });
+
+        t.test("keep-warm: the sandbox answers PING itself, without calling the provider", () -> {
+            CryptoPaymentProvider untouched = new CryptoPaymentProvider() {
+                @Override
+                public Quote quote(String asset, long fiatMinor) {
+                    throw new AssertionError("PING reached the provider");
+                }
+
+                @Override
+                public Settlement settle(String quoteId, String txRef) {
+                    throw new AssertionError("PING reached the provider");
+                }
+            };
+            LineHandler h = CryptoMain.handler(untouched, null);
+            T.eq("{\"ok\":true}", h.handle("{\"op\":\"PING\"}", null));
+            T.eq("{\"ok\":false,\"error\":\"BAD_REQUEST\"}", h.handle("{\"op\":\"PING\",\"x\":1}", null));
+        });
+
+        t.test("keep-warm: pings to a dead sandbox do not open the breaker and stop with close()", () -> {
+            Sandbox sb = new Sandbox();
+            InetSocketAddress gone = sb.addr();
+            sb.close();
+            LineClient line = new LineClient(bankingCtx, null, gone, CryptoClient.TIMEOUT_MS);
+            CryptoClient c = new CryptoClient(line, System::currentTimeMillis);
+            try {
+                c.keepWarm(50);
+                Thread.sleep(600); // about ten failed pings, twice the breaker threshold
+                CryptoException e = T.throwsEx(CryptoException.class, () -> c.quote("BTC", 5_000_000));
+                T.check(e.code() != Code.OPEN, "failed pings opened the breaker");
+            } finally {
+                c.close();
+            }
+            T.throwsEx(IllegalArgumentException.class, () -> c.keepWarm(0));
+            c.keepWarm(50); // after close: ignored
         });
 
         t.test("fault GARBAGE: contained by the adapter, client sees REMOTE_ERROR quickly", () -> {
@@ -430,6 +497,18 @@ public final class CryptoFailureTest implements Suite {
                 return c;
             } catch (CryptoException e) {
                 c.close();
+                T.check(attempt < 20, "link never came up: " + e.getMessage());
+            }
+        }
+    }
+
+    /** One successful quote, retried while the first handshake of the connection runs into the timeout. */
+    private static void firstQuote(CryptoClient c) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                c.quote("BTC", 5_000_000);
+                return;
+            } catch (CryptoException e) {
                 T.check(attempt < 20, "link never came up: " + e.getMessage());
             }
         }

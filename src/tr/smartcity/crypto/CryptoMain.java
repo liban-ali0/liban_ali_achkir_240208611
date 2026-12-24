@@ -24,8 +24,9 @@ import tr.smartcity.monitoring.MetricEmitter;
 
 /**
  * The crypto sandbox process. It hosts the untrusted provider behind the
- * adapter and serves QUOTE and SETTLE as single-line JSON over TLS to the one
- * client it accepts, the bank. It owns TLS material only: no command key, no
+ * adapter and serves QUOTE and SETTLE (and the keep-warm PING, which it
+ * answers itself) as single-line JSON over TLS to the one client it accepts,
+ * the bank. It owns TLS material only: no command key, no
  * capability token, and no code path to the city.
  *
  * <p>If {@code monitor.host} is configured it reports to the monitor with
@@ -92,7 +93,8 @@ public final class CryptoMain {
 
     /**
      * The wire protocol as a handler, so tests can serve it in-process.
-     * Requests: {@code {op:"QUOTE",asset,fiatMinor}} and {@code {op:"SETTLE",quoteId,txRef}}.
+     * Requests: {@code {op:"QUOTE",asset,fiatMinor}}, {@code {op:"SETTLE",quoteId,txRef}}
+     * and {@code {op:"PING"}}, which is answered {@code {ok:true}} without calling the provider.
      * A failure is always {@code {ok:false,error:CODE}} with a short fixed code,
      * never exception text. With a non-null faultTarget (test deployments only)
      * {@code {op:"FAULT",mode}} switches that provider's fault mode.
@@ -147,6 +149,10 @@ public final class CryptoMain {
                 reply.put("quoteId", s.quoteId());
                 reply.put("confirmed", s.confirmed());
                 count(metrics, "crypto.settle");
+            }
+            case "PING" -> {
+                // The bank's keep-warm line: answered here, never passed to the provider.
+                Json.requireKeys(req, "op");
             }
             case "FAULT" -> {
                 if (faultTarget == null) {

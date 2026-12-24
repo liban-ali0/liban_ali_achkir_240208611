@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -26,9 +27,23 @@ import tr.smartcity.crypto.CryptoException.Code;
  * {@link #TIMEOUT_MS}, and a circuit breaker stops calling a sandbox that
  * keeps failing. Whatever goes wrong surfaces as a {@link CryptoException}.
  *
+ * <p>Adapter pattern: a second implementation of the Target interface. The
+ * bank's payment code depends on {@link CryptoPaymentProvider} only, so it
+ * cannot tell this remote client from the in-process {@link CryptoGatewayAdapter},
+ * which is the Adapter that this client reaches inside the sandbox.
+ *
  * <p>Socket I/O runs on one private daemon thread and the caller waits for it
  * with an absolute deadline. A socket timeout alone restarts on every byte, so
  * a sandbox trickling its reply could otherwise hold a payment thread for minutes.
+ *
+ * <p>The deadline also covers connecting, and a TLS handshake on a cold
+ * connection can take longer than {@link #TIMEOUT_MS}. {@link #keepWarm}
+ * therefore sends a one-line PING whenever the link has been idle for a
+ * period, so the connection is neither closed by the sandbox (idle timeout)
+ * nor replaced as stale by the line client, and a payment after a quiet spell
+ * pays for request and reply only. The cost is bounded: at most one ping per
+ * period, none while payments flow, each limited by the link's timeouts. A
+ * ping's reply is ignored and its failure does not count for the breaker.
  */
 public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable {
     /** Connect and reply timeout of the link, in milliseconds. */
@@ -37,6 +52,15 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     public static final int FAILURE_THRESHOLD = 5;
     /** How long the breaker stays open before one trial call is allowed. */
     public static final long OPEN_MS = 10_000;
+    /**
+     * Default period of {@link #keepWarm}. Two periods stay below
+     * {@link LineClient#IDLE_RECONNECT_MS}, so one late ping does not cost the connection.
+     */
+    public static final int KEEP_WARM_MS = 1000;
+
+    private static final String PING = "{\"op\":\"PING\"}";
+    /** How long the keep-warm thread waits for one ping, which may have to reconnect first. */
+    private static final int PING_BUDGET_MS = 5 * TIMEOUT_MS;
 
     private final LineClient client;
     private final LongSupplier clockMs;
@@ -53,6 +77,11 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     /** True while the single half-open trial call is in flight. */
     private boolean trial;
 
+    /** When the last exchange or ping ended (System.nanoTime). */
+    private volatile long lastUsedNanos = System.nanoTime();
+    /** The keep-warm timer; null until {@link #keepWarm}. Guarded by this. */
+    private ScheduledExecutorService warmer;
+
     /**
      * Wraps a line client (which should use {@link #TIMEOUT_MS}). clockMs must
      * give epoch milliseconds: it times the breaker and checks quote expiry.
@@ -65,6 +94,28 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     /** Creates a client for the sandbox at remote with the standard timeout and the system clock. */
     public static CryptoClient connect(SSLContext ctx, InetSocketAddress local, InetSocketAddress remote) {
         return new CryptoClient(new LineClient(ctx, local, remote, TIMEOUT_MS), System::currentTimeMillis);
+    }
+
+    /**
+     * Starts pinging the sandbox whenever the link has been idle for
+     * {@code periodMs} (see the class comment); the first ping also opens the
+     * connection. Does nothing if already started or closed.
+     */
+    public void keepWarm(long periodMs) {
+        if (periodMs <= 0) {
+            throw new IllegalArgumentException("the keep-warm period must be positive");
+        }
+        synchronized (this) {
+            if (warmer != null || io.isShutdown()) {
+                return;
+            }
+            warmer = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "crypto-client-warm");
+                t.setDaemon(true);
+                return t;
+            });
+            warmer.scheduleWithFixedDelay(() -> ping(periodMs), periodMs, periodMs, TimeUnit.MILLISECONDS);
+        }
     }
 
     /** Requests a quote from the sandbox and validates every field of the answer. */
@@ -116,6 +167,11 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
     /** Closes the connection to the sandbox without waiting for a call still in flight. */
     @Override
     public void close() {
+        synchronized (this) {
+            if (warmer != null) {
+                warmer.shutdownNow();
+            }
+        }
         try {
             io.execute(client::close);
         } catch (RejectedExecutionException e) {
@@ -157,7 +213,9 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
             throw new CryptoException(Code.UNAVAILABLE, "client closed");
         }
         try {
-            return pending.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            String reply = pending.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            lastUsedNanos = System.nanoTime();
+            return reply;
         } catch (TimeoutException e) {
             pending.cancel(true); // a request still waiting for the I/O thread is never sent
             throw new CryptoException(Code.TIMEOUT, "no reply within " + TIMEOUT_MS + " ms");
@@ -170,6 +228,30 @@ public final class CryptoClient implements CryptoPaymentProvider, AutoCloseable 
                 throw new CryptoException(Code.TIMEOUT, "no reply within " + TIMEOUT_MS + " ms");
             }
             throw new CryptoException(Code.UNAVAILABLE, "link failed");
+        }
+    }
+
+    /** Keep-warm timer: one PING if nothing used the link for a period. Never throws. */
+    private void ping(long periodMs) {
+        if (System.nanoTime() - lastUsedNanos < periodMs * 1_000_000L) {
+            return; // payments keep the connection warm themselves
+        }
+        Future<String> pending;
+        try {
+            pending = io.submit(() -> client.request(PING));
+        } catch (RejectedExecutionException e) {
+            return; // closed
+        }
+        try {
+            pending.get(PING_BUDGET_MS, TimeUnit.MILLISECONDS);
+            lastUsedNanos = System.nanoTime();
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            // The link is down: the next period tries again, and a payment reports it through the breaker.
         }
     }
 
