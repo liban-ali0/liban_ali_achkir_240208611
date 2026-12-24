@@ -72,6 +72,7 @@ define NET_MGMT    = 10.50.50.0/24
 
 define BANKING   = 10.50.10.2
 define EMERGENCY = 10.50.20.2
+define PROBE     = 10.50.20.9
 define CRYPTO    = 10.50.30.2
 define CITY      = 10.50.40.2
 define MONITOR   = 10.50.50.2
@@ -187,7 +188,7 @@ table inet sc_filter {
 		# F7: metric datagrams. The sandbox is untrusted, so its datagrams
 		# are capped first (the collector applies its own cap per source too).
 		iifname $IF_SANDBOX oifname $IF_MGMT ip saddr $CRYPTO ip daddr $MONITOR udp dport 9700 limit rate over 100/second burst 100 packets counter jump log_drop_sbx_metrics
-		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services -> monitor 9700/udp (metric and alert datagrams)"
+		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SAFETY . $PROBE, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services and the probe station -> monitor 9700/udp (metric and alert datagrams)"
 		iifname $IF_OT oifname $IF_MGMT ip saddr $CITY ip daddr $MONITOR tcp dport 9701 ct state new counter accept comment "F8 city -> monitor 9701 (signed audit checkpoints)"
 
 		# Explicit drops, so that each kind of violation has its own log

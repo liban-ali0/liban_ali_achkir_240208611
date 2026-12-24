@@ -49,7 +49,7 @@ ours() { [ "$HAVE_STATE" = 0 ] || [ -f "$SC_STATE_DIR/$1" ]; }
 
 step "1. Check that nothing still runs inside the namespaces"
 busy=0
-for ns in "${SC_ALL_NS[@]}"; do
+for ns in "${SC_ALL_NS[@]}" "$SC_RES_NS"; do
   ns_exists "$ns" || continue
   pids=$(ip netns pids "$ns" 2>/dev/null | tr '\n' ' ' || true)
   if [ -n "${pids// /}" ]; then
@@ -66,7 +66,7 @@ step "2. Foreign ports on the bridge (checked before anything is removed)"
 # deleted without --force, and then the guard table must stay as well.
 KEEP_BRIDGE=0
 if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
-  ports=$(ip -o link show master "$SC_WAN_BR" 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -vx "$SC_WAN_HOST_IF" | tr '\n' ' ' || true)
+  ports=$(ip -o link show master "$SC_WAN_BR" 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -vx -e "$SC_WAN_HOST_IF" -e "$SC_RES_HOST_IF" | tr '\n' ' ' || true)
   if [ -n "${ports// /}" ]; then
     if [ "$FORCE" = 1 ]; then
       note "foreign port(s) on $SC_WAN_BR: $ports- removed with the bridge (--force)"
@@ -100,7 +100,7 @@ step "4. Namespaces (their veth pairs, rule set and qdiscs go with them)"
 if ns_exists "$SC_ROUTER_NS"; then
   try ip netns exec "$SC_ROUTER_NS" sysctl -qw net.ipv4.ip_forward=0
 fi
-for ns in "${SC_ALL_NS[@]}"; do
+for ns in "${SC_ALL_NS[@]}" "$SC_RES_NS"; do
   if ! ns_exists "$ns"; then
     note "$ns absent"
   elif ours "ns.$ns"; then
@@ -111,9 +111,11 @@ for ns in "${SC_ALL_NS[@]}"; do
 done
 
 step "5. WAN bridge $SC_WAN_BR, then the host guard table"
-if ip link show "$SC_WAN_HOST_IF" >/dev/null 2>&1; then
-  run ip link del "$SC_WAN_HOST_IF"     # normally already gone with sc-router
-fi
+for leftover in "$SC_WAN_HOST_IF" "$SC_RES_HOST_IF"; do
+  if ip link show "$leftover" >/dev/null 2>&1; then
+    run ip link del "$leftover"         # normally already gone with its namespace
+  fi
+done
 if ip link show "$SC_WAN_BR" >/dev/null 2>&1; then
   if [ "$KEEP_BRIDGE" = 1 ]; then
     # Kept, but made useless as a path to the host: down, no host address,

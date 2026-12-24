@@ -43,6 +43,7 @@ define NET_SAFETY  = 10.50.20.0/24
 
 define BANKING   = 10.50.10.2
 define EMERGENCY = 10.50.20.2
+define PROBE     = 10.50.20.9
 define CRYPTO    = 10.50.30.2
 define CITY      = 10.50.40.2
 define MONITOR   = 10.50.50.2
@@ -76,7 +77,7 @@ table inet sc_filter {
 		# F6 stays inside the Safety LAN (delivered at Layer 2, never routed);
 		# listed for completeness, its counter is expected to stay 0.
 		iifname $IF_SAFETY oifname $IF_SAFETY ip saddr $NET_SAFETY ip daddr $EMERGENCY tcp dport 9543 ct state new counter accept comment "F6 Safety LAN -> emergency 9543 (officer requests; intra-LAN, counter stays 0)"
-		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services -> monitor 9700/udp (metric and alert datagrams)"
+		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SAFETY . $PROBE, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services and the probe station -> monitor 9700/udp (metric and alert datagrams)"
 		iifname $IF_OT oifname $IF_MGMT ip saddr $CITY ip daddr $MONITOR tcp dport 9701 ct state new counter accept comment "F8 city -> monitor 9701 (signed audit checkpoints)"
 
 		# Explicit drops with their own log prefix and counter.

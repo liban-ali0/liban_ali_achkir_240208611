@@ -16,26 +16,36 @@ Set-up (once, on the host and on Kali; Locust is not part of the project):
   (Kali alternative: sudo apt install python3-locust)
 
 TLS. The server certificate is signed by the project CA made by Provision and
-carries 10.50.10.2 as subject alternative name. Export the CA certificate
-once (before "sandbox-run.sh prepare", or as root afterwards):
-  keytool -exportcert -rfc -alias ca -keystore run/banking/trust.p12 \
-      -storetype PKCS12 -storepass:file run/banking/tls.pass \
-      -file evidence/phase6/ca.pem
-  (or: openssl pkcs12 -in run/banking/trust.p12 -nokeys \
-       -passin file:run/banking/tls.pass | openssl x509 -out evidence/phase6/ca.pem)
-and pass SC_CA=evidence/phase6/ca.pem. Without SC_CA the certificate is not
-verified (verify=False), which is acceptable for a load generator on an
-isolated bridge and must not be copied into a real client.
+carries 10.50.10.2 as subject alternative name. "sudo network/wan-client.sh
+setup" exports the CA certificate to evidence/phase6/raw/wan-client/ca.pem
+(it runs: keytool -exportcert -rfc -alias ca -keystore run/banking/trust.p12
+-storetype PKCS12 -storepass:file run/banking/tls.pass -file ca.pem) and
+copies the users file next to it. Pass SC_CA=<that ca.pem>. Without SC_CA the
+certificate is not verified (verify=False), which is acceptable for a load
+generator on an isolated bridge and must not be copied into a real client.
+
+API contract used here (banking/ApiHandlers.java):
+  POST /api/login {user, password}            200 {token, expiresInSec}
+  POST /api/pay   {service, target, amount, method [, txRef]}
+                  header Authorization: Bearer <token>, optional Idempotency-Key
+                  200 {paymentId, state: COMMITTED, receipt, refund}
+                  202 same shape, outcome pending (the bank reconciles later)
+                  409 same shape + error, state RELEASED (e.g. rejected_by_city,
+                      tx_ref_reused)
+                  401 session ended, 429 rate limited, 503 overloaded
+  A CRYPTO payment must carry txRef ([A-Za-z0-9]{8,64}), each one only once.
+  The utility flow pays on the resident's own meter (meter-NNN of resNNN).
 
 Environment:
-  SC_USERS       file of "username password" lines (run/banking/seed-users.txt,
-                 written by the banking service at first start; copy it out as
-                 root: it is mode 0600 of sc-banking). Required by LegitResident.
+  SC_USERS       file of "username password" lines: the copy of
+                 run/banking/seed-users.txt that "wan-client.sh setup" puts in
+                 evidence/phase6/raw/wan-client/banking/. Required by
+                 LegitResident. Only res001..res100 are used (they own a meter).
   SC_CA          CA certificate (PEM) to verify the server with. Default: no verification.
   SC_USER_RPS    requests per second per resident (default 4: 50 residents
                  give the 200 requests/s of spec 8.1).
   SC_MIX         weights "ev=70,transit=15,utility=10,crypto=5" (default, as LoadClient).
-  SC_AMOUNT      amount per payment in minor units (default 1, so balances last).
+  SC_AMOUNT      amount per payment in minor units (default 100; utility pays 10).
   SC_SOURCES     first-last host numbers on 10.50.0.0/24, e.g. "101-150": each
                  resident binds its own source address (netns-up.sh --residents
                  adds them to the host). The per-source limits of the router
@@ -51,7 +61,8 @@ Environment:
 Command lines (run each condition three times; --csv writes the numbers):
 
   Legitimate load alone, on the host (normal scenario, both profiles):
-    SC_USERS=evidence/phase6/raw/seed-users.txt SC_CA=evidence/phase6/ca.pem SC_SOURCES=101-150 \
+    W=evidence/phase6/raw/wan-client
+    SC_USERS=$W/banking/seed-users.txt SC_CA=$W/ca.pem SC_SOURCES=101-150 \
     locust -f network/locustfile.py LegitResident --headless -u 50 -r 50 \
         -H https://10.50.10.2:8443 -t 140s --csv evidence/phase6/raw/legit-<profile>-<n> --only-summary
     (-t 140s = 20 s warm-up + 120 s measured; the per-request file of
@@ -76,16 +87,21 @@ Numbers to record per run (results table of docs/report/09-network-verification.
   error rate            = Failure Count / Request Count
   legitimate rejections = the "rejected 429" and "rejected 503" counts printed
                           at the end of the run, divided by Request Count
+  pending               = the 202 count: accepted, outcome not yet known; they
+                          are reported apart, neither success nor rejection
   from flood-*_stats.csv: Requests/s (the offered flood rate) and the status
                           code table printed at the end.
 Locust is closed-loop (a slow server lowers the offered rate); LoadClient is
-open-loop. The latency claim of criterion 1 is taken from LoadClient; Locust
-is the tool the brief names and gives the second, independent measurement.
+open-loop and counts a payment as successful only if its receipt verifies
+under the city's key. The latency claim of criterion 1 is taken from
+LoadClient (sudo network/wan-client.sh load ...); Locust is the tool the
+brief names and gives the second, independent measurement.
 """
 
 import os
 import random
 import threading
+import uuid
 from collections import Counter
 
 from locust import HttpUser, FastHttpUser, constant, constant_throughput, events, tag, task
@@ -95,7 +111,7 @@ from requests.adapters import HTTPAdapter
 # ---------------------------------------------------------------- settings
 
 USER_RPS = float(os.environ.get("SC_USER_RPS", "4"))
-AMOUNT = int(os.environ.get("SC_AMOUNT", "1"))
+AMOUNT = int(os.environ.get("SC_AMOUNT", "100"))
 CA_FILE = os.environ.get("SC_CA") or None
 FLOOD_USERNAMES = os.environ.get("SC_FLOOD_USERNAMES", "random")
 
@@ -114,14 +130,20 @@ def _parse_mix(text):
 
 MIX = _parse_mix(os.environ.get("SC_MIX", "ev=70,transit=15,utility=10,crypto=5"))
 
-# Request bodies per flow, as in spec section 6: {service, target, amount, method}.
-# Targets are the devices seeded in the CityController.
-FLOWS = {
-    "ev": lambda: ("EV_CHARGE", "charger-%02d" % random.randint(1, 20), "FIAT"),
-    "transit": lambda: ("TRANSIT_PASS", "gate-%02d" % random.randint(1, 10), "FIAT"),
-    "utility": lambda: ("UTILITY", "meter-%03d" % random.randint(1, 100), "FIAT"),
-    "crypto": lambda: ("EV_CHARGE", "charger-%02d" % random.randint(1, 20), "CRYPTO"),
-}
+# Request bodies per flow, as tools/LoadClient builds them. Targets are the
+# devices seeded in the CityController; "meter" is the resident's own number.
+def _body(flow, meter):
+    if flow == "transit":
+        body = {"service": "TRANSIT_PASS", "target": "gate-%02d" % random.randint(1, 10)}
+    elif flow == "utility":
+        body = {"service": "UTILITY", "target": "meter-%03d" % meter}
+    else:
+        body = {"service": "EV_CHARGE", "target": "charger-%02d" % random.randint(1, 20)}
+    body["amount"] = 10 if flow == "utility" else AMOUNT
+    body["method"] = "CRYPTO" if flow == "crypto" else "FIAT"
+    if flow == "crypto":
+        body["txRef"] = "LO" + uuid.uuid4().hex          # one transfer reference pays once
+    return body
 
 
 def _load_credentials():
@@ -133,7 +155,8 @@ def _load_credentials():
     with open(path, encoding="ascii") as f:
         for line in f:
             parts = line.split()
-            if len(parts) == 2 and parts[0].startswith("res"):
+            # res001..res100 own a meter, which the utility flow needs.
+            if len(parts) == 2 and parts[0].startswith("res") and parts[0][3:].isdigit() and int(parts[0][3:]) <= 100:
                 creds.append((parts[0], parts[1]))
     return creds
 
@@ -221,21 +244,34 @@ class LegitResident(HttpUser):
             self.login()
             if self.token is None:
                 return
-        service, target, method = FLOWS[flow]()
-        body = {"service": service, "target": target, "amount": AMOUNT, "method": method}
-        name = "/api/pay %s%s" % (service, " CRYPTO" if method == "CRYPTO" else "")
-        with self.client.post("/api/pay", json=body, name=name, catch_response=True,
-                              headers={"Authorization": "Bearer " + self.token}) as r:
+        body = _body(flow, int(self.username[3:]))
+        name = "/api/pay %s%s" % (body["service"], " CRYPTO" if flow == "crypto" else "")
+        headers = {"Authorization": "Bearer " + self.token, "Idempotency-Key": uuid.uuid4().hex}
+        with self.client.post("/api/pay", json=body, name=name, catch_response=True, headers=headers) as r:
             STATUS["legit"][r.status_code] += 1
             if r.status_code == 200:
-                r.success()
+                try:
+                    committed = r.json().get("state") == "COMMITTED"
+                except ValueError:
+                    committed = False
+                if committed:
+                    r.success()
+                else:
+                    r.failure("200 without state COMMITTED")
+            elif r.status_code == 202:
+                # Accepted, outcome pending (the city's answer did not arrive in
+                # time; the bank reconciles). Not a success for the latency
+                # figures and not a rejection: counted on its own.
+                r.failure("pending 202")
             elif r.status_code == 401:
-                self.token = None          # session expired (15 minutes): log in again next time
-                r.failure("401 session expired")
+                self.token = None          # session ended (expiresInSec, 15 minutes): log in again next time
+                r.failure("401 session ended")
             elif r.status_code in (429, 503):
                 # A legitimate request turned away by a defence or by overload:
                 # the "legitimate rejection" figure of the report.
                 r.failure("rejected %d" % r.status_code)
+            elif r.status_code == 409:
+                r.failure("released 409")
             else:
                 r.failure("HTTP %d" % r.status_code)
 
@@ -281,7 +317,7 @@ class FloodUser(FastHttpUser):
         with self.client.post(path, json=body, name=name, headers=headers, catch_response=True) as r:
             code = r.status_code or 0
             STATUS["flood"][code] += 1
-            if code in (400, 401, 403, 413, 429, 503):
+            if code in (400, 401, 403, 404, 405, 413, 415, 429, 503):
                 r.success()
             elif code == 0:
                 r.failure("no HTTP response (connection refused, reset or timed out)")
@@ -332,3 +368,4 @@ def _print_status_table(environment, **_kwargs):
         if kind == "legit":
             rejected = counts.get(429, 0) + counts.get(503, 0)
             print("  legitimate rejections (429 + 503): %d of %d = %.3f %%" % (rejected, total, 100.0 * rejected / total))
+            print("  pending (202): %d of %d = %.3f %%" % (counts.get(202, 0), total, 100.0 * counts.get(202, 0) / total))
