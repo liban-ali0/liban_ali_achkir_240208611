@@ -124,6 +124,14 @@ public final class EmergencyTest implements Suite {
                     T.eq(true, reply.get("ok"));
                     Receipt r = Receipt.fromJson(Json.write(reply.get("receipt")));
                     T.check(r.verify(receiptKey), "the receipt is signed by city-receipt");
+                    // The reply carries the command line the service sent, so the station can bind the receipt to it.
+                    String command = Json.getString(reply, "command");
+                    T.eq(r.cmdHash(), Crypto.hex(Crypto.sha256(
+                            command.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                    Envelope sent = Envelope.fromJson(command);
+                    T.eq("EMERGENCY_OVERRIDE", sent.type());
+                    T.eq("corridor-a", sent.target());
+                    T.eq(r.cmdId(), sent.cmdId());
                     T.eq("EXECUTED", r.status());
                     T.eq("PRIORITY_GREEN", controller.deviceState("corridor-a"));
 

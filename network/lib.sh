@@ -1,0 +1,87 @@
+# Shared constants and helpers of the network scripts. Sourced, not executed.
+# shellcheck shell=bash disable=SC2034   # the variables are used by the scripts that source this file
+#
+# Address plan (spec 5.1 and 5.2, netns profile):
+#   zone      namespace    subnet          router if    router  service
+#   WAN       (host)       10.50.0.0/24    rt-wan       .1      host .254, Kali .50
+#   DMZ       sc-dmz       10.50.10.0/24   rt-dmz       .1      banking   .2
+#   Safety    sc-safety    10.50.20.0/24   rt-safety    .1      emergency .2, officer/probe .9
+#   Sandbox   sc-sandbox   10.50.30.0/24   rt-sandbox   .1      crypto    .2
+#   OT        sc-ot        10.50.40.0/24   rt-ot        .1      city      .2
+#   Mgmt      sc-mgmt      10.50.50.0/24   rt-mgmt      .1      monitor   .2
+
+SC_NET_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SC_PROJECT=$(dirname "$SC_NET_DIR")
+export SC_NET_DIR SC_PROJECT
+
+SC_PREFIX=10.50                 # every address of the lab is inside 10.50.0.0/16
+SC_ROUTER_NS=sc-router
+SC_ZONES=(dmz safety sandbox ot mgmt)
+declare -A SC_ZONE_NS=([dmz]=sc-dmz [safety]=sc-safety [sandbox]=sc-sandbox [ot]=sc-ot [mgmt]=sc-mgmt)
+declare -A SC_ZONE_NET=([dmz]=10 [safety]=20 [sandbox]=30 [ot]=40 [mgmt]=50)
+SC_ALL_NS=("$SC_ROUTER_NS" sc-dmz sc-safety sc-sandbox sc-ot sc-mgmt)
+
+SC_WAN_BR=sc-wan                # host bridge the Kali VM NIC joins
+SC_WAN_HOST_IF=sc-wan-rt        # host end of the veth to the router (a port of sc-wan)
+SC_WAN_RT_IF=rt-wan             # router end
+SC_WAN_ROUTER_IP=$SC_PREFIX.0.1
+SC_WAN_HOST_IP=$SC_PREFIX.0.254
+SC_KALI_IP=$SC_PREFIX.0.50
+SC_PROBE_IP=$SC_PREFIX.20.9     # officer / probe station, second address in sc-safety
+SC_BANKING_IP=$SC_PREFIX.10.2
+
+SC_STATE_DIR=/run/sc-netns      # markers of what netns-up.sh created (tmpfs, gone after a reboot like the namespaces)
+
+# Services, their namespaces and main classes (same classes as run.sh).
+SC_SERVICES=(monitor city crypto emergency banking)    # start order: listeners before their clients
+declare -A SC_SVC_NS=([banking]=sc-dmz [crypto]=sc-sandbox [city]=sc-ot [emergency]=sc-safety [monitor]=sc-mgmt)
+declare -A SC_SVC_MAIN=(
+  [monitor]=tr.smartcity.monitoring.MonitorMain
+  [city]=tr.smartcity.city.CityMain
+  [crypto]=tr.smartcity.crypto.CryptoMain
+  [emergency]=tr.smartcity.emergency.EmergencyMain
+  [banking]=tr.smartcity.banking.BankingMain
+)
+
+DRY_RUN=${DRY_RUN:-0}
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+note() { printf '   %s\n' "$*"; }
+
+# Prints the command, then runs it unless DRY_RUN=1.
+run() {
+  printf '+'; printf ' %q' "$@"; printf '\n'
+  if [ "$DRY_RUN" = 0 ]; then "$@"; fi
+}
+
+# Like run, but a failure is reported and tolerated.
+try() {
+  printf '+'; printf ' %q' "$@"; printf '\n'
+  if [ "$DRY_RUN" = 0 ]; then "$@" || note "(ignored: exit status $?)"; fi
+}
+
+# Runs a command inside a namespace.
+nsx() { local ns=$1; shift; run ip netns exec "$ns" "$@"; }
+
+need_root() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  [ "$(id -u)" = 0 ] || die "this script must run as root (sudo $0 ...), or with --dry-run to only print the commands"
+}
+
+need_tools() {
+  local t missing=()
+  for t in "$@"; do command -v "$t" >/dev/null || missing+=("$t"); done
+  [ ${#missing[@]} -eq 0 ] && return 0
+  if [ "$DRY_RUN" = 1 ]; then
+    note "(dry run: tool(s) not installed here: ${missing[*]})"
+  else
+    die "required tool(s) not found: ${missing[*]}"
+  fi
+}
+
+ns_exists() { ip netns list 2>/dev/null | awk -v n="$1" '$1 == n {found = 1} END {exit !found}'; }
+
+check_profile() {
+  case "$1" in hardened|baseline) ;; *) die "unknown profile '$1' (hardened or baseline)";; esac
+}

@@ -67,7 +67,14 @@ import tr.smartcity.tools.TelemetryCall;
  *
  * <p>The verifier status of the audit panel is the witness's own view: OK
  * while every checkpoint it was offered extended the stored ones, MISMATCH
- * after a conflict. Checking the city's log file against the witness is the
+ * after a conflict. A conflict is kept on disk by the {@link WitnessStore}
+ * ({@code <runDir>/monitor/witness/conflicts.log}), so after a restart the
+ * monitor still shows MISMATCH and raises the alert again. It stays that way
+ * until an operator, having investigated, runs
+ * {@code MonitorMain <config> --ack-conflicts} (or
+ * {@code ./run.sh monitor --ack-conflicts}), which renames the file to
+ * {@code conflicts.acked-<time>.log} and exits; the monitor shows OK again
+ * from its next start. Checking the city's log file against the witness is the
  * job of {@code AuditVerifier}, run where that file can be read.
  */
 public final class MonitorMain implements DashboardModel {
@@ -101,7 +108,6 @@ public final class MonitorMain implements DashboardModel {
 
     private final Deque<Alert> localAlerts = new ArrayDeque<>(); // guarded by itself
     private final Deque<AvailabilityProbe.Result> telemetryHistory = new ArrayDeque<>(); // guarded by itself
-    private volatile String conflict;
 
     /** Creates the monitor from a profile; nothing is opened until {@link #start}. */
     public MonitorMain(Config cfg) {
@@ -173,10 +179,11 @@ public final class MonitorMain implements DashboardModel {
 
             witness = new WitnessStore(witnessDir(), Crypto.loadPublic(pub.resolve("city-audit.pub")),
                     Crypto.loadPrivate(dir.resolve("witness.key")));
-            witness.setConflictListener(detail -> {
-                conflict = detail;
-                raiseAlert(WITNESS_ALERT, detail);
-            });
+            witness.setConflictListener(detail -> raiseAlert(WITNESS_ALERT, detail));
+            if (witness.conflictCount() > 0) {
+                raiseAlert(WITNESS_ALERT, witness.conflictCount() + " unacknowledged from an earlier run; first: "
+                        + witness.firstConflict());
+            }
             Set<InetAddress> allowed = new HashSet<>();
             for (String a : cfg.get("monitor.checkpoint.allowedPeers").split(",")) {
                 if (!a.isBlank()) {
@@ -369,8 +376,9 @@ public final class MonitorMain implements DashboardModel {
         }
         ProcView city = c.current().proc(MetricNames.PROC_CITY);
         Long last = city == null ? null : city.gauges().get(AUDIT_LAST_IDX);
-        String problem = conflict;
-        String status = problem != null ? "MISMATCH: " + problem : w.lastIdx() < 0 ? "no checkpoint yet" : "OK";
+        long conflicts = w.conflictCount();
+        String status = conflicts > 0 ? "MISMATCH (" + conflicts + "): " + w.lastConflict()
+                : w.lastIdx() < 0 ? "no checkpoint yet" : "OK";
         return new AuditView(last == null ? -1 : last, w.lastIdx(), w.lastTs(), status);
     }
 
@@ -378,15 +386,24 @@ public final class MonitorMain implements DashboardModel {
      * Runs the monitor: {@code MonitorMain <config.properties> [--headless]}.
      * Stops cleanly on SIGTERM; closing the dashboard window does not end
      * the process, because the collector and the witness must keep running.
+     * {@code MonitorMain <config.properties> --ack-conflicts} starts nothing:
+     * it acknowledges the recorded witness conflicts (see the class comment) and exits.
      */
     public static void main(String[] args) throws Exception {
         List<String> rest = new ArrayList<>(List.of(args));
         boolean headless = rest.remove("--headless");
+        boolean ack = rest.remove("--ack-conflicts");
         if (rest.size() != 1 || rest.get(0).startsWith("-")) {
-            System.err.println("usage: MonitorMain <config.properties> [--headless]");
+            System.err.println("usage: MonitorMain <config.properties> [--headless | --ack-conflicts]");
             System.exit(2);
         }
         MonitorMain monitor = new MonitorMain(Config.load(Path.of(rest.get(0))));
+        if (ack) {
+            Path kept = WitnessStore.acknowledgeConflicts(monitor.witnessDir());
+            System.out.println(kept == null ? "monitor: no witness conflict on record"
+                    : "monitor: conflicts acknowledged, record kept as " + kept + "; restart the monitor");
+            return;
+        }
         monitor.setHeadless(headless);
         Runtime.getRuntime().addShutdownHook(new Thread(monitor::stop, "monitor-shutdown"));
         monitor.start();

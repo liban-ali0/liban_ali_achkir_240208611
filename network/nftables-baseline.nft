@@ -1,0 +1,125 @@
+#!/usr/sbin/nft -f
+# Router rule set, BASELINE profile. Loaded inside the namespace sc-router:
+#   ip netns exec sc-router nft -f network/nftables-baseline.nft
+# The load is atomic and replaces the whole table.
+#
+# Baseline switches off the DoS defences only (spec 5.2). The zone policy is
+# identical to the hardened file: default drop and the same flow table, so
+# isolation (constraint 3) holds in both profiles and the before/after
+# numbers differ by the DoS defences alone.
+#
+# Present, by OSI layer:
+#   forward        L3/L4  Default drop, stateful accept of established flows,
+#                         one accept rule per row of the flow table of spec
+#                         5.1, the explicit logged drops.
+#   input/output   L3/L4  The router itself offers nothing but ping.
+#   log_drop_*     --     Rate-limited log line and a named counter per reason.
+#
+# Absent, compared with nftables-hardened.nft:
+#   L3  no fragment drop, no anti-spoofing chain (and netns-up.sh sets
+#       rp_filter=0): a flood with forged source addresses is forwarded to
+#       banking. Zone isolation does not depend on that chain: every flow rule
+#       below still names the arrival interface and the source address, and no
+#       rule lets the WAN reach anything but banking:8443.
+#   L4  no TCP flag sanity, no drop of invalid conntrack states, and on
+#       WAN -> banking:8443 no per-source connection limit, no per-source and
+#       no global new-connection rate limit. netns-up.sh also turns SYN
+#       cookies off in the namespace of banking and leaves conntrack in its
+#       default loose mode.
+#   L4  no rate cap on the sandbox's metric datagrams.
+#
+# Evidence:
+#   ip netns exec sc-router nft list ruleset
+#   ip netns exec sc-router nft list counters table inet sc_filter
+
+define IF_WAN     = "rt-wan"
+define IF_DMZ     = "rt-dmz"
+define IF_SAFETY  = "rt-safety"
+define IF_SANDBOX = "rt-sandbox"
+define IF_OT      = "rt-ot"
+define IF_MGMT    = "rt-mgmt"
+
+define NET_SAFETY  = 10.50.20.0/24
+
+define BANKING   = 10.50.10.2
+define EMERGENCY = 10.50.20.2
+define CRYPTO    = 10.50.30.2
+define CITY      = 10.50.40.2
+define MONITOR   = 10.50.50.2
+
+table inet sc_filter
+delete table inet sc_filter
+
+table inet sc_filter {
+
+	# Named counters, same names as in the hardened file where the reason exists.
+	counter cnt_drop_sandbox_ot   { comment "sandbox -> OT (constraint 3)" }
+	counter cnt_drop_sandbox      { comment "sandbox -> anything it may not initiate" }
+	counter cnt_drop_wan          { comment "WAN -> anything but banking:8443" }
+	counter cnt_drop_other        { comment "any other flow outside the flow table" }
+	counter cnt_drop_input        { comment "packets addressed to the router itself" }
+
+	# ---- The zone policy (Layer 3 and 4, stateful) ----
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+
+		ct state established,related counter accept comment "replies and ICMP errors of accepted flows"
+
+		# Flow table of spec 5.1, one rule per row.
+		# F1 has no source restriction and no limit here: this is the
+		# unprotected public port the baseline measurements are about.
+		iifname $IF_WAN oifname $IF_DMZ ip daddr $BANKING tcp dport 8443 ct state new counter accept comment "F1 WAN -> banking 8443 (resident and merchant API), no limits"
+		iifname $IF_DMZ oifname $IF_SANDBOX ip saddr $BANKING ip daddr $CRYPTO tcp dport 9100 ct state new counter accept comment "F2 banking -> crypto 9100 (quote / settle)"
+		iifname $IF_DMZ oifname $IF_OT ip saddr $BANKING ip daddr $CITY tcp dport 9443 ct state new counter accept comment "F3 banking -> city 9443 (signed actuation commands)"
+		iifname $IF_SAFETY oifname $IF_OT ip saddr $EMERGENCY ip daddr $CITY tcp dport 9444 ct state new counter accept comment "F4 emergency -> city 9444 (Emergency Override, streetlights)"
+		iifname $IF_MGMT oifname $IF_OT ip saddr $MONITOR ip daddr $CITY tcp dport 9444 ct state new counter accept comment "F5 monitor -> city 9444 (telemetry reads)"
+		# F6 stays inside the Safety LAN (delivered at Layer 2, never routed);
+		# listed for completeness, its counter is expected to stay 0.
+		iifname $IF_SAFETY oifname $IF_SAFETY ip saddr $NET_SAFETY ip daddr $EMERGENCY tcp dport 9543 ct state new counter accept comment "F6 Safety LAN -> emergency 9543 (officer requests; intra-LAN, counter stays 0)"
+		oifname $IF_MGMT ip daddr $MONITOR udp dport 9700 iifname . ip saddr { $IF_DMZ . $BANKING, $IF_SAFETY . $EMERGENCY, $IF_SANDBOX . $CRYPTO, $IF_OT . $CITY } counter accept comment "F7 all services -> monitor 9700/udp (metric and alert datagrams)"
+		iifname $IF_OT oifname $IF_MGMT ip saddr $CITY ip daddr $MONITOR tcp dport 9701 ct state new counter accept comment "F8 city -> monitor 9701 (signed audit checkpoints)"
+
+		# Explicit drops with their own log prefix and counter.
+		iifname $IF_SANDBOX oifname $IF_OT counter jump log_drop_sandbox_ot
+		iifname $IF_SANDBOX counter jump log_drop_sandbox
+		iifname $IF_WAN counter jump log_drop_wan
+		counter jump log_drop_other
+	}
+
+	# ---- The router itself ----
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		iifname "lo" accept
+		ct state established,related counter accept
+		icmp type echo-request counter accept comment "ping the gateway"
+		counter jump log_drop_input
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		counter
+	}
+
+	# ---- Log (rate limited, so the log itself cannot be flooded) and count, then drop ----
+	chain log_drop_sandbox_ot {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-sandbox-ot: " level warn
+		counter name "cnt_drop_sandbox_ot" drop
+	}
+	chain log_drop_sandbox {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-sandbox: " level warn
+		counter name "cnt_drop_sandbox" drop
+	}
+	chain log_drop_wan {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-wan: " level warn
+		counter name "cnt_drop_wan" drop
+	}
+	chain log_drop_other {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-other: " level warn
+		counter name "cnt_drop_other" drop
+	}
+	chain log_drop_input {
+		limit rate 2/second burst 5 packets log prefix "sc-drop-input: " level warn
+		counter name "cnt_drop_input" drop
+	}
+}
