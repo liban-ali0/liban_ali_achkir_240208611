@@ -437,6 +437,80 @@ public final class ProcessorTest implements Suite {
             }
         });
 
+        t.test("processor: after a restart reads are answered at once, state-changing commands wait one window", () -> {
+            Fixture g = new Fixture();
+            try {
+                g.executed(g.payment, g.env("banking-payments", "UNLOCK_CHARGER", "charger-11",
+                        Map.of("paymentId", "pay-before-restart")), g.banking);
+                // The city restarts: new guards over the same state files, so each has the post-restart floor.
+                AtomicLong clock = new AtomicLong(System.currentTimeMillis());
+                long start = clock.get();
+                PaymentCommandProcessor payment = new PaymentCommandProcessor(
+                        new ReplayGuard(g.dir.resolve("replay-n.state"), 5000, 1024, start), g.log,
+                        g.receiptKey.getPrivate(), Set.of(g.banking.address()), g.outcomes);
+                EmergencyCommandProcessor priority = new EmergencyCommandProcessor(
+                        new ReplayGuard(g.dir.resolve("replay-p.state"), 5000, 1024, start), g.log,
+                        g.receiptKey.getPrivate(), Set.of(g.emergency.address(), g.monitor.address()));
+                payment.setClockForTests(clock::get);
+                priority.setClockForTests(clock::get);
+                clock.addAndGet(10);
+
+                for (String segment : List.of("grid-north", "grid-south")) {
+                    Envelope read = g.env("monitor", "GET_TELEMETRY", segment, Map.of(), g.cap("monitor"), clock.get());
+                    TelemetryReply reply = TelemetryReply.fromJson(priority.process(read.toJson(), g.monitor));
+                    T.eq("EXECUTED", reply.status());
+                    T.eq(segment, reply.readings().get("segment"));
+                }
+                Envelope known = g.env("banking-payments", "QUERY_OUTCOME", "outcome",
+                        Map.of("paymentId", "pay-before-restart"), g.cap("banking-payments"), clock.get());
+                T.eq("EXECUTED", g.send(payment, known.toJson(), g.banking).status());
+                Envelope unknown = g.env("banking-payments", "QUERY_OUTCOME", "outcome",
+                        Map.of("paymentId", "pay-never"), g.cap("banking-payments"), clock.get());
+                T.eq("UNKNOWN_PAYMENT", g.send(payment, unknown.toJson(), g.banking).status());
+                // A replayed read is still refused: the nonce and sequence checks apply to reads too.
+                T.eq("REPLAY_NONCE", g.send(payment, unknown.toJson(), g.banking).reason());
+
+                Envelope unlock = g.env("banking-payments", "UNLOCK_CHARGER", "charger-12",
+                        Map.of("paymentId", "pay-in-floor"), g.cap("banking-payments"), clock.get());
+                g.refused(Reason.STALE_TIMESTAMP, payment, unlock, g.banking);
+                T.eq("LOCKED", city.deviceState("charger-12"));
+                Envelope override = g.env("emergency", "EMERGENCY_OVERRIDE", "corridor-d", Map.of(), g.cap("emergency"),
+                        clock.get());
+                g.refused(Reason.STALE_TIMESTAMP, priority, override, g.emergency);
+                T.eq("NORMAL", city.deviceState("corridor-d"));
+
+                // One window after the restart, state-changing commands are served again.
+                clock.set(start + 5000);
+                g.executed(payment, g.env("banking-payments", "UNLOCK_CHARGER", "charger-12",
+                        Map.of("paymentId", "pay-after-floor"), g.cap("banking-payments"), clock.get()), g.banking);
+                g.executed(priority, g.env("emergency", "EMERGENCY_OVERRIDE", "corridor-d", Map.of(), g.cap("emergency"),
+                        clock.get()), g.emergency);
+            } finally {
+                g.close();
+            }
+        });
+
+        t.test("processor: token expiry is judged by the processor's clock, not the wall clock", () -> {
+            Fixture g = new Fixture();
+            try {
+                long exp = 1_900_000_000_000L; // a fixed instant; the test does not depend on the current time
+                String cap = CapabilityToken.issue("t-clock", "banking-delinquency", "SERVICE",
+                        List.of("THROTTLE_METER:meter-*"), exp, g.authority.getPrivate()).encode();
+                AtomicLong clock = new AtomicLong(exp - 1);
+                g.payment.setClockForTests(clock::get);
+                g.executed(g.payment, g.env("banking-delinquency", "THROTTLE_METER", "meter-020", Map.of("percent", 40L),
+                        cap, clock.get()), g.banking);
+                T.eq("LIMIT_40", city.deviceState("meter-020"));
+                clock.set(exp);
+                Receipt r = g.refused(Reason.BAD_TOKEN, g.payment, g.env("banking-delinquency", "THROTTLE_METER",
+                        "meter-020", Map.of("percent", 10L), cap, clock.get()), g.banking);
+                T.eq("REJECTED", r.status());
+                T.eq("LIMIT_40", city.deviceState("meter-020"));
+            } finally {
+                g.close();
+            }
+        });
+
         t.test("processor: a throwing rejection listener does not disturb the reply", () -> {
             try (Fixture g = new Fixture()) {
                 g.priority.setRejectionListener((proc, reason, detail, peer) -> {

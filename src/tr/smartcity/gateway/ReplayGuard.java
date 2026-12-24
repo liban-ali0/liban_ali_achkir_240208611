@@ -57,12 +57,14 @@ public final class ReplayGuard {
 
     /**
      * Creates a guard and loads saved high-water marks from stateFile if it exists.
-     * Commands timestamped before startTimeMs are always rejected, because the
+     * State-changing commands timestamped before startTimeMs are always rejected, because the
      * nonce cache from before a restart is gone. If a state file exists this is
      * a restart, and the floor moves to startTimeMs + windowMs: a command dated
      * up to one window ahead may have been accepted just before the crash, after
      * the last save, so nothing dated inside that span is accepted again.
      * The state file is written here, so only the very first start has no floor.
+     * The cost: for one window after every restart no state-changing command
+     * is accepted. Read-only requests are exempt, see {@link #accept(String, String, long, long, long, boolean)}.
      */
     public ReplayGuard(Path stateFile, long windowMs, int seqWindow, long startTimeMs) {
         if (windowMs <= 0 || seqWindow <= 0) {
@@ -79,17 +81,39 @@ public final class ReplayGuard {
     }
 
     /**
-     * Accepts a command once. Runs all checks first and records state only if
-     * all pass, so a rejected call changes nothing. nowMs is the caller's clock.
+     * Accepts a state-changing command once. Runs all checks first and records
+     * state only if all pass, so a rejected call changes nothing. nowMs is the
+     * caller's clock.
      */
     public void accept(String issuer, String nonce, long seq, long ts, long nowMs) throws RejectedException {
+        accept(issuer, nonce, seq, ts, nowMs, false);
+    }
+
+    /**
+     * As above; {@code readOnly} says that the command changes no state
+     * (GET_TELEMETRY, QUERY_OUTCOME). Such a request is not held to the start
+     * floor, so reads are answered as soon as the city is up again.
+     *
+     * <p>Why that is safe. The floor exists because the nonce cache is lost in
+     * a restart: a command accepted just before the stop could be accepted a
+     * second time and take effect twice. A read has no effect to repeat. What
+     * a replayed read returns is a fresh, signed answer to a question that its
+     * sender is authorised to ask at any moment, and it goes to a peer that
+     * holds that sender's TLS client key, because the certificate, token and
+     * signature checks run before this method. A read still has to pass every
+     * other check here (timestamp window, nonce, sequence number) and is
+     * recorded like any command, so within one run it is accepted once.
+     * Only the floor is skipped, and only for reads.
+     */
+    public void accept(String issuer, String nonce, long seq, long ts, long nowMs, boolean readOnly)
+            throws RejectedException {
         if (issuer == null || nonce == null || seq < 0) {
             throw new RejectedException(Reason.BAD_INPUT, "missing issuer or nonce, or negative seq");
         }
         IssuerState s = issuers.computeIfAbsent(issuer, k -> new IssuerState(seqWindow));
         synchronized (s) {
             // Comparisons are written so that an extreme ts cannot overflow.
-            if (ts < tsFloorMs || ts < nowMs - windowMs || ts > nowMs + windowMs) {
+            if ((!readOnly && ts < tsFloorMs) || ts < nowMs - windowMs || ts > nowMs + windowMs) {
                 throw new RejectedException(Reason.STALE_TIMESTAMP);
             }
             purgeExpired(s, nowMs);

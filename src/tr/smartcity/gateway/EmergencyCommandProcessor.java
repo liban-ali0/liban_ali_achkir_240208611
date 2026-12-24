@@ -65,6 +65,12 @@ public final class EmergencyCommandProcessor extends SecureCommandProcessor {
         return auditPriority;
     }
 
+    /** GET_TELEMETRY only reads the device table; {@link #answerWithoutActuation} answers every one of them. */
+    @Override
+    protected boolean readOnly(Envelope e) {
+        return GET_TELEMETRY.equals(e.type());
+    }
+
     /** Answers GET_TELEMETRY with signed readings; every other type is an actuation. */
     @Override
     protected String answerWithoutActuation(Envelope e, String cmdHash, PeerInfo peer) throws RejectedException {

@@ -75,7 +75,7 @@ public final class PaymentCommandProcessor extends SecureCommandProcessor {
     @Override
     protected void checkRBAC(Envelope e, PeerInfo peer) throws RejectedException {
         if (QUERY_OUTCOME.equals(e.type())) {
-            SecurityGateway.getInstance().verifyToken(e, peer);
+            SecurityGateway.getInstance().verifyToken(e, peer, now());
         } else {
             super.checkRBAC(e, peer);
         }
@@ -99,6 +99,12 @@ public final class PaymentCommandProcessor extends SecureCommandProcessor {
         String id = checkedPaymentId(e);
         return id != null && !QUERY_OUTCOME.equals(e.type())
                 && (outcomes.find(id).isPresent() || outcomes.inDoubt(id));
+    }
+
+    /** QUERY_OUTCOME only reads the outcome table; {@link #answerWithoutActuation} answers every one of them. */
+    @Override
+    protected boolean readOnly(Envelope e) {
+        return QUERY_OUTCOME.equals(e.type());
     }
 
     /** Answers QUERY_OUTCOME and repeated payments from the outcome table. */

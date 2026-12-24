@@ -169,7 +169,7 @@ public abstract class SecureCommandProcessor {
         return limiter.total();
     }
 
-    /** TEST SUPPORT ONLY: replaces the clock used for replay checks, receipts and the reject cap. */
+    /** TEST SUPPORT ONLY: replaces the clock used for token expiry, replay checks, receipts and the reject cap. */
     final void setClockForTests(LongSupplier clock) {
         this.clock = clock;
     }
@@ -196,7 +196,7 @@ public abstract class SecureCommandProcessor {
      * serves; throws BAD_TOKEN or OUT_OF_SCOPE.
      */
     protected void checkRBAC(Envelope e, PeerInfo peer) throws RejectedException {
-        SecurityGateway.getInstance().checkToken(e, peer);
+        SecurityGateway.getInstance().checkToken(e, peer, now());
         if (!allowedTypes().contains(e.type())) {
             throw new RejectedException(Reason.OUT_OF_SCOPE, e.type() + " is not served on this listener");
         }
@@ -209,11 +209,13 @@ public abstract class SecureCommandProcessor {
      * will be answered from the record; it skips the replay check, because
      * the retry legitimately arrives with a new nonce or as the same line.
      * Replay state is kept per key id, the authenticated identity.
+     * A {@link #readOnly} request is checked like any other, except that it
+     * is not held to the floor that follows a restart (see {@link ReplayGuard}).
      */
     protected void validateNonceAndSignature(Envelope e) throws RejectedException {
         SecurityGateway.getInstance().checkSignature(e);
         if (!hasRecordedOutcome(e)) {
-            replay.accept(e.keyId(), e.nonce(), e.seq(), e.ts(), now());
+            replay.accept(e.keyId(), e.nonce(), e.seq(), e.ts(), now(), readOnly(e));
         }
     }
 
@@ -278,6 +280,16 @@ public abstract class SecureCommandProcessor {
     }
 
     /**
+     * Hook: true if a command of this type never changes state, whatever its
+     * other fields are (default false). A processor that returns true must
+     * answer every such command in {@link #answerWithoutActuation}. Called
+     * after the signature is verified.
+     */
+    protected boolean readOnly(Envelope e) {
+        return false;
+    }
+
+    /**
      * Hook: the reply to a verified command that must not actuate anything (a
      * read-only operation or a repeated payment), or null if the command is
      * to be executed (default).
@@ -301,7 +313,7 @@ public abstract class SecureCommandProcessor {
 
     // ---- services for the concrete processors ----
 
-    /** The time used for replay checks and receipts, in epoch milliseconds. */
+    /** The time used for token expiry, replay checks and receipts, in epoch milliseconds. */
     protected final long now() {
         return clock.getAsLong();
     }
