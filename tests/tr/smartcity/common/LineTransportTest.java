@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,22 +147,100 @@ public final class LineTransportTest implements Suite {
             }
         });
 
-        t.test("client reconnects once when its kept-alive connection has died", () -> {
+        t.test("a dead kept-alive connection fails the request without resending it", () -> {
             LineServer first = start(true, 1, 2, (line, peer) -> "first:" + line);
             InetSocketAddress addr = addr(first);
+            AtomicInteger calls = new AtomicInteger();
             try (LineClient c = new LineClient(bankingCtx, null, addr, 3000)) {
                 T.eq("first:a", c.request("a"));
                 first.stop();
                 LineServer second = new LineServer("test2", serverCtx, addr, true, ALLOWED, 1, 2, "BUSY",
-                        (line, peer) -> "second:" + line);
+                        (line, peer) -> {
+                            calls.incrementAndGet();
+                            return "second:" + line;
+                        });
                 second.start();
                 try {
-                    T.eq("second:b", c.request("b"));
+                    // "b" went out on the dead connection: outcome unknown, so no resend.
+                    T.throwsEx(IOException.class, () -> c.request("b"));
+                    T.eq(0, calls.get());
                     T.eq("second:c", c.request("c"));
+                    T.eq(1, calls.get());
                 } finally {
                     second.stop();
                 }
                 T.throwsEx(IOException.class, () -> c.request("d"));
+            }
+        });
+
+        t.test("a request the server drops after reading is delivered at most once", () -> {
+            AtomicInteger drops = new AtomicInteger();
+            LineServer server = start(true, 1, 2, (line, peer) -> {
+                if (line.equals("drop")) {
+                    drops.incrementAndGet();
+                    return null; // closes the connection without a reply
+                }
+                return line;
+            });
+            try (LineClient c = client(bankingCtx, server)) {
+                T.eq("warm-up", c.request("warm-up"));
+                T.throwsEx(IOException.class, () -> c.request("drop"));
+                T.eq(1, drops.get());
+                T.eq("after", c.request("after"));
+            } finally {
+                server.stop();
+            }
+        });
+
+        t.test("a connection idle for over 3 s is replaced before the next request", () -> {
+            List<PeerInfo> peers = new ArrayList<>();
+            LineServer server = start(true, 1, 2, (line, peer) -> {
+                peers.add(peer);
+                return line;
+            });
+            try (LineClient c = client(bankingCtx, server)) {
+                c.request("one");
+                c.request("two");
+                Thread.sleep(3200);
+                T.eq("three", c.request("three"));
+                // The server makes one PeerInfo object per connection.
+                T.check(peers.get(0) == peers.get(1), "back-to-back requests share a connection");
+                T.check(peers.get(1) != peers.get(2), "idle connection should have been replaced");
+            } finally {
+                server.stop();
+            }
+        });
+
+        t.test("a peer trickling a request line is cut off and frees the worker", () -> {
+            LineServer server = start(true, 1, 2, (line, peer) -> line);
+            try (SSLSocket slow = rawSocket(bankingCtx, server, "TLSv1.3");
+                    LineClient c = client(bankingCtx, server)) {
+                long start = System.nanoTime();
+                trickle(slow.getOutputStream());
+                T.eq("ping", c.request("ping")); // waits for the only worker
+                long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                T.check(ms < 7000, "worker was pinned for " + ms + " ms");
+            } finally {
+                server.stop();
+            }
+        });
+
+        t.test("a peer stalling inside the handshake is cut off and frees the worker", () -> {
+            LineServer server = start(true, 1, 2, (line, peer) -> line);
+            try (Socket slow = new Socket(LOOPBACK, server.port());
+                    LineClient c = client(bankingCtx, server)) {
+                long start = System.nanoTime();
+                OutputStream out = slow.getOutputStream();
+                // Header of a 512-byte TLS handshake record whose body then trickles in.
+                out.write(new byte[] {0x16, 0x03, 0x01, 0x02, 0x00});
+                out.flush();
+                trickle(out);
+                Thread.sleep(200); // let the worker pick the stalling connection first
+                T.eq("ping", c.request("ping"));
+                long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                T.check(ms < 7000, "worker was pinned for " + ms + " ms");
+            } finally {
+                server.stop();
             }
         });
 
@@ -278,6 +357,23 @@ public final class LineTransportTest implements Suite {
         } catch (IOException e) {
             return true;
         }
+    }
+
+    /** Background daemon thread writing one byte per second for 12 s, never a newline. */
+    private static void trickle(OutputStream out) {
+        Thread t = new Thread(() -> {
+            try {
+                for (int i = 0; i < 12; i++) {
+                    out.write('a');
+                    out.flush();
+                    Thread.sleep(1000);
+                }
+            } catch (IOException | InterruptedException e) {
+                // The server cut the connection: exactly what the test expects.
+            }
+        }, "trickle");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static void await(CountDownLatch latch) {

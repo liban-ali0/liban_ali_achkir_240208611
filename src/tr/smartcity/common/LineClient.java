@@ -21,6 +21,12 @@ import javax.net.ssl.SSLSocket;
  * (or host name) that was dialled.
  */
 public final class LineClient implements Closeable {
+    /**
+     * A connection idle longer than this is replaced before use. It is below
+     * the server's 5 s idle timeout, so the server has not yet closed it.
+     */
+    public static final int IDLE_RECONNECT_MS = 3000;
+
     private final SSLContext ctx;
     private final InetSocketAddress local;
     private final InetSocketAddress remote;
@@ -29,6 +35,7 @@ public final class LineClient implements Closeable {
     private SSLSocket socket;
     private InputStream in;
     private OutputStream out;
+    private long lastUsedNanos;
 
     /**
      * Creates a client; nothing is connected until the first request. local is
@@ -43,26 +50,37 @@ public final class LineClient implements Closeable {
     }
 
     /**
-     * Sends one line and returns the reply line. If the kept-alive connection
-     * turns out to be dead, reconnects and resends once. A timeout or a failure
-     * on a fresh connection is thrown straight away.
+     * Sends one line and returns the reply line. The line is written at most
+     * once: any failure after writing started is thrown, because the server may
+     * already have acted on it and the caller must reconcile. Stale connections
+     * are avoided beforehand by replacing one that has been idle too long. Only
+     * a failed connect, where nothing was sent, is retried once.
      */
     public synchronized String request(String line) throws IOException {
         if (line.indexOf('\n') >= 0) {
             throw new IllegalArgumentException("a request must be a single line");
         }
-        boolean reused = socket != null;
-        try {
-            return exchange(line);
-        } catch (IOException e) {
+        if (socket != null && System.nanoTime() - lastUsedNanos > IDLE_RECONNECT_MS * 1_000_000L) {
             close();
-            // A timeout means the server is slow, not that the connection is stale.
-            if (!reused || e instanceof SocketTimeoutException) {
-                throw e;
+        }
+        if (socket == null) {
+            try {
+                connect();
+            } catch (SocketTimeoutException e) {
+                throw e; // already waited the full timeout; do not double it
+            } catch (IOException e) {
+                connect();
             }
         }
         try {
-            return exchange(line);
+            out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            String reply = LineServer.readLine(in);
+            if (reply == null) {
+                throw new EOFException("connection closed by " + remote);
+            }
+            lastUsedNanos = System.nanoTime();
+            return reply;
         } catch (IOException e) {
             close();
             throw e;
@@ -80,19 +98,6 @@ public final class LineClient implements Closeable {
             }
             socket = null;
         }
-    }
-
-    private String exchange(String line) throws IOException {
-        if (socket == null) {
-            connect();
-        }
-        out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
-        out.flush();
-        String reply = LineServer.readLine(in);
-        if (reply == null) {
-            throw new EOFException("connection closed by " + remote);
-        }
-        return reply;
     }
 
     private void connect() throws IOException {
