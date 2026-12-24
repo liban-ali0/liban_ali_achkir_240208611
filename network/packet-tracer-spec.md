@@ -403,8 +403,9 @@ ip access-list extended DMZ-IN
 ip access-list extended SAFETY-IN
  remark F4 emergency -> city 9444 (Emergency Override, streetlights)
  permit tcp host 10.50.20.2 host 10.50.40.2 eq 9444
- remark F7 metrics to monitor
+ remark F7 metrics to monitor (the service, and the probe on the officer station)
  permit udp host 10.50.20.2 host 10.50.50.2 eq 9700
+ permit udp host 10.50.20.9 host 10.50.50.2 eq 9700
  permit icmp 10.50.20.0 0.0.0.255 host 10.50.20.1 echo
  remark F6 officer -> emergency 9543 stays inside VLAN 20 and never reaches this list
  deny ip any any log
@@ -469,7 +470,7 @@ Flow table to access-list line, for the report:
 | F4 emergency -> city 9444 | `F4 ...` | SAFETY-IN `permit tcp host 10.50.20.2 host 10.50.40.2 eq 9444`; reply in OT-IN |
 | F5 monitor -> city 9444 | `F5 ...` | MGMT-IN `permit tcp host 10.50.50.2 host 10.50.40.2 eq 9444`; reply in OT-IN |
 | F6 Safety LAN -> emergency 9543 | `F6 ...` (counter stays 0) | none: same VLAN, switched by ASW-OT |
-| F7 all -> monitor 9700/udp | `F7 ...` | one `permit udp host <service> host 10.50.50.2 eq 9700` in DMZ-IN, SAFETY-IN, SANDBOX-IN, OT-IN |
+| F7 all -> monitor 9700/udp | `F7 ...` | one `permit udp host <service> host 10.50.50.2 eq 9700` in DMZ-IN, SAFETY-IN (also for the probe station 10.50.20.9), SANDBOX-IN, OT-IN |
 | F8 city -> monitor 9701 | `F8 ...` | OT-IN `permit tcp host 10.50.40.2 host 10.50.50.2 eq 9701`; reply in MGMT-IN |
 | sandbox -> OT, explicit | `log_drop_sandbox_ot`, counter `cnt_drop_sandbox_ot` | SANDBOX-IN `deny ip 10.50.30.0 0.0.0.255 10.50.40.0 0.0.0.255 log` |
 | WAN -> anything else | `log_drop_wan`, counter `cnt_drop_wan` | WAN-IN `deny ip any any log` |

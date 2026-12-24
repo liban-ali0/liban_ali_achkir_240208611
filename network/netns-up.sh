@@ -9,10 +9,9 @@
 #   --profile P       rule set and QoS to load (default hardened). Running the
 #                     script again with the other profile switches profile.
 #   --residents N     also give the host N extra WAN addresses 10.50.0.101..
-#                     (default 50, 0 = none), so that the legitimate load
-#                     generator can use one source address per resident and
-#                     the per-source limits are measured as a resident behind
-#                     their own address would meet them.
+#                     (default 50, 0 = none) for Locust's LegitResident users
+#                     (SC_SOURCES). tools/LoadClient gets its per-resident
+#                     addresses from the namespace sc-res instead (step 7).
 #   --publish IFACE   cloud profile only (Task 1.B), hardened only: DNAT tcp/8443
 #                     arriving on the host interface IFACE to banking, client
 #                     address preserved. Never needed for the local Kali runs.
@@ -65,7 +64,7 @@ while [ $# -gt 0 ]; do
 done
 check_profile "$PROFILE"
 case "$RESIDENTS" in ''|*[!0-9]*) die "--residents needs a number";; esac
-[ "$RESIDENTS" -le 150 ] || die "--residents: at most 150 (10.50.0.101 to 10.50.0.250)"
+[ "$RESIDENTS" -le 50 ] || die "--residents: at most 50 (10.50.0.101 to 10.50.0.150; .100 and .151-.250 belong to sc-res)"
 if [ -n "$PUBLISH_IF" ] && [ "$PROFILE" != hardened ]; then
   die "--publish is refused with the baseline profile: an undefended service is never put on a public address"
 fi
@@ -77,6 +76,7 @@ need_tools ip nft tc sysctl awk grep
 NFT_FILE="$SC_NET_DIR/nftables-$PROFILE.nft"
 [ -f "$NFT_FILE" ] || die "missing $NFT_FILE"
 [ -f "$SC_NET_DIR/nftables-host-guard.nft" ] || die "missing $SC_NET_DIR/nftables-host-guard.nft"
+[ -f "$SC_NET_DIR/nftables-resident-nat.nft" ] || die "missing $SC_NET_DIR/nftables-resident-nat.nft"
 
 # Remembers that this run created something, for netns-down.sh.
 mark() { run touch "$SC_STATE_DIR/$1"; }
@@ -209,6 +209,15 @@ step "5. Officer / probe station: second address $SC_PROBE_IP in sc-safety"
 # emergency service's own connections to the city). A client that wants to
 # be the officer station must bind $SC_PROBE_IP explicitly (probe.host).
 run ip -n sc-safety addr replace "$SC_PROBE_IP/24" dev eth0
+# A connection opened inside this namespace to the emergency service's own
+# address (10.50.20.2) would, by default, also carry 10.50.20.2 as its source:
+# the kernel prefers the destination itself for a local destination. The
+# officer client and the availability probe do not bind a source address, so
+# the local route is given the station's address as preferred source. They
+# then arrive from $SC_PROBE_IP, which is what emergency.allowedPeers admits.
+# The emergency service binds 10.50.20.2 explicitly for its link to the city
+# and is not affected.
+run ip -n sc-safety route replace local "$SC_PREFIX.20.2" dev eth0 table local src "$SC_PROBE_IP"
 
 step "6. WAN: host bridge $SC_WAN_BR ($SC_PREFIX.0.0/24), router $SC_WAN_ROUTER_IP, host $SC_WAN_HOST_IP"
 if [ "$HOST_GUARD" = 1 ] && [ "$DRY_RUN" = 0 ]; then
@@ -247,7 +256,39 @@ if [ "$RESIDENTS" -gt 0 ]; then
   done
 fi
 
-step "7. Router kernel settings other than forwarding (Layer 3 and 4)"
+step "7. Resident clients: namespace $SC_RES_NS on the WAN bridge, $SC_RES_IP and $SC_PREFIX.0.151-250"
+# A WAN client like Kali, on the same bridge. tools/LoadClient runs here
+# (network/wan-client.sh load): its loopback source addresses are translated
+# one to one to .151-.250 by nftables-resident-nat.nft.
+if ns_exists "$SC_RES_NS"; then
+  note "$SC_RES_NS exists"
+else
+  run ip netns add "$SC_RES_NS"
+  mark "ns.$SC_RES_NS"
+fi
+run ip -n "$SC_RES_NS" link set lo up
+nsx "$SC_RES_NS" sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+if ip link show "$SC_RES_HOST_IF" >/dev/null 2>&1; then
+  note "$SC_RES_HOST_IF exists"
+else
+  run ip link add "$SC_RES_HOST_IF" type veth peer name eth0 netns "$SC_RES_NS"
+fi
+run ip link set "$SC_RES_HOST_IF" master "$SC_WAN_BR"
+run ip link set "$SC_RES_HOST_IF" up
+run ip -n "$SC_RES_NS" addr replace "$SC_RES_IP/24" dev eth0
+if [ "$DRY_RUN" = 1 ]; then
+  note "(dry run: 100 lines 'ip -n $SC_RES_NS addr replace $SC_PREFIX.0.N/24 dev eth0' for N = 151..250 not shown)"
+else
+  printf '+ ip -n %s addr replace %s.0.N/24 dev eth0   (N = 151..250)\n' "$SC_RES_NS" "$SC_PREFIX"
+  for ((i = 151; i <= 250; i++)); do ip -n "$SC_RES_NS" addr replace "$SC_PREFIX.0.$i/24" dev eth0; done
+fi
+run ip -n "$SC_RES_NS" link set eth0 up
+run ip -n "$SC_RES_NS" route replace "$SC_PREFIX.0.0/16" via "$SC_WAN_ROUTER_IP" dev eth0
+# Lets a 127/8 source be routed out of eth0 (then translated); this namespace only.
+nsx "$SC_RES_NS" sysctl -qw net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.eth0.route_localnet=1
+nsx "$SC_RES_NS" nft -f "$SC_NET_DIR/nftables-resident-nat.nft"
+
+step "7b. Router kernel settings other than forwarding (Layer 3 and 4)"
 # SYN cookies protect listening sockets; the router has none, so this value
 # only documents intent. The setting that matters is in sc-dmz (step 8).
 nsx "$SC_ROUTER_NS" sysctl -qw net.ipv4.tcp_syncookies=1
@@ -343,6 +384,7 @@ if [ "$DRY_RUN" = 0 ]; then
   for ns in "${SC_ALL_NS[@]}"; do
     printf '%-11s ' "$ns"; ip -n "$ns" -4 -br addr show scope global | awk '{printf "%s %s %s %s  ", $1, $3, $4, $5} END {print ""}'
   done
+  printf '%-11s ' "$SC_RES_NS"; ip -n "$SC_RES_NS" -4 -br addr show dev eth0 | awk '{print $1, $3, "(+" NF-3 " more)"}'
   printf '%-11s ' "host"; ip -4 -br addr show dev "$SC_WAN_BR" | awk '{print $1, $3, "(+" NF-3 " more)"}'
 fi
 cat <<MSG
@@ -353,5 +395,6 @@ Next:
       sudo ip route add $SC_PREFIX.0.0/16 via $SC_WAN_ROUTER_IP
   Services:  sudo network/sandbox-run.sh prepare && sudo network/sandbox-run.sh all $PROFILE
   Checks:    sudo network/verify-isolation.sh
+  Clients:   sudo network/wan-client.sh setup $PROFILE   (then: wan-client.sh load ..., attack-run.sh ...)
   Evidence:  sudo ip netns exec $SC_ROUTER_NS nft list ruleset ; sudo network/tc-qos.sh show
 MSG

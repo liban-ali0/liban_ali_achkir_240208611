@@ -6,6 +6,7 @@
 # network namespace, so nothing here can reach a real interface.
 #
 #   network/rehearse-rootless.sh [hardened|baseline|both]     (default both)
+#   network/rehearse-rootless.sh e2e      the real Java services, end to end (below)
 #
 # It proves: the scripts run, both rule files load, the tc configuration is
 # accepted by the kernel, the flow table permits and blocks what it should
@@ -20,13 +21,22 @@
 # It cannot prove: anything about systemd-run sandboxing, OS users, chattr,
 # the kernel log, the Kali VM bridge or performance. Those need the real run
 # as root (see kali-runbook.md).
+# e2e: starts the five real services in their namespaces (plain "ip netns
+# exec", so no OS users, no systemd sandbox, no cgroup limits), then from the
+# WAN side logs in and pays with curl, runs LoadClient through sc-res, the
+# availability probe from the officer station, every AttackClient case from
+# its position (attack-run.sh with SC_PLAIN=1) and the network checks of
+# verify-isolation.sh against the real listeners. It needs ./build.sh and
+# ./run.sh provision done, and a run/ directory still owned by you (not yet
+# handed to the service users by "sandbox-run.sh prepare"). It adds a few
+# payments and audit records to run/.
 # Needs: unprivileged user namespaces (kernel.unprivileged_userns_clone=1),
 # unshare, mount, ip, nft, tc, python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WHAT=${1:-both}
-case "$WHAT" in hardened|baseline) PROFILES=("$WHAT") ;; both) PROFILES=(hardened baseline) ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
+case "$WHAT" in hardened|baseline) PROFILES=("$WHAT") ;; both) PROFILES=(hardened baseline) ;; e2e) PROFILES=() ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
 for t in unshare mount ip nft tc python3; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }; done
 
 if [ "${SC_REHEARSAL_INNER:-0}" != 1 ]; then
@@ -39,6 +49,106 @@ ip link set lo up
 rc=0
 T=$(mktemp -d)                     # scratch files of the checks below
 trap 'rm -rf "$T"' EXIT
+
+check() { # check <description> <command...>: the command must succeed
+  local what=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "[PASS] $what"; else echo "[FAIL] $what"; rc=1; fi
+}
+
+if [ "$WHAT" = e2e ]; then
+  # shellcheck source=network/lib.sh
+  source network/lib.sh
+  [ -d out/main ] || { echo "not built: run ./build.sh first" >&2; exit 1; }
+  [ -r run/banking/tls.pass ] || { echo "run/ is not provisioned or not readable by you (./run.sh provision; or it was already given to the sc-* users)" >&2; exit 1; }
+  for t in java curl keytool; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }; done
+  H2=$(find lib -maxdepth 1 -name 'h2-*.jar' | sort | head -n 1)
+  J=(java -Xmx256m "${SC_JVM_OPTS[@]}" -cp "out/main:$H2")
+  C=config/netns.properties
+  PIDS=()
+  stop_services() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; sleep 2; }
+  trap 'stop_services; rm -rf "$T"' EXIT
+
+  echo "################ e2e: lab up (hardened) ################"
+  network/netns-up.sh --profile hardened --residents 2 >/dev/null
+  echo "################ e2e: five services, each in its namespace ################"
+  for svc in "${SC_SERVICES[@]}"; do
+    extra=(); [ "$svc" = monitor ] && extra=(--headless)
+    ip netns exec "${SC_SVC_NS[$svc]}" "${J[@]}" "${SC_SVC_MAIN[$svc]}" "$C" "${extra[@]}" > "$T/$svc.log" 2>&1 &
+    PIDS+=($!)
+    sleep 2
+    echo "  $svc in ${SC_SVC_NS[$svc]}: $(tail -n 1 "$T/$svc.log" | cut -c1-110)"
+  done
+  for _ in $(seq 40); do timeout 1 bash -c 'exec 3<>/dev/tcp/10.50.10.2/8443' 2>/dev/null && break; sleep 1; done
+  for i in "${!PIDS[@]}"; do check "${SC_SERVICES[$i]} is still running" kill -0 "${PIDS[$i]}"; done
+
+  echo "################ e2e: a resident on the WAN logs in and pays ################"
+  network/wan-client.sh setup hardened >/dev/null
+  eval "$(network/wan-client.sh env)"
+  # shellcheck disable=SC2154,SC2086   # B, CA, U, PW come from the eval above
+  login=$(curl -s -m 10 $CA -X POST "$B/api/login" -H 'Content-Type: application/json' -d "{\"user\":\"$U\",\"password\":\"$PW\"}")
+  token=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("token",""))' "$login" 2>/dev/null || true)
+  check "POST /api/login from 10.50.0.254 returns a token" test -n "$token"
+  # shellcheck disable=SC2086
+  pay=$(curl -s -m 10 -w '\n%{http_code}' $CA -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+        -d '{"service":"EV_CHARGE","target":"charger-07","amount":100,"method":"FIAT"}')
+  echo "  pay: HTTP $(tail -n 1 <<< "$pay"), $(head -n 1 <<< "$pay" | cut -c1-120)..."
+  check "POST /api/pay answers 200" test "$(tail -n 1 <<< "$pay")" = 200
+  check "the payment is COMMITTED with an EXECUTED receipt of the city" python3 -c '
+import json, sys
+m = json.loads(sys.argv[1]); assert m["state"] == "COMMITTED" and m["receipt"]["status"] == "EXECUTED"' "$(head -n 1 <<< "$pay")"
+  # shellcheck disable=SC2086
+  check "without a token the API answers 401" test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' $CA "$B/api/balance")" = 401
+
+  echo "################ e2e: every flow the services really use is in the rule set ################"
+  # Probe and load first, so that all eight flows have carried real traffic.
+  ip netns exec sc-safety "${J[@]}" tr.smartcity.tools.AvailabilityProbe --config "$C" --seconds 4 >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  curl -s -m 10 -o /dev/null $CA -X POST "$B/api/pay" -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+       -d '{"service":"EV_CHARGE","target":"charger-08","amount":100,"method":"CRYPTO","txRef":"E2Erehearsal'"$(date +%s)"'"}'
+  sleep 3
+  flows=$(ip netns exec sc-router nft list chain inet sc_filter forward)
+  for f in F1 F2 F3 F4 F5 F7 F8; do
+    check "flow $f carried real traffic" grep -qE "counter packets [1-9][0-9]* .*comment \"$f " <<< "$flows"
+  done
+  check "flow F6 (officer -> emergency, same LAN) never crossed the router" grep -qE 'counter packets 0 .*comment "F6 ' <<< "$flows"
+  for c in cnt_drop_other cnt_drop_sandbox cnt_drop_sandbox_ot cnt_drop_spoof cnt_drop_invalid cnt_drop_bogus_tcp cnt_drop_fragment cnt_drop_sbx_metrics cnt_drop_conn_limit cnt_drop_syn_source; do
+    n=$(ip netns exec sc-router nft list counter inet sc_filter "$c" | awk '$1 == "packets" {print $2}')
+    check "no packet of the running system was dropped by $c (packets=$n)" test "$n" = 0
+  done
+  check "the probe's gauges reached the monitor: emergency_avail_pct is set" bash -c 'tail -n 1 run/monitor/metrics.csv | awk -F, "{exit !(\$10 != \"\")}"'
+  check "the monitor rejected no datagram (last column 0)" bash -c 'tail -n 1 run/monitor/metrics.csv | awk -F, "{exit !(\$NF == 0)}"'
+
+  echo "################ e2e: network checks against the real listeners ################"
+  network/verify-isolation.sh --network-only > "$T/verify.txt" 2>&1 || rc=1
+  grep -E 'SUMMARY|FAIL' "$T/verify.txt"
+  check "the five permitted flows reach real listeners (result=open)" test "$(grep -cE '^\[PASS\] C[1-5] .*result=open' "$T/verify.txt")" = 5
+
+  echo "################ e2e: availability probe from the officer station ################"
+  ip netns exec sc-safety "${J[@]}" tr.smartcity.tools.AvailabilityProbe --config "$C" --seconds 5 > "$T/probe.txt" 2>&1 || true
+  tail -n 1 "$T/probe.txt"
+  check "the probe completed with successes and no failure" grep -qE '^SUMMARY emergency attempts=[0-9]+ ok=[1-9][0-9]* late=0 failed=0' "$T/probe.txt"
+  sleep 2
+  check "the monitor logs telemetry availability (metrics.csv, column 11)" bash -c 'tail -n 1 run/monitor/metrics.csv | awk -F, "{exit !(\$11 != \"\")}"'
+  check "the monitor has the probe's emergency availability (column 10)" bash -c 'tail -n 1 run/monitor/metrics.csv | awk -F, "{exit !(\$10 != \"\")}"'
+
+  echo "################ e2e: LoadClient through sc-res ################"
+  SC_LOAD_CPUS=none network/wan-client.sh load --rate 40 --users 5 --seconds 6 --warmup 2 --seed 1 > "$T/load.txt" 2>&1 || true
+  grep -E '^(all|offered)' "$T/load.txt"
+  check "LoadClient completed requests successfully" grep -qE '^all +[0-9]+ +[1-9]' "$T/load.txt"
+  seen=$(ip netns exec sc-router nft list set inet sc_filter wan_syn_meter | grep -oE '10\.50\.0\.15[1-5]' | sort -u | wc -l)
+  check "the router saw the 5 residents as 5 source addresses (10.50.0.151-155)" test "$seen" = 5
+
+  echo "################ e2e: AttackClient, every case from its position ################"
+  SC_PLAIN=1 network/attack-run.sh all hardened > "$T/attack.txt" 2>&1 || true
+  grep -E '^(BLOCKED|NOT BLOCKED|NO RESULT|SUMMARY)' "$T/attack.txt" | cut -c1-150
+  check "all 19 cases blocked" grep -q '^SUMMARY: 19 of 19 blocked' "$T/attack.txt"
+
+  echo "################ e2e: teardown ################"
+  stop_services
+  network/netns-down.sh --force >/dev/null
+  if [ -z "$(ip netns list)" ] && [ -z "$(nft list tables)" ]; then echo "nothing left behind"; else echo "LEFT BEHIND"; rc=1; fi
+  exit $rc
+fi
 for p in "${PROFILES[@]}"; do
   echo; echo "################ rehearsal: profile $p ################"
   network/netns-up.sh --profile "$p" --residents 3
@@ -48,10 +158,6 @@ done
 echo; echo "################ rehearsal: idempotence (second netns-up, same profile) ################"
 network/netns-up.sh --profile "${PROFILES[-1]}" --residents 3 >/dev/null && echo "second run OK"
 
-check() { # check <description> <command...>: the command must succeed
-  local what=$1; shift
-  if "$@" >/dev/null 2>&1; then echo "[PASS] $what"; else echo "[FAIL] $what"; rc=1; fi
-}
 fwd() { ip netns exec sc-router cat /proc/sys/net/ipv4/ip_forward; }
 # shellcheck disable=SC2329   # both are called through check
 guard() { nft list table inet sc_wan_guard; }
