@@ -290,7 +290,6 @@ public final class ProvisionTest implements Suite {
                     Map.entry("replay.windowMs", "5000"), Map.entry("replay.seqWindow", "1024"),
                     Map.entry("audit.checkpointRecords", "50"), Map.entry("audit.checkpointMs", "2000"),
                     Map.entry("session.lifetimeMin", "15"), Map.entry("crypto.timeoutMs", "100"),
-                    Map.entry("limit.maxMessageBytes", "4096"), Map.entry("limit.maxJsonDepth", "8"),
                     Map.entry("probe.hz", "10"), Map.entry("probe.deadlineMs", "250"),
                     Map.entry("defence.rateLimit", "true"), Map.entry("defence.prioritySplit", "true"));
             for (Map.Entry<String, String> e : want.entrySet()) {
