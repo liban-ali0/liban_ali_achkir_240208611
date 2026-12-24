@@ -131,12 +131,12 @@ table ip sc_res_nat {
 	}
 
 	chain output {
-		type nat hook output priority dstnat; policy accept;
+		type nat hook output priority -100; policy accept;   # -100 == dstnat; numeric is portable to nft 1.0.x (Debian)
 		ip daddr 127.0.10.1 tcp dport 8443 counter dnat to 10.50.10.2 comment "bank dev address -> banking in the DMZ"
 	}
 
 	chain postrouting {
-		type nat hook postrouting priority srcnat; policy accept;
+		type nat hook postrouting priority 100; policy accept;   # 100 == srcnat; numeric is portable to nft 1.0.x (Debian)
 		oifname "eth0" ip saddr 127.0.0.0/8 counter snat to ip saddr map @client_source comment "one WAN address per simulated client"
 		oifname "eth0" ip saddr 127.0.0.0/8 counter snat to 10.50.0.100 comment "any other loopback source"
 	}
