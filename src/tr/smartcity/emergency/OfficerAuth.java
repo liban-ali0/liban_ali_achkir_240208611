@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
@@ -248,7 +249,7 @@ public final class OfficerAuth {
         StringBuilder stored = new StringBuilder();
         StringBuilder clear = new StringBuilder();
         for (int i = 1; i <= SEED_OFFICERS; i++) {
-            String user = String.format("off%02d", i);
+            String user = String.format(Locale.ROOT, "off%02d", i); // Locale.ROOT: ASCII digits on every host
             String password = randomPassword();
             byte[] salt = randomBytes(SALT_BYTES);
             stored.append(user).append(' ').append(hex.formatHex(salt)).append(' ')

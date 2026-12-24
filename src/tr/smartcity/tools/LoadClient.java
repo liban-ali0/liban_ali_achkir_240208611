@@ -454,15 +454,15 @@ public final class LoadClient {
         switch (flow) {
             case "transit" -> {
                 body.put("service", "TRANSIT_PASS");
-                body.put("target", String.format("gate-%02d", 1 + random.nextInt(10)));
+                body.put("target", String.format(Locale.ROOT, "gate-%02d", 1 + random.nextInt(10)));
             }
             case "utility" -> {
                 body.put("service", "UTILITY");
-                body.put("target", String.format("meter-%03d", user.number()));
+                body.put("target", String.format(Locale.ROOT, "meter-%03d", user.number()));
             }
             default -> {
                 body.put("service", "EV_CHARGE");
-                body.put("target", String.format("charger-%02d", 1 + random.nextInt(20)));
+                body.put("target", String.format(Locale.ROOT, "charger-%02d", 1 + random.nextInt(20)));
             }
         }
         body.put("amount", flow.equals("utility") ? 10L : 100L + random.nextInt(401));

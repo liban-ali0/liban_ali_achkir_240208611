@@ -154,14 +154,33 @@ public final class CityController {
      * extends the hold. Throws IllegalArgumentException for an unknown corridor.
      */
     public String emergencyOverride(String corridor) {
+        return emergencyOverride(corridor, corridorGates(corridor));
+    }
+
+    /**
+     * The override for a corridor with the given gates; separate so that a
+     * test can name a gate that does not exist. Every device is looked up and
+     * checked before any state changes, so an override is applied to the
+     * corridor and all its gates or, if one of them is missing, to nothing:
+     * IllegalStateException then, because the gate list comes from this class
+     * and not from the caller. After the checks nothing can fail.
+     */
+    String emergencyOverride(String corridor, List<String> gateIds) {
         Device c = device(corridor, Kind.CORRIDOR);
+        List<Device> gates = new ArrayList<>();
+        for (String id : gateIds) {
+            Device g = devices.get(id);
+            if (g == null || g.kind != Kind.GATE) {
+                throw new IllegalStateException("gate " + id + " of " + corridor + " is not in the device table");
+            }
+            gates.add(g);
+        }
         long until = clock.getAsLong() + OVERRIDE_HOLD_MS;
         synchronized (c) {
             c.holdUntil = Math.max(c.holdUntil, until);
             c.actuations++;
         }
-        for (String gate : corridorGates(corridor)) {
-            Device g = devices.get(gate);
+        for (Device g : gates) {
             synchronized (g) {
                 g.holdUntil = Math.max(g.holdUntil, until);
             }
@@ -180,7 +199,7 @@ public final class CityController {
         int first = north ? 1 : METERS / 2 + 1;
         int throttled = 0;
         for (int i = first; i < first + METERS / 2; i++) {
-            Device m = devices.get(String.format("meter-%03d", i));
+            Device m = devices.get(deviceId("meter-", 3, i));
             synchronized (m) {
                 if (m.percent < 100) {
                     throttled++;
@@ -196,7 +215,7 @@ public final class CityController {
         int offset = CORRIDORS.indexOf(corridor.charAt(corridor.length() - 1));
         List<String> gates = new ArrayList<>();
         for (int i = offset + 1; i <= GATES; i += CORRIDORS.length()) {
-            gates.add(String.format("gate-%02d", i));
+            gates.add(deviceId("gate-", 2, i));
         }
         return gates;
     }

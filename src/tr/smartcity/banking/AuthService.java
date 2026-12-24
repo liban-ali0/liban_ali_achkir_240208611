@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -360,17 +361,20 @@ public final class AuthService {
         }
     }
 
-    /** Names, roles, targets and fresh passwords of the seed users (not hashed yet). */
+    /**
+     * Names, roles, targets and fresh passwords of the seed users (not hashed yet). Names and target ids are
+     * formatted with Locale.ROOT: the default locale of an ar-SA or fa-IR host would write its own digits.
+     */
     private List<NewUser> seedPlan() {
         List<NewUser> plan = new ArrayList<>();
         for (int i = 1; i <= 200; i++) {
-            plan.add(new NewUser(String.format("res%03d", i), randomPassword(), null, null, "RESIDENT", "",
+            plan.add(new NewUser(String.format(Locale.ROOT, "res%03d", i), randomPassword(), null, null, "RESIDENT", "",
                     SEED_BALANCE_MINOR));
         }
         String[] targets = {range("charger", 1, 4), range("charger", 5, 8), range("gate", 1, 5),
             range("gate", 6, 10), range("charger", 9, 20)};
         for (int i = 0; i < targets.length; i++) {
-            plan.add(new NewUser(String.format("mer%02d", i + 1), randomPassword(), null, null, "MERCHANT",
+            plan.add(new NewUser(String.format(Locale.ROOT, "mer%02d", i + 1), randomPassword(), null, null, "MERCHANT",
                     targets[i], 0));
         }
         return plan;
@@ -380,7 +384,7 @@ public final class AuthService {
     private static String range(String prefix, int from, int to) {
         List<String> ids = new ArrayList<>();
         for (int i = from; i <= to; i++) {
-            ids.add(String.format("%s-%02d", prefix, i));
+            ids.add(String.format(Locale.ROOT, "%s-%02d", prefix, i));
         }
         return String.join(",", ids);
     }
