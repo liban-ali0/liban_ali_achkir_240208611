@@ -11,10 +11,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import tr.smartcity.common.Crypto;
@@ -37,7 +37,9 @@ import tr.smartcity.common.LineHandler;
  * <p>Every refused conflict or rollback is also written to
  * {@link #CONFLICT_FILE} in the same directory, as one JSON line
  * {@code {"ts","detail","checkpoint"}} with the offending checkpoint, and
- * forced to disk before the refusal is returned. The file is read again at
+ * forced to disk before the refusal is returned. Each distinct checkpoint is
+ * recorded once and at most {@link #MAX_CONFLICTS} are recorded (more are
+ * counted), so a city that misbehaves cannot grow the file without bound. The file is read again at
  * start, so the evidence and the warning outlive a restart of the monitor;
  * they stay until an operator has looked into it and calls
  * {@link #acknowledgeConflicts}, which keeps the file under another name.
@@ -52,10 +54,16 @@ public final class WitnessStore {
 
     /** File in the witness directory that records refused conflicting or rolled-back checkpoints. */
     public static final String CONFLICT_FILE = "conflicts.log";
+    /** Most conflicts written to the conflict file; later ones are only counted. */
+    public static final int MAX_CONFLICTS = 100;
 
     private final Path file;
     private final Path conflictFile;
-    private final List<String> conflicts = new ArrayList<>(); // guarded by this: details, oldest first
+    /** Keys (index and hash) of the conflicts in the file, at most {@link #MAX_CONFLICTS}; guarded by this. */
+    private final Set<String> recorded = new HashSet<>();
+    private long conflictCount;   // guarded by this, as the two below
+    private String firstConflict;
+    private String lastConflict;
     private final PublicKey cityAudit;
     private final PrivateKey witnessKey;
     private final FileChannel channel;
@@ -85,11 +93,7 @@ public final class WitnessStore {
                 }
                 remember(c);
             }
-            if (Files.exists(conflictFile)) {
-                for (String line : Files.readAllLines(conflictFile, StandardCharsets.UTF_8)) {
-                    conflicts.add(Json.getString(Json.parseObject(line), "detail"));
-                }
-            }
+            loadConflicts();
             this.channel = FileChannel.open(file,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
         } catch (IOException | UncheckedIOException e) {
@@ -204,12 +208,22 @@ public final class WitnessStore {
     }
 
     /**
-     * Details of the conflicts on record that no operator has acknowledged
-     * yet, oldest first: those of earlier runs, read from the conflict file,
-     * and those of this run. Empty if there are none.
+     * Number of conflicts no operator has acknowledged yet: those on record
+     * from earlier runs plus those of this run, the ones beyond
+     * {@link #MAX_CONFLICTS} included. 0 means the witness has nothing to report.
      */
-    public synchronized List<String> conflicts() {
-        return List.copyOf(conflicts);
+    public synchronized long conflictCount() {
+        return conflictCount;
+    }
+
+    /** Detail of the first unacknowledged conflict, or null if there is none. */
+    public synchronized String firstConflict() {
+        return firstConflict;
+    }
+
+    /** Detail of the latest unacknowledged conflict, or null if there is none. */
+    public synchronized String lastConflict() {
+        return lastConflict;
     }
 
     /**
@@ -230,31 +244,92 @@ public final class WitnessStore {
     }
 
     /**
-     * Records the conflict durably, then tells the listener; a listener
-     * that throws must not change the reply. Throws UncheckedIOException if
-     * the record cannot be written: no refusal is given then, the connection
-     * drops and the client offers the checkpoint again.
+     * Handles one refused conflict or rollback. A checkpoint already on
+     * record (same index and hash) changes nothing: a city that keeps
+     * re-sending it cannot grow the file or flood the operator. Otherwise the
+     * in-memory state and the listener come first, so the conflict shows
+     * even if the disk fails; then the record is forced to disk, unless
+     * {@link #MAX_CONFLICTS} are recorded already. A failed write is
+     * reported to the listener as a second alert and whatever part of the
+     * line was written is cut off again, so the file never holds a torn record.
      */
     private void alert(String detail, Checkpoint offending) {
+        String key = offending.idx() + "|" + offending.headHash();
+        if (recorded.contains(key)) {
+            return;
+        }
+        boolean record = recorded.size() < MAX_CONFLICTS;
+        if (record) {
+            recorded.add(key);
+        }
+        noteConflict(detail);
+        tell(detail);
+        if (!record) {
+            return; // counted only: the first MAX_CONFLICTS are the evidence
+        }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ts", System.currentTimeMillis());
         m.put("detail", detail);
         m.put("checkpoint", offending.toJson());
         try (FileChannel ch = FileChannel.open(conflictFile,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
-            ByteBuffer buf = ByteBuffer.wrap((Json.write(m) + "\n").getBytes(StandardCharsets.UTF_8));
-            while (buf.hasRemaining()) {
-                ch.write(buf);
+            long before = ch.size();
+            try {
+                ByteBuffer buf = ByteBuffer.wrap((Json.write(m) + "\n").getBytes(StandardCharsets.UTF_8));
+                while (buf.hasRemaining()) {
+                    ch.write(buf);
+                }
+                ch.force(true);
+            } catch (IOException e) {
+                ch.truncate(before);
+                throw e;
             }
-            ch.force(true);
         } catch (IOException e) {
-            throw new UncheckedIOException("cannot record a checkpoint conflict in " + conflictFile, e);
+            tell("cannot record a checkpoint conflict in " + conflictFile + " (it is held in memory only): " + e);
         }
-        conflicts.add(detail);
+    }
+
+    private void noteConflict(String detail) {
+        conflictCount++;
+        if (firstConflict == null) {
+            firstConflict = detail;
+        }
+        lastConflict = detail;
+    }
+
+    /** Tells the listener; a listener that throws must not change the reply. */
+    private void tell(String detail) {
         try {
             conflictListener.accept(detail);
         } catch (RuntimeException e) {
             System.err.println("witness: conflict listener failed: " + e);
+        }
+    }
+
+    /**
+     * Reads the conflict file of earlier runs. A line that cannot be read
+     * (torn by a crash, or edited) is itself counted as a conflict, so the
+     * witness starts and keeps warning instead of failing or forgetting.
+     */
+    private void loadConflicts() throws IOException {
+        if (!Files.exists(conflictFile)) {
+            return;
+        }
+        int n = 0;
+        for (String line : new String(Files.readAllBytes(conflictFile), StandardCharsets.ISO_8859_1).split("\n")) {
+            n++;
+            if (line.isEmpty()) {
+                continue;
+            }
+            try {
+                Map<String, Object> m = Json.parseObject(line);
+                Checkpoint c = Checkpoint.fromJson(Json.getString(m, "checkpoint"));
+                recorded.add(c.idx() + "|" + c.headHash());
+                noteConflict(Json.getString(m, "detail"));
+            } catch (RuntimeException e) {
+                recorded.add("unreadable|" + n); // takes a slot, so the cap also bounds a damaged file
+                noteConflict("unreadable conflict record in " + conflictFile + ", line " + n);
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package tr.smartcity.tools;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PrivateKey;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 
 import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
+import tr.smartcity.common.Envelope;
 import tr.smartcity.common.Json;
 import tr.smartcity.common.LineServer;
 import tr.smartcity.common.Receipt;
@@ -28,10 +30,26 @@ import tr.smartcity.testkit.T;
  * very request may count as a success.
  */
 public final class OfficerOverrideCallTest implements Suite {
-    private static String reply(Receipt r) {
+    private PrivateKey cityKey;
+    private PrivateKey emergencyKey;
+    private long seq;
+
+    /** What a genuine emergency service answers: the city's receipt and the command line it was given for. */
+    private String genuine(String type, String target, long ts) {
+        Envelope e = Envelope.create(type, target, Map.of(), "emergency", "emergency", "cap", ++seq, ts, emergencyKey);
+        String line = e.toJson();
+        Receipt r = Receipt.create(e.cmdId(), null, Crypto.hex(Crypto.sha256(line.getBytes(StandardCharsets.UTF_8))),
+                "EXECUTED", null, seq, ts, cityKey);
+        return reply(r, line);
+    }
+
+    private static String reply(Receipt r, String command) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ok", true);
         m.put("receipt", Json.parseObject(r.toJson()));
+        if (command != null) {
+            m.put("command", command);
+        }
         return Json.write(m);
     }
 
@@ -49,11 +67,12 @@ public final class OfficerOverrideCallTest implements Suite {
         Provision.provision(run);
         Path em = run.resolve("emergency");
         Files.writeString(em.resolve("seed-officers.txt"), "off01 some-password-123\n");
-        PrivateKey cityKey = Crypto.loadPrivate(run.resolve("city").resolve("city-receipt.key"));
+        cityKey = Crypto.loadPrivate(run.resolve("city").resolve("city-receipt.key"));
+        emergencyKey = Crypto.loadPrivate(em.resolve("emergency.key"));
         char[] pass = Files.readString(em.resolve("tls.pass")).trim().toCharArray();
 
         // A compromised emergency service: it answers every OVERRIDE with the next receipt the test queued.
-        Deque<Receipt> answers = new ArrayDeque<>();
+        Deque<String> answers = new ArrayDeque<>();
         LineServer fake = new LineServer("fake-emergency",
                 TlsContexts.server(em.resolve("tls.p12"), pass, em.resolve("trust.p12"), pass),
                 new InetSocketAddress(InetAddress.getByName("127.0.20.1"), 0), true, Set.of("officer-01"), 2, 4,
@@ -62,15 +81,14 @@ public final class OfficerOverrideCallTest implements Suite {
                         return "{\"ok\":true,\"token\":\"" + "A".repeat(43) + "\"}";
                     }
                     synchronized (answers) {
-                        return reply(answers.removeFirst());
+                        return answers.removeFirst();
                     }
                 });
         fake.start();
         try (OfficerOverrideCall call = new OfficerOverrideCall(Config.of(Map.of("runDir", run.toString(),
                 "emergency.host", "127.0.20.1", "emergency.port", Integer.toString(fake.port()))))) {
-            t.test("officer probe: a fresh receipt counts once; the same receipt replayed does not", () -> {
-                Receipt fresh = Receipt.create("a".repeat(64), null, "b".repeat(64), "EXECUTED", null, 7,
-                        System.currentTimeMillis(), cityKey);
+            t.test("officer probe: a fresh receipt counts once; the same reply replayed does not", () -> {
+                String fresh = genuine("EMERGENCY_OVERRIDE", "corridor-a", System.currentTimeMillis());
                 synchronized (answers) {
                     answers.add(fresh);
                     answers.add(fresh);
@@ -80,16 +98,31 @@ public final class OfficerOverrideCallTest implements Suite {
             });
 
             t.test("officer probe: an old EXECUTED receipt replayed by the service is not a success", () -> {
-                Receipt old = Receipt.create("c".repeat(64), null, "d".repeat(64), "EXECUTED", null, 8,
-                        System.currentTimeMillis() - 10_000, cityKey);
-                Receipt next = Receipt.create("e".repeat(64), null, "f".repeat(64), "EXECUTED", null, 9,
-                        System.currentTimeMillis() + 50, cityKey);
                 synchronized (answers) {
-                    answers.add(old);
-                    answers.add(next);
+                    answers.add(genuine("EMERGENCY_OVERRIDE", "corridor-a", System.currentTimeMillis() - 10_000));
+                    answers.add(genuine("EMERGENCY_OVERRIDE", "corridor-a", System.currentTimeMillis() + 50));
                 }
                 T.eq(false, call.call());
                 T.eq(true, call.call()); // and a genuine one is accepted again afterwards
+            });
+
+            t.test("officer probe: a fresh receipt for another operation is not a success", () -> {
+                long now = System.currentTimeMillis() + 100;
+                Envelope other = Envelope.create("EMERGENCY_OVERRIDE", "corridor-a", Map.of(), "emergency",
+                        "emergency", "cap", ++seq, now, emergencyKey);
+                Receipt unrelated = Receipt.create("a".repeat(64), null, "b".repeat(64), "EXECUTED", null, 99, now,
+                        cityKey);
+                synchronized (answers) {
+                    answers.add(genuine("TOGGLE_STREETLIGHT", "light-07", now)); // a cheaper command, really executed
+                    answers.add(genuine("EMERGENCY_OVERRIDE", "corridor-b", now)); // another corridor
+                    answers.add(reply(unrelated, null));                           // no command line at all
+                    answers.add(reply(unrelated, other.toJson()));                 // a command the receipt is not for
+                    answers.add(genuine("EMERGENCY_OVERRIDE", "corridor-a", now));
+                }
+                for (int i = 0; i < 4; i++) {
+                    T.eq(false, call.call());
+                }
+                T.eq(true, call.call());
             });
         } finally {
             fake.stop();

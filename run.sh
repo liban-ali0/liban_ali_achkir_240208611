@@ -75,7 +75,7 @@ case "$WHAT" in
     done
     ;;
   stop)
-    # Reverse start order: the monitor goes last, so the city's final checkpoint is still witnessed.
+    # Reverse start order, and the monitor only after the city has exited, so its final checkpoint is witnessed.
     for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do
       svc=${ORDER[$i]}
       pidfile="$RUN/logs/$svc.pid"
@@ -84,6 +84,10 @@ case "$WHAT" in
       if ours "$pid" "$svc"; then
         kill "$pid"
         echo "stopped $svc (pid $pid)"
+        if [ "$svc" = city ]; then
+          # The city delivers its final checkpoint while it shuts down: give it up to 5 s.
+          for _ in $(seq 50); do [ -d "/proc/$pid" ] || break; sleep 0.1; done
+        fi
       fi
       rm -f "$pidfile"
     done

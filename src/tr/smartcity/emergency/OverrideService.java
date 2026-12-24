@@ -52,6 +52,15 @@ public final class OverrideService implements Closeable {
     private static final int SEQ_BLOCK = 1000;
     private static final String BUSY_ID = "0".repeat(64);
 
+    /**
+     * The city's verified receipt together with {@code command}, the signed
+     * envelope line the receipt answers (the receipt's {@code cmdHash} is
+     * the SHA-256 of that line). Handing both to the officer's station lets
+     * it check which operation the receipt is for.
+     */
+    public record Sent(Receipt receipt, String command) {
+    }
+
     private final PrivateKey key;
     private final String cap;
     private final PublicKey cityReceiptKey;
@@ -97,14 +106,14 @@ public final class OverrideService implements Closeable {
      * Sends EMERGENCY_OVERRIDE for a corridor and returns the city's verified
      * receipt: EXECUTED, a REJECTED one with its reason (BUSY included), or
      * IN_DOUBT. Throws IOException if the city cannot be reached or its reply
-     * cannot be trusted.
+     * cannot be trusted. The result also carries the command line that was sent.
      */
-    public Receipt override(String corridor) throws IOException {
+    public Sent override(String corridor) throws IOException {
         return send("EMERGENCY_OVERRIDE", corridor, Map.of());
     }
 
     /** Sends TOGGLE_STREETLIGHT for a light; result and failures as for {@link #override}. */
-    public Receipt streetlight(String id, boolean on) throws IOException {
+    public Sent streetlight(String id, boolean on) throws IOException {
         return send("TOGGLE_STREETLIGHT", id, Map.of("on", on));
     }
 
@@ -114,7 +123,7 @@ public final class OverrideService implements Closeable {
         pool.forEach(LineClient::close);
     }
 
-    private Receipt send(String type, String target, Map<String, Object> params) throws IOException {
+    private Sent send(String type, String target, Map<String, Object> params) throws IOException {
         LineClient client = borrow();
         try {
             Envelope e = envelope(type, target, params);
@@ -126,7 +135,7 @@ public final class OverrideService implements Closeable {
                 e = envelope(type, target, params);
                 reply = client.request(e.toJson());
             }
-            return verified(reply, e);
+            return new Sent(verified(reply, e), e.toJson());
         } finally {
             pool.add(client);
         }

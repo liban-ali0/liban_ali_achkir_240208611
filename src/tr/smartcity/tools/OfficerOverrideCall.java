@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -16,6 +17,7 @@ import java.util.concurrent.Callable;
 
 import tr.smartcity.common.Config;
 import tr.smartcity.common.Crypto;
+import tr.smartcity.common.Envelope;
 import tr.smartcity.common.Json;
 import tr.smartcity.common.LineClient;
 import tr.smartcity.common.Receipt;
@@ -28,11 +30,14 @@ import tr.smartcity.common.TlsContexts;
  * login. The service is therefore measured from outside, through its whole
  * path (emergency listener, signing, the city's priority listener, audit),
  * and the answer counts only if it carries the city's signed EXECUTED receipt
- * for this very request. The station cannot see the command the emergency
- * service signed, so it binds the receipt to the request by what it can
- * check: the city's signed timestamp must not be older than the moment this
- * call started (less {@value #SKEW_MS} ms for clock differences), and the
- * receipt's command id must not have been accepted before. A compromised or
+ * for this very request. The reply carries the signed command line the
+ * emergency service sent, and the station binds the receipt to its request
+ * through it: the SHA-256 of that line must be the receipt's
+ * {@code cmdHash}, the command must be an EMERGENCY_OVERRIDE for the
+ * corridor asked for, neither the command's nor the city's timestamp may be
+ * older than the moment this call started (less {@value #SKEW_MS} ms for
+ * clock differences), and the receipt's command id must not have been
+ * accepted before. A compromised or
  * faulty emergency service therefore cannot pass off an old receipt as a
  * fresh override.
  *
@@ -121,7 +126,23 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
             return false;
         }
         Receipt r = Receipt.fromJson(Json.write(reply.get("receipt")));
-        return r.verify(cityReceiptKey) && "EXECUTED".equals(r.status()) && fresh(r, started);
+        return r.verify(cityReceiptKey) && "EXECUTED".equals(r.status())
+                && answers(r, reply.get("command"), started) && fresh(r, started);
+    }
+
+    /** True if {@code command} is the line the receipt was signed for and it is this call's override. */
+    private static boolean answers(Receipt r, Object command, long startedMs) {
+        if (!(command instanceof String line)
+                || !Crypto.hex(Crypto.sha256(line.getBytes(StandardCharsets.UTF_8))).equals(r.cmdHash())) {
+            return false;
+        }
+        try {
+            Envelope e = Envelope.fromJson(line);
+            return "EMERGENCY_OVERRIDE".equals(e.type()) && CORRIDOR.equals(e.target())
+                    && e.cmdId().equals(r.cmdId()) && e.ts() >= startedMs - SKEW_MS;
+        } catch (RuntimeException x) {
+            return false; // not an envelope at all
+        }
     }
 
     /** True if the receipt was signed after this call began and its command id was never accepted before. */

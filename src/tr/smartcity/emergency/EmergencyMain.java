@@ -43,12 +43,15 @@ import tr.smartcity.monitoring.SecurityEventBus;
  * the fields shown:
  * <pre>
  * {"op":"LOGIN","user":..,"password":..}             -> {"ok":true,"token":..}
- * {"op":"OVERRIDE","token":..,"corridor":"corridor-a"} -> {"ok":true,"receipt":{..}}
- * {"op":"STREETLIGHT","token":..,"light":"light-07","on":true} -> {"ok":true,"receipt":{..}}
+ * {"op":"OVERRIDE","token":..,"corridor":"corridor-a"} -> {"ok":true,"receipt":{..},"command":".."}
+ * {"op":"STREETLIGHT","token":..,"light":"light-07","on":true} -> {"ok":true,"receipt":{..},"command":".."}
  * {"op":"LOGOUT","token":..}                         -> {"ok":true}
  * </pre>
- * {@code receipt} is the city's signed receipt of an EXECUTED command, so the
- * officer's station can verify it. Every failure is
+ * {@code receipt} is the city's signed receipt of an EXECUTED command and
+ * {@code command} the signed envelope line this service sent for it, as a
+ * string. The officer's station can verify the receipt and, because the
+ * receipt's {@code cmdHash} is the SHA-256 of that line, also see that it is
+ * for the operation, target and moment it asked for. Every failure is
  * {@code {"ok":false,"error":code}} with code {@code bad_request},
  * {@code unauthorized}, {@code city_rejected}, {@code city_busy},
  * {@code in_doubt}, {@code city_unavailable}, {@code internal} or (queue
@@ -257,13 +260,13 @@ public final class EmergencyMain {
     }
 
     /** Sends the override and reports how long it took and whether the city executed it. */
-    private Receipt timedOverride(String corridor) throws IOException {
+    private OverrideService.Sent timedOverride(String corridor) throws IOException {
         long start = System.nanoTime();
         boolean executed = false;
         try {
-            Receipt r = overrides.override(corridor);
-            executed = "EXECUTED".equals(r.status());
-            return r;
+            OverrideService.Sent sent = overrides.override(corridor);
+            executed = "EXECUTED".equals(sent.receipt().status());
+            return sent;
         } finally {
             emitter.timing("override.latency", (System.nanoTime() - start) / 1000);
             emitter.count(executed ? "override.ok" : "override.err");
@@ -282,11 +285,16 @@ public final class EmergencyMain {
     }
 
     /** Turns the city's verified receipt into the reply and notes who asked for what. */
-    private static String outcome(String officer, String what, Receipt r) {
+    private static String outcome(String officer, String what, OverrideService.Sent sent) {
+        Receipt r = sent.receipt();
         System.out.println("emergency: " + officer + " " + what + " -> " + r.status()
                 + (r.reason() == null ? "" : " " + r.reason()) + ", audit index " + r.auditIdx());
         return switch (r.status()) {
-            case "EXECUTED" -> Json.write(reply("receipt", Json.parseObject(r.toJson())));
+            case "EXECUTED" -> {
+                Map<String, Object> m = reply("receipt", Json.parseObject(r.toJson()));
+                m.put("command", sent.command());
+                yield Json.write(m);
+            }
             case "IN_DOUBT" -> error("in_doubt");
             default -> error("BUSY".equals(r.reason()) ? "city_busy" : "city_rejected");
         };

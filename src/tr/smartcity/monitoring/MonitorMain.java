@@ -180,8 +180,9 @@ public final class MonitorMain implements DashboardModel {
             witness = new WitnessStore(witnessDir(), Crypto.loadPublic(pub.resolve("city-audit.pub")),
                     Crypto.loadPrivate(dir.resolve("witness.key")));
             witness.setConflictListener(detail -> raiseAlert(WITNESS_ALERT, detail));
-            for (String earlier : witness.conflicts()) {
-                raiseAlert(WITNESS_ALERT, "unacknowledged, from an earlier run: " + earlier);
+            if (witness.conflictCount() > 0) {
+                raiseAlert(WITNESS_ALERT, witness.conflictCount() + " unacknowledged from an earlier run; first: "
+                        + witness.firstConflict());
             }
             Set<InetAddress> allowed = new HashSet<>();
             for (String a : cfg.get("monitor.checkpoint.allowedPeers").split(",")) {
@@ -375,8 +376,8 @@ public final class MonitorMain implements DashboardModel {
         }
         ProcView city = c.current().proc(MetricNames.PROC_CITY);
         Long last = city == null ? null : city.gauges().get(AUDIT_LAST_IDX);
-        List<String> conflicts = w.conflicts();
-        String status = !conflicts.isEmpty() ? "MISMATCH: " + conflicts.get(conflicts.size() - 1)
+        long conflicts = w.conflictCount();
+        String status = conflicts > 0 ? "MISMATCH (" + conflicts + "): " + w.lastConflict()
                 : w.lastIdx() < 0 ? "no checkpoint yet" : "OK";
         return new AuditView(last == null ? -1 : last, w.lastIdx(), w.lastTs(), status);
     }
