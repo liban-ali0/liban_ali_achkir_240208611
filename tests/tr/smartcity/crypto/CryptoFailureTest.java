@@ -320,7 +320,7 @@ public final class CryptoFailureTest implements Suite {
                 Files.copy(pki.trustStore(), dir.resolve("trust.p12"));
                 Files.writeString(dir.resolve("tls.pass"), new String(pw) + "\n");
                 Map<String, String> base = Map.of("runDir", run.toString(),
-                        "crypto.bind.host", "127.0.0.1", "crypto.port", "0");
+                        "crypto.host", "127.0.0.1", "crypto.port", "0");
 
                 CryptoMain plain = new CryptoMain(Config.of(base));
                 plain.start();

@@ -38,7 +38,7 @@ public final class CryptoMain {
     /** Everything read from the configuration; the key names live only here. */
     private record Settings(String host, int port, Path dir, boolean testFaults) {
         static Settings from(Config cfg) {
-            return new Settings(cfg.get("crypto.bind.host"), cfg.getInt("crypto.port"),
+            return new Settings(cfg.get("crypto.host"), cfg.getInt("crypto.port"),
                     Path.of(cfg.get("runDir"), "crypto"),
                     // Anything but the exact word "true" leaves the test hook off.
                     cfg.get("crypto.testFaults", "false").equals("true"));
@@ -48,7 +48,7 @@ public final class CryptoMain {
     private final LineServer server;
 
     /**
-     * Builds the sandbox from a configuration (keys crypto.bind.host,
+     * Builds the sandbox from a configuration (keys crypto.host,
      * crypto.port, runDir, optional crypto.testFaults). TLS files are read from
      * {@code <runDir>/crypto}: tls.p12, trust.p12 and tls.pass, the password of both.
      */
