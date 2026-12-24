@@ -96,6 +96,12 @@ public final class AuditLogTest implements Suite {
         }).log;
     }
 
+    private static AuditVerifier.Result f200ok(Fixture base) {
+        AuditVerifier.Result r = base.verify();
+        T.check(r.ok(), r.toString());
+        return r;
+    }
+
     private static void bad(long wantIdx, AuditVerifier.Result r) {
         T.check(!r.ok(), "tampering was not detected: " + r);
         T.eq(wantIdx, r.firstBadIdx());
@@ -363,6 +369,40 @@ public final class AuditLogTest implements Suite {
             });
             T.eq(1, AuditVerifier.run(new String[] {"--chain-only", cut.log.toString()}, new PrintStream(failed)));
             T.check(failed.toString().startsWith("AUDIT FAILED at index 3"), failed.toString());
+        });
+
+        t.test("a log cut below a witnessed checkpoint is reported as truncated even with a partial last line", () -> {
+            // 200 records, a checkpoint about every 50: the witness holds several beyond index 119.
+            Fixture cut = tampered(base, l -> l.subList(0, 120));
+            Files.writeString(cut.log, Files.readString(cut.log) + "120|1798134000000|abcdef");
+            AuditVerifier.Result r = cut.verify();
+            T.check(!r.ok(), "truncation was not detected");
+            T.eq(AuditVerifier.Cause.FAILED, r.cause());
+            T.eq(120L, r.firstBadIdx());
+            T.check(r.detail().startsWith("log truncated") && r.detail().contains("holds a checkpoint for index 1"),
+                    r.detail());
+            T.check(r.detail().contains("partial last line"), r.detail());
+            T.check(!r.detail().contains(AuditVerifier.TORN_TAIL), r.detail());
+            Path keys = tempDir();
+            Crypto.saveKeyPair(keys, "audit", KEYS);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            T.eq(1, AuditVerifier.run(new String[] {cut.log.toString(), cut.witness.toString(),
+                keys.resolve("audit.pub").toString()}, new PrintStream(text)));
+            T.check(text.toString().startsWith("AUDIT FAILED at index 120: log truncated"), text.toString());
+
+            // A genuine torn tail: nothing is witnessed beyond the last complete record.
+            Fixture torn = build(20, 50);
+            Files.writeString(torn.log, Files.readString(torn.log) + "20|1798134000000|abcdef");
+            AuditVerifier.Result t2 = torn.verify();
+            T.eq(AuditVerifier.Cause.TORN_TAIL, t2.cause());
+            T.check(!t2.ok() && t2.detail().startsWith(AuditVerifier.TORN_TAIL), t2.toString());
+            // The chain-only check has no witness to ask and says so.
+            AuditVerifier.Result alone = AuditVerifier.verifyChainOnly(cut.log);
+            T.eq(AuditVerifier.Cause.TORN_TAIL, alone.cause());
+            T.check(alone.detail().contains("NOT witnessed"), alone.detail());
+            // A detail text that merely begins like a torn tail does not decide the verdict.
+            T.eq(AuditVerifier.Cause.FAILED, new AuditVerifier.Result(false, 3, AuditVerifier.TORN_TAIL).cause());
+            T.eq(AuditVerifier.Cause.OK, f200ok(base).cause());
         });
 
         t.test("checkpoint every N records and a final one at close, each signed over the head", () -> {

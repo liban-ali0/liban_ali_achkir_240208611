@@ -27,8 +27,15 @@ import tr.smartcity.common.Crypto;
  */
 public final class AuditVerifier {
     /** Outcome of a verification; {@code firstBadIdx} is -1 when the log is good or no index applies. */
-    public record Result(boolean ok, long firstBadIdx, String detail) {
+    public record Result(boolean ok, long firstBadIdx, String detail, Cause cause) {
+        /** A result whose cause follows from {@code ok}: OK or FAILED. */
+        public Result(boolean ok, long firstBadIdx, String detail) {
+            this(ok, firstBadIdx, detail, ok ? Cause.OK : Cause.FAILED);
+        }
     }
+
+    /** Why a result is what it is; the command line chooses its verdict word from this, never from the text. */
+    public enum Cause { OK, FAILED, TORN_TAIL }
 
     /**
      * Start of the detail text for a log whose last line has no newline: a
@@ -60,6 +67,12 @@ public final class AuditVerifier {
             return new Result(false, 0, "log file is missing: " + log);
         }
         Chain chain = scan(log, (idx, hash) -> null);
+        if (chain.tornTail) {
+            // Without a witness nobody can tell a crash from a log that was cut and given a partial line.
+            return new Result(false, chain.result.firstBadIdx, chain.result.detail
+                    + "; NOT witnessed: a log truncated on purpose and left with a partial line looks the same",
+                    Cause.TORN_TAIL);
+        }
         return !chain.result.ok ? chain.result : new Result(true, -1, chain.count
                 + " records, chain consistent, NOT witnessed: a rewritten or truncated log would also pass");
     }
@@ -98,21 +111,28 @@ public final class AuditVerifier {
             }
             return null;
         });
-        if (!chain.result.ok) {
+        if (!chain.result.ok && !chain.tornTail) {
             return chain.result;
         }
-        // Checkpoints for indices the log no longer has: genuine ones prove truncation.
+        // Checkpoints for indices the log no longer has: genuine ones prove truncation. This runs for a
+        // log with a torn tail too, before that milder verdict is given: a log cut below a witnessed index
+        // and left with a partial last line must not pass as a crash artefact. (After a real crash the
+        // witness cannot hold such a checkpoint, because a head is signed only once its record is on disk.)
         Result beyond = null;
         for (List<Checkpoint> list : witnessed.tailMap(chain.count).values()) {
             for (Checkpoint c : list) {
                 if (c.verify(auditKey)) {
                     return new Result(false, chain.count, "log truncated: it ends at index " + (chain.count - 1)
-                            + " but the witness holds a checkpoint for index " + c.idx());
+                            + " but the witness holds a checkpoint for index " + c.idx()
+                            + (chain.tornTail ? " (the partial last line does not make this a crash artefact)" : ""));
                 }
                 if (beyond == null) {
                     beyond = new Result(false, c.idx(), "checkpoint " + c.idx() + " has an invalid signature");
                 }
             }
+        }
+        if (chain.tornTail) {
+            return beyond != null ? beyond : chain.result;
         }
         if (beyond == null && verified[0] == 0) {
             return new Result(false, -1, "no witnessed checkpoint found in " + witnessDir + " for a log of "
@@ -135,6 +155,8 @@ public final class AuditVerifier {
      * other damage, including a cut-off line in the middle, is reported as
      * such and takes precedence. A torn tail is still a failed result: the
      * log verifies again once the city has opened it and removed the tail.
+     * The scan sees the file alone; {@link #verify} decides with the witness
+     * whether a torn tail is a crash artefact or the end of a truncated log.
      */
     static Chain scan(Path log, BiFunction<Long, String, String> extra) {
         long idx = 0;
@@ -155,7 +177,7 @@ public final class AuditVerifier {
                     return new Chain(new Result(false, idx, TORN_TAIL + ": the last " + buf.size()
                             + " bytes of the log are a record whose write was cut off; the " + idx
                             + " complete records before it are consistent, and the city removes the"
-                            + " unfinished one at its next start"), idx, prev, goodBytes, true);
+                            + " unfinished one at its next start", Cause.TORN_TAIL), idx, prev, goodBytes, true);
                 }
                 String line = buf.toString(StandardCharsets.ISO_8859_1);
                 String problem = checkLine(line, idx, prev);
@@ -218,7 +240,7 @@ public final class AuditVerifier {
             r = new Result(false, -1, e.getMessage());
         }
         // A torn tail is a crash artefact, not evidence of tampering: it gets its own word, but still exit code 1.
-        String verdict = r.ok ? "AUDIT OK: " : r.detail != null && r.detail.startsWith(TORN_TAIL)
+        String verdict = r.ok ? "AUDIT OK: " : r.cause == Cause.TORN_TAIL
                 ? "AUDIT INCOMPLETE at index " + r.firstBadIdx + ": " : "AUDIT FAILED at index " + r.firstBadIdx + ": ";
         out.println(verdict + r.detail);
         return r.ok ? 0 : 1;

@@ -92,6 +92,13 @@ public final class AuditLog implements AutoCloseable {
      * lack an acknowledgement.) If the file cannot be cut, for example
      * because it is append-only at OS level, the constructor throws with the
      * commands the operator must run.
+     *
+     * <p>This decision is made from the local file alone. A log that was cut
+     * on purpose and left with a partial last line looks the same here and is
+     * also opened. That is not detected at open: it is detected by the
+     * witness, which refuses the next checkpoint for an index it already
+     * holds with another hash, and by {@link AuditVerifier#verify}, which
+     * reports a log that ends below a witnessed checkpoint as truncated.
      */
     public AuditLog(Path file, PrivateKey auditKey, int checkpointEvery, long checkpointMs, Consumer<Checkpoint> sink) {
         if (checkpointEvery < 1 || checkpointMs < 1) {
