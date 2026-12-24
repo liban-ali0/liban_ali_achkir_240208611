@@ -680,8 +680,8 @@ VM on the WAN bridge.
 
 \emph{Unprivileged rehearsal (functional evidence only).} Without root, the
 complete namespace topology and both rule sets were built inside an
-unprivileged user and network namespace, where 39 of 39 network checks of
-\code{verify-isolation.sh} pass per profile. In the same kind of namespace the
+unprivileged user and network namespace, where 39 network checks of
+\code{verify-isolation.sh} pass and one is skipped, per profile. In the same kind of namespace the
 five real services were started in their five zones with the netns
 configuration: a login and a payment from the WAN side succeeded (HTTP 200,
 \code{COMMITTED}, receipt \code{EXECUTED}); the availability probe from the
@@ -691,8 +691,8 @@ router moved in normal operation; and all 19 \code{AttackClient} cases were
 blocked from their network positions. This shows that the flow table matches
 what the code needs and refuses the rest. It is not the evidence for C1--C3:
 there were no per-service OS users, no cgroup or CPU limits, no Kali VM, no
-flood and no packet capture, and the outcome is recorded in the runbook's
-hand-over notes, not in a saved output file. The rehearsal also exposed a
+flood and no packet capture. The output of both rehearsals is saved in
+\code{evidence/phase6/rehearsal-rules.txt} and \code{rehearsal-e2e.txt}. The rehearsal also exposed a
 defect: the JDK's HTTPS server resolves the host name of every client address,
 which stalled each new connection where no resolver is reachable; reverse
 look-ups are now disabled.
