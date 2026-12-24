@@ -1,0 +1,54 @@
+table inet sc_filter {
+	counter cnt_drop_fragment {
+		comment "IP fragments"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_spoof {
+		comment "source address not valid on the arrival interface"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_bogus_tcp {
+		comment "impossible TCP flag combinations"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_invalid {
+		comment "packets conntrack classifies as invalid"
+		packets 44 bytes 5328
+	}
+	counter cnt_drop_sandbox_ot {
+		comment "sandbox -> OT (constraint 3)"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_sandbox {
+		comment "sandbox -> anything it may not initiate"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_wan {
+		comment "WAN -> anything but banking:8443"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_conn_limit {
+		comment "8443: too many concurrent connections from one source"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_syn_source {
+		comment "8443: too many new connections per second from one source"
+		packets 14505533 bytes 580221320
+	}
+	counter cnt_drop_syn_global {
+		comment "8443: too many new connections per second in total"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_sbx_metrics {
+		comment "sandbox metric datagrams above the rate cap"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_other {
+		comment "any other flow outside the flow table"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_input {
+		comment "packets addressed to the router itself"
+		packets 0 bytes 0
+	}
+}

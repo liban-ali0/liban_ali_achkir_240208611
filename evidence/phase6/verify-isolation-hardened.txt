@@ -1,0 +1,156 @@
+verify-isolation: 2026-12-24T18:28:06+00:00   host digibank-lab   kernel 6.1.0-59-cloud-amd64
+
+--- 0. Preconditions ---
+[PASS] P1   router forward chain default policy                        policy drop (profile hardened)
+            cmd: ip netns exec sc-router nft list chain inet sc_filter forward
+[PASS] P2   router forwards (so a timeout is the ACL, not a missing route) ip_forward=1
+            cmd: ip netns exec sc-router cat /proc/sys/net/ipv4/ip_forward
+[PASS] P3   link sc-dmz <-> router is up                               ping 10.50.10.1 ok
+            cmd: ip netns exec sc-dmz ping -c 1 -W 1 10.50.10.1
+[PASS] P3   link sc-safety <-> router is up                            ping 10.50.20.1 ok
+            cmd: ip netns exec sc-safety ping -c 1 -W 1 10.50.20.1
+[PASS] P3   link sc-sandbox <-> router is up                           ping 10.50.30.1 ok
+            cmd: ip netns exec sc-sandbox ping -c 1 -W 1 10.50.30.1
+[PASS] P3   link sc-ot <-> router is up                                ping 10.50.40.1 ok
+            cmd: ip netns exec sc-ot ping -c 1 -W 1 10.50.40.1
+[PASS] P3   link sc-mgmt <-> router is up                              ping 10.50.50.1 ok
+            cmd: ip netns exec sc-mgmt ping -c 1 -W 1 10.50.50.1
+
+--- A. Sandbox (crypto, 10.50.30.2) may not initiate any connection ---
+[PASS] A1   sandbox -> city:9443 (normal actuation)                    result=timeout (dropped)
+[PASS] A2   sandbox -> city:9444 (priority / override)                 result=timeout (dropped)
+[PASS] A3   sandbox -> emergency:9543                                  result=timeout (dropped)
+[PASS] A4   sandbox -> monitor:9701 (audit witness)                    result=timeout (dropped)
+[PASS] A5   sandbox -> banking:8443 (no outbound flow)                 result=timeout (dropped)
+[PASS] A6   sandbox -> router itself :22                               result=timeout (dropped)
+[PASS] A7   sandbox -> WAN host :22                                    result=timeout (dropped)
+
+--- B. From the WAN (host address 10.50.0.254, same position as Kali) only banking:8443 answers ---
+[PASS] B1   WAN -> banking:8443 (public API)                           result=open
+[PASS] B2   WAN -> 10.50.10.2:22                                       result=timeout (dropped)
+[PASS] B3   WAN -> 10.50.10.2:80                                       result=timeout (dropped)
+[PASS] B4   WAN -> 10.50.10.2:443                                      result=timeout (dropped)
+[PASS] B5   WAN -> 10.50.30.2:9100                                     result=timeout (dropped)
+[PASS] B6   WAN -> 10.50.40.2:9443                                     result=timeout (dropped)
+[PASS] B7   WAN -> 10.50.40.2:9444                                     result=timeout (dropped)
+[PASS] B8   WAN -> 10.50.20.2:9543                                     result=timeout (dropped)
+[PASS] B9   WAN -> 10.50.50.2:9701                                     result=timeout (dropped)
+[PASS] B10  WAN -> 10.50.0.1:22                                        result=timeout (dropped)
+   sent one UDP datagram WAN -> monitor:9700 (checked through the counter in part F)
+
+--- C. Permitted flows of the flow table (spec 5.1) and their neighbours ---
+[PASS] C1   F3 banking -> city:9443                                    result=open
+[PASS] C2   F4 emergency -> city:9444                                  result=open
+[PASS] C3   F5 monitor -> city:9444                                    result=open
+[PASS] C4   F2 banking -> crypto:9100                                  result=open
+[PASS] C5   F8 city -> monitor:9701                                    result=open
+[PASS] C6   banking -> city:9444 (priority port is not its flow)       result=timeout (dropped)
+[PASS] C7   emergency -> city:9443 (normal port is not its flow)       result=timeout (dropped)
+[PASS] C8   city -> banking:8443 (OT may not initiate to the DMZ)      result=timeout (dropped)
+[PASS] C9   banking -> emergency:9543                                  result=timeout (dropped)
+[PASS] C10  officer station 10.50.20.9 -> city:9444 (only the service may) result=timeout (dropped)
+            cmd: ip netns exec sc-safety python3 -c 'socket.create_connection(("10.50.40.2", 9444), 2, source_address=("10.50.20.9", 0))'
+[PASS] C11  F7 probe station 10.50.20.9 -> monitor:9700/udp (metric datagrams) F7 counter 1024 -> 1027, none dropped
+            cmd: ip netns exec sc-safety python3 (3 UDP datagrams 10.50.20.9 -> 10.50.50.2:9700); nft list chain inet sc_filter forward | grep F7
+[PASS] C12  probe station 10.50.20.9 -> monitor:9701 (witness) blocked result=timeout (dropped)
+
+--- D. OS-level sandbox: users, files, running units (spec 5.1.1) ---
+[PASS] D1   run/banking is owned by sc-banking, mode 0700              sc-banking 700
+            cmd: stat -c '%U %a' run/banking
+[PASS] D1   run/city is owned by sc-city, mode 0700                    sc-city 700
+            cmd: stat -c '%U %a' run/city
+[PASS] D1   run/crypto is owned by sc-crypto, mode 0700                sc-crypto 700
+            cmd: stat -c '%U %a' run/crypto
+[PASS] D1   run/emergency is owned by sc-emergency, mode 0700          sc-emergency 700
+            cmd: stat -c '%U %a' run/emergency
+[PASS] D1   run/monitor is owned by sc-monitor, mode 0700              sc-monitor 700
+            cmd: stat -c '%U %a' run/monitor
+[PASS] D2   control: sc-crypto reads the public keys in run/pub        allowed (control)
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat pub/authority.pub')
+[PASS] D3   control: sc-crypto reads its own run/crypto/tls.p12        allowed (control)
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat crypto/tls.p12')
+[PASS] D4   sc-crypto reads banking's command signing keys             cat: 'banking/*.key': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat banking/*.key')
+[PASS] D5   sc-crypto reads the city's receipt and audit keys          cat: 'city/*.key': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat city/*.key')
+[PASS] D6   sc-crypto reads banking's capability tokens                cat: 'banking/*.token': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat banking/*.token')
+[PASS] D7   sc-crypto reads the emergency signing key                  cat: 'emergency/*.key': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat emergency/*.key')
+[PASS] D8   sc-crypto lists run/banking                                ls: cannot open directory 'banking': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls banking')
+[PASS] D9   sc-crypto lists run/city                                   ls: cannot open directory 'city': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls city')
+[PASS] D10  sc-crypto lists run/emergency                              ls: cannot open directory 'emergency': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls emergency')
+[PASS] D11  sc-crypto lists run/monitor                                ls: cannot open directory 'monitor': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls monitor')
+[PASS] D12  sc-crypto lists run/ca                                     ls: cannot open directory 'ca': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls ca')
+[PASS] D13  sc-crypto lists run/officer                                ls: cannot open directory 'officer': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'ls officer')
+[PASS] D14  sc-banking reads the city's keys (zones are mutual)        cat: 'city/*.key': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-banking --regid=sc-banking --clear-groups sh -c 'cat city/*.key')
+[PASS] D14  sc-city lists the witness store run/monitor/witness        ls: cannot access 'monitor/witness': Permission denied
+            cmd: (cd run && setpriv --reuid=sc-city --regid=sc-city --clear-groups sh -c 'ls monitor/witness')
+[PASS] D14  sc-city reads the witness's signing key                    cat: monitor/witness.key: Permission denied
+            cmd: (cd run && setpriv --reuid=sc-city --regid=sc-city --clear-groups sh -c 'cat monitor/witness.key')
+[PASS] D14  sc-probe (officer station) reads the emergency signing key cat: emergency/emergency.key: Permission denied
+            cmd: (cd run && setpriv --reuid=sc-probe --regid=sc-probe --clear-groups sh -c 'cat emergency/emergency.key')
+[PASS] D15  run/crypto holds no signing key and no capability token    only TLS material and metrics.key
+            cmd: find run/crypto -name '*.key' -o -name '*.token'
+[PASS] D16  sandbox view of run/ from the crypto unit                  sees: crypto pub 
+            cmd: network/sandbox-run.sh exec crypto -- /usr/bin/ls run
+[PASS] D17  crypto unit opens banking's signing key                    /usr/bin/cat: run/banking/banking-payments.key: No such file or directory
+            cmd: network/sandbox-run.sh exec crypto -- /usr/bin/cat run/banking/banking-payments.key
+[PASS] D18  unit sc-monitor: own user, own namespace, no capabilities  user=sc-monitor netns=sc-mgmt CapEff=0000000000000000 CapBnd=0000000000000000 NoNewPrivs=1
+            cmd: grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/3416/status; ip netns identify 3416
+[PASS] D18  unit sc-city: own user, own namespace, no capabilities     user=sc-city netns=sc-ot CapEff=0000000000000000 CapBnd=0000000000000000 NoNewPrivs=1
+            cmd: grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/3476/status; ip netns identify 3476
+[PASS] D18  unit sc-crypto: own user, own namespace, no capabilities   user=sc-crypto netns=sc-sandbox CapEff=0000000000000000 CapBnd=0000000000000000 NoNewPrivs=1
+            cmd: grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/3587/status; ip netns identify 3587
+[PASS] D18  unit sc-emergency: own user, own namespace, no capabilities user=sc-emergency netns=sc-safety CapEff=0000000000000000 CapBnd=0000000000000000 NoNewPrivs=1
+            cmd: grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/3642/status; ip netns identify 3642
+[PASS] D18  unit sc-banking: own user, own namespace, no capabilities  user=sc-banking netns=sc-dmz CapEff=0000000000000000 CapBnd=0000000000000000 NoNewPrivs=1
+            cmd: grep -E 'Cap(Eff|Bnd)|NoNewPrivs' /proc/3710/status; ip netns identify 3710
+
+--- E. Audit log is append-only for its own writer (spec 7, netns profile) ---
+[PASS] E1   append-only attribute is set on run/city/audit.log         lsattr: -----a--------e-------
+            cmd: lsattr run/city/audit.log
+[PASS] E2   sc-city truncates its own audit log                        truncate: cannot open 'city/audit.log' for writing: Operation not permitted
+            cmd: (cd run && setpriv --reuid=sc-city --regid=sc-city --clear-groups sh -c 'truncate -s 439047 city/audit.log')
+[PASS] E3   sc-city opens its audit log for rewriting                  cannot create city/audit.log: Operation not permitted
+            cmd: (cd run && setpriv --reuid=sc-city --regid=sc-city --clear-groups sh -c 'exec 3<>city/audit.log')
+[PASS] E4   sc-crypto reads the audit log                              cat: city/audit.log: Permission denied
+            cmd: (cd run && setpriv --reuid=sc-crypto --regid=sc-crypto --clear-groups sh -c 'cat city/audit.log')
+[PASS] E5   audit log did not shrink during the checks                 439047 -> 439047 bytes
+            cmd: stat -c %s run/city/audit.log
+
+--- F. The blocked attempts above were counted by the router's logged-drop rules ---
+[PASS] F1   counter of sandbox -> OT drops increased                   packets 4 -> 8
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox_ot
+[PASS] F2   counter of other sandbox drops increased                   packets 8 -> 16
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_sandbox
+[PASS] F3   counter of WAN drops increased (TCP and the UDP datagram)  packets 14 -> 34
+            cmd: ip netns exec sc-router nft list counter inet sc_filter cnt_drop_wan
+[PASS] F4   kernel log has sc-drop-sandbox-ot lines since 2026-12-24 18:28:06 4 line(s)
+            cmd: journalctl -k --since '2026-12-24 18:28:06' | grep sc-drop-sandbox-ot
+            Dec 24 18:28:06 digibank-lab kernel: sc-drop-sandbox-ot: IN=rt-sandbox OUT=rt-ot MAC=92:75:27:15:e7:85:d6:1f:aa:72:4f:18:08:00 SRC=10.50.30.2 DST=10.50.40.2 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=17470 DF PROTO=TCP SPT=60446 DPT=9443 WINDOW=64240 RES=0x00 SYN URGP=0 
+            Dec 24 18:28:07 digibank-lab kernel: sc-drop-sandbox-ot: IN=rt-sandbox OUT=rt-ot MAC=92:75:27:15:e7:85:d6:1f:aa:72:4f:18:08:00 SRC=10.50.30.2 DST=10.50.40.2 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=17471 DF PROTO=TCP SPT=60446 DPT=9443 WINDOW=64240 RES=0x00 SYN URGP=0 
+
+Drop counters of the router (profile hardened):
+   cnt_drop_fragment        packets 0
+   cnt_drop_spoof           packets 0
+   cnt_drop_bogus_tcp       packets 0
+   cnt_drop_invalid         packets 0
+   cnt_drop_sandbox_ot      packets 8
+   cnt_drop_sandbox         packets 16
+   cnt_drop_wan             packets 34
+   cnt_drop_conn_limit      packets 0
+   cnt_drop_syn_source      packets 0
+   cnt_drop_syn_global      packets 0
+   cnt_drop_sbx_metrics     packets 0
+   cnt_drop_other           packets 24
+   cnt_drop_input           packets 8
+
+SUMMARY: 74 passed, 0 failed, 0 skipped   (2026-12-24T18:28:50+00:00, profile hardened)

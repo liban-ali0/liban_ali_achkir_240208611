@@ -1,0 +1,15 @@
+monitor    active  pid 3416    user sc-monitor   netns sc-mgmt   
+           MemoryCurrent=88137728 CPUUsageNSec=2768195000 TasksCurrent=29 CPUQuotaPerSecUSec=1s AllowedCPUs=9 MemoryMax=1073741824 TasksMax=256 
+           CapEff: 0000000000000000 CapBnd: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 
+city       active  pid 3476    user sc-city      netns sc-ot     
+           MemoryCurrent=95821824 CPUUsageNSec=3016203000 TasksCurrent=59 CPUQuotaPerSecUSec=4s AllowedCPUs=0-3 MemoryMax=1073741824 TasksMax=512 
+           CapEff: 0000000000000000 CapBnd: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 
+crypto     active  pid 3587    user sc-crypto    netns sc-sandbox
+           MemoryCurrent=70094848 CPUUsageNSec=1301331000 TasksCurrent=19 CPUQuotaPerSecUSec=500ms AllowedCPUs=8 MemoryMax=268435456 TasksMax=128 
+           CapEff: 0000000000000000 CapBnd: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 
+emergency  active  pid 3642    user sc-emergency netns sc-safety 
+           MemoryCurrent=63918080 CPUUsageNSec=1085888000 TasksCurrent=21 CPUQuotaPerSecUSec=2s AllowedCPUs=0-3 MemoryMax=1073741824 TasksMax=256 
+           CapEff: 0000000000000000 CapBnd: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 
+banking    active  pid 3710    user sc-banking   netns sc-dmz    
+           MemoryCurrent=80019456 CPUUsageNSec=1692611000 TasksCurrent=24 CPUQuotaPerSecUSec=4s AllowedCPUs=4-7 MemoryMax=1073741824 TasksMax=1024 
+           CapEff: 0000000000000000 CapBnd: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 

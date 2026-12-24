@@ -1,0 +1,22 @@
+table inet sc_filter {
+	counter cnt_drop_sandbox_ot {
+		comment "sandbox -> OT (constraint 3)"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_sandbox {
+		comment "sandbox -> anything it may not initiate"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_wan {
+		comment "WAN -> anything but banking:8443"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_other {
+		comment "any other flow outside the flow table"
+		packets 0 bytes 0
+	}
+	counter cnt_drop_input {
+		comment "packets addressed to the router itself"
+		packets 0 bytes 0
+	}
+}
