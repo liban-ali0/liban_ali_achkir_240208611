@@ -1,0 +1,372 @@
+package tr.smartcity.audit;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+
+import tr.smartcity.common.Crypto;
+import tr.smartcity.common.JsonException;
+import tr.smartcity.testkit.Suite;
+import tr.smartcity.testkit.T;
+
+/**
+ * Tests the hash-chained audit log, its signed checkpoints and the verifier:
+ * tamper detection with the right index, witness comparison, priority
+ * latency under load, restart, and checkpoint timing.
+ */
+public final class AuditLogTest implements Suite {
+    private static final KeyPair KEYS = Crypto.newEd25519();
+    private static final long NEVER = 600_000;
+
+    /** A log file plus the witness directory that holds its checkpoints. */
+    private record Fixture(Path log, Path witness) {
+        AuditVerifier.Result verify() {
+            return AuditVerifier.verify(log, witness, KEYS.getPublic());
+        }
+    }
+
+    private static Path tempDir() throws Exception {
+        return Files.createTempDirectory("audit");
+    }
+
+    /** Appends {@code total} normal records from {@code threads} threads and returns the indices handed out. */
+    private static List<Long> appendMany(AuditLog log, int total, int threads) throws Exception {
+        List<Long> indices = Collections.synchronizedList(new ArrayList<>());
+        Queue<Throwable> errors = new ConcurrentLinkedQueue<>();
+        Thread[] workers = new Thread[threads];
+        for (int w = 0; w < threads; w++) {
+            int id = w;
+            workers[w] = new Thread(() -> {
+                try {
+                    for (int i = id; i < total; i += threads) {
+                        indices.add(log.append("{\"n\":" + i + ",\"note\":\"a|b\"}", false));
+                    }
+                } catch (Throwable e) {
+                    errors.add(e);
+                }
+            });
+            workers[w].start();
+        }
+        for (Thread th : workers) {
+            th.join();
+        }
+        T.check(errors.isEmpty(), "append failed: " + errors.peek());
+        return indices;
+    }
+
+    /** Writes a log of {@code records} records whose checkpoints land in a witness directory. */
+    private static Fixture build(int records, int every) throws Exception {
+        Path dir = tempDir();
+        Fixture f = new Fixture(dir.resolve("audit.log"), dir.resolve("witness"));
+        try (AuditLog log = new AuditLog(f.log, KEYS.getPrivate(), every, NEVER, c -> c.appendTo(f.witness))) {
+            appendMany(log, records, 16);
+        }
+        return f;
+    }
+
+    /** Copies the log, applies the edit to its lines, and pairs it with the original witness. */
+    private static Fixture tampered(Fixture base, UnaryOperator<List<String>> edit) throws Exception {
+        List<String> lines = edit.apply(new ArrayList<>(Files.readAllLines(base.log)));
+        Path copy = tempDir().resolve("audit.log");
+        Files.writeString(copy, lines.isEmpty() ? "" : String.join("\n", lines) + "\n");
+        return new Fixture(copy, base.witness);
+    }
+
+    private static void bad(long wantIdx, AuditVerifier.Result r) {
+        T.check(!r.ok(), "tampering was not detected: " + r);
+        T.eq(wantIdx, r.firstBadIdx());
+    }
+
+    /** Rebuilds a whole chain with fresh hashes after changing the record at {@code victim}. */
+    private static List<String> rechain(List<String> lines, int victim) {
+        List<String> out = new ArrayList<>();
+        String prev = AuditLog.GENESIS;
+        for (int i = 0; i < lines.size(); i++) {
+            String[] f = lines.get(i).split("\\|", 4);
+            String json = f[3].substring(0, f[3].lastIndexOf('|'));
+            if (i == victim) {
+                json = "{\"n\":-1,\"note\":\"forged\"}";
+            }
+            String body = i + "|" + f[1] + "|" + prev + "|" + json;
+            prev = AuditLog.hash(body);
+            out.add(body + "|" + prev);
+        }
+        return out;
+    }
+
+    @Override
+    public void run(T t) throws Exception {
+        Fixture base = build(200, 50);
+
+        t.test("chain verifies after 1000 appends", () -> {
+            Path dir = tempDir();
+            Fixture f = new Fixture(dir.resolve("audit.log"), dir.resolve("witness"));
+            long t0 = System.nanoTime();
+            List<Long> indices;
+            try (AuditLog log = new AuditLog(f.log, KEYS.getPrivate(), 50, 2000, c -> c.appendTo(f.witness))) {
+                indices = appendMany(log, 1000, 16);
+            }
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            System.out.println("INFO  1000 appends from 16 threads: " + ms + " ms (" + 1000_000 / Math.max(1, ms) + " rec/s)");
+            Collections.sort(indices);
+            for (int i = 0; i < 1000; i++) {
+                T.eq((long) i, indices.get(i));
+            }
+            T.eq(1000, Files.readAllLines(f.log).size());
+            AuditVerifier.Result r = f.verify();
+            T.check(r.ok(), r.toString());
+            T.eq(-1L, r.firstBadIdx());
+            List<Checkpoint> cps = Checkpoint.readAll(f.witness);
+            T.check(cps.size() >= 10, "expected a checkpoint every 50 records, got " + cps.size());
+            T.eq(999L, cps.get(cps.size() - 1).idx());
+        });
+
+        t.test("editing one byte is detected at that record", () -> {
+            bad(120, tampered(base, l -> {
+                l.set(120, l.get(120).replace("\"note\"", "\"nota\""));
+                return l;
+            }).verify());
+            bad(7, tampered(base, l -> {
+                String line = l.get(7);
+                char last = line.charAt(line.length() - 1);
+                l.set(7, line.substring(0, line.length() - 1) + (last == '0' ? '1' : '0'));
+                return l;
+            }).verify());
+        });
+
+        t.test("deleting a line is detected at that index", () -> {
+            bad(77, tampered(base, l -> {
+                l.remove(77);
+                return l;
+            }).verify());
+            bad(0, tampered(base, l -> {
+                l.remove(0);
+                return l;
+            }).verify());
+        });
+
+        t.test("reordering two lines is detected at the first of them", () -> {
+            bad(30, tampered(base, l -> {
+                Collections.swap(l, 30, 31);
+                return l;
+            }).verify());
+        });
+
+        t.test("truncating below a witnessed checkpoint is detected", () -> {
+            AuditVerifier.Result r = tampered(base, l -> l.subList(0, 120)).verify();
+            bad(120, r);
+            T.check(r.detail().contains("truncated"), r.detail());
+            bad(199, tampered(base, l -> l.subList(0, 199)).verify());
+            bad(0, tampered(base, l -> l.subList(0, 0)).verify());
+        });
+
+        t.test("rewriting the whole file with recomputed hashes is caught by the witness", () -> {
+            Fixture forged = tampered(base, l -> rechain(l, 10));
+            long firstWitnessed = Checkpoint.readAll(base.witness).stream()
+                    .mapToLong(Checkpoint::idx).filter(i -> i >= 10).min().orElseThrow();
+            AuditVerifier.Result r = forged.verify();
+            bad(firstWitnessed, r);
+            T.check(r.detail().contains("checkpoint"), r.detail());
+            // Without the witness the forgery is a perfectly valid chain: this is why checkpoints leave the host.
+            T.check(AuditVerifier.verify(forged.log, null, KEYS.getPublic()).ok(), "chain alone should verify");
+        });
+
+        t.test("a checkpoint signed by another key fails verification", () -> {
+            Path witness = tempDir();
+            List<Checkpoint> real = Checkpoint.readAll(base.witness);
+            real.get(0).appendTo(witness);
+            Checkpoint.create(real.get(1).idx(), real.get(1).headHash(), 1L, Crypto.newEd25519().getPrivate())
+                    .appendTo(witness);
+            AuditVerifier.Result r = AuditVerifier.verify(base.log, witness, KEYS.getPublic());
+            bad(real.get(1).idx(), r);
+            T.check(r.detail().contains("signature"), r.detail());
+        });
+
+        t.test("priority append returns in under 50 ms with 10 000 normal records queued", () -> {
+            CountDownLatch writerHeld = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            AtomicBoolean first = new AtomicBoolean(true);
+            // The first checkpoint parks the writer so that all 10 000 records are queued before it resumes.
+            Consumer<Checkpoint> sink = c -> {
+                if (first.getAndSet(false)) {
+                    writerHeld.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            };
+            Path file = tempDir().resolve("audit.log");
+            try (AuditLog log = new AuditLog(file, KEYS.getPrivate(), 1, NEVER, sink);
+                    ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                log.append("{\"warmup\":true}", false);
+                writerHeld.await();
+                for (int i = 0; i < 10_000; i++) {
+                    String rec = "{\"n\":" + i + "}";
+                    pool.submit(() -> log.append(rec, false));
+                }
+                while (log.queued() < 10_000) {
+                    Thread.sleep(1);
+                }
+                release.countDown();
+                long t0 = System.nanoTime();
+                long idx = log.append("{\"emergency\":true}", true);
+                long micros = (System.nanoTime() - t0) / 1000;
+                int behind = log.queued();
+                System.out.println("INFO  priority append: " + micros + " us, got index " + idx + ", "
+                        + behind + " normal records still queued");
+                T.check(micros < 50_000, "priority append took " + micros + " us");
+                T.check(idx < 5000, "priority record did not jump the queue: index " + idx);
+            }
+            T.eq(10_002, Files.readAllLines(file).size());
+            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken under load");
+        });
+
+        t.test("reopening continues the chain; a corrupt log refuses to open", () -> {
+            Fixture f = build(20, 50);
+            try (AuditLog log = new AuditLog(f.log, KEYS.getPrivate(), 50, NEVER, c -> c.appendTo(f.witness))) {
+                T.eq(20L, log.append("{\"after\":\"restart\"}", false));
+                T.eq(21L, log.append("{\"after\":\"restart\"}", true));
+            }
+            AuditVerifier.Result r = f.verify();
+            T.check(r.ok(), r.toString());
+            T.eq(22, Files.readAllLines(f.log).size());
+
+            Fixture broken = tampered(f, l -> {
+                l.remove(3);
+                return l;
+            });
+            T.throwsEx(IllegalStateException.class,
+                    () -> new AuditLog(broken.log, KEYS.getPrivate(), 50, NEVER, c -> { }));
+            Path torn = tempDir().resolve("audit.log");
+            String text = Files.readString(f.log);
+            Files.writeString(torn, text.substring(0, text.length() - 1));
+            T.throwsEx(IllegalStateException.class,
+                    () -> new AuditLog(torn, KEYS.getPrivate(), 50, NEVER, c -> { }));
+        });
+
+        t.test("checkpoint every N records and a final one at close, each signed over the head", () -> {
+            Path file = tempDir().resolve("audit.log");
+            List<Checkpoint> got = new CopyOnWriteArrayList<>();
+            try (AuditLog log = new AuditLog(file, KEYS.getPrivate(), 10, NEVER, got::add)) {
+                for (int i = 0; i < 25; i++) {
+                    log.append("{\"n\":" + i + "}", false);
+                }
+            }
+            T.eq(List.of(9L, 19L, 24L), got.stream().map(Checkpoint::idx).toList());
+            List<String> lines = Files.readAllLines(file);
+            for (Checkpoint c : got) {
+                T.check(c.verify(KEYS.getPublic()), "bad signature on " + c);
+                String line = lines.get((int) c.idx());
+                T.eq(line.substring(line.lastIndexOf('|') + 1), c.headHash());
+            }
+        });
+
+        t.test("checkpoint after the time limit, and none without new records", () -> {
+            List<Checkpoint> got = new CopyOnWriteArrayList<>();
+            try (AuditLog log = new AuditLog(tempDir().resolve("audit.log"), KEYS.getPrivate(), 1000, 150, got::add)) {
+                Thread.sleep(250);
+                T.eq(0, got.size());
+                // The limit has already passed, so the first record is attested at once ...
+                log.append("{\"n\":0}", false);
+                log.append("{\"n\":1}", false);
+                long deadline = System.currentTimeMillis() + 2000;
+                while (got.size() < 2 && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(5);
+                }
+                // ... and the second one only when the limit has passed again.
+                T.eq(List.of(0L, 1L), got.stream().map(Checkpoint::idx).toList());
+                T.check(got.get(1).ts() - got.get(0).ts() >= 100, "second checkpoint came too early");
+                Thread.sleep(400);
+            }
+            T.eq(2, got.size());
+        });
+
+        t.test("a sink that throws does not stop the writer", () -> {
+            PrintStream realErr = System.err;
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            Path file = tempDir().resolve("audit.log");
+            try (AuditLog log = new AuditLog(file, KEYS.getPrivate(), 1, NEVER, c -> {
+                throw new IllegalStateException("witness is down");
+            })) {
+                for (int i = 0; i < 5; i++) {
+                    T.eq((long) i, log.append("{\"n\":" + i + "}", false));
+                }
+            } finally {
+                System.setErr(realErr);
+            }
+            T.check(captured.toString(StandardCharsets.UTF_8).contains("witness is down"), "sink failure not logged");
+            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken");
+        });
+
+        t.test("records with '|' and non-ASCII text verify; bad input and use after close are refused", () -> {
+            Path file = tempDir().resolve("audit.log");
+            AuditLog log = new AuditLog(file, KEYS.getPrivate(), 50, NEVER, c -> { });
+            String rec = "{\"device\":\"ışık|7\",\"note\":\"a|b||c\"}";
+            T.eq(0L, log.append(rec, true));
+            T.throwsEx(IllegalArgumentException.class, () -> log.append("{\"a\":1}\n{\"b\":2}", false));
+            T.throwsEx(IllegalArgumentException.class, () -> log.append(null, false));
+            log.close();
+            log.close();
+            T.throwsEx(IllegalStateException.class, () -> log.append("{}", false));
+            String line = Files.readAllLines(file).get(0);
+            T.check(line.startsWith("0|") && line.contains("|" + AuditLog.GENESIS + "|" + rec + "|"), line);
+            T.check(AuditVerifier.verify(file, null, KEYS.getPublic()).ok(), "chain broken");
+        });
+
+        t.test("Checkpoint JSON round trip, tamper checks and witness file", () -> {
+            Checkpoint c = Checkpoint.create(49, "ab".repeat(32), 1234L, KEYS.getPrivate());
+            T.check(c.verify(KEYS.getPublic()), "fresh checkpoint must verify");
+            T.eq(c, Checkpoint.fromJson(c.toJson()));
+            T.check(!c.toJson().contains("\n"), "checkpoint JSON must be one line");
+            T.check(!new Checkpoint(50, c.headHash(), c.ts(), c.sig()).verify(KEYS.getPublic()), "idx is signed");
+            T.check(!new Checkpoint(49, "cd".repeat(32), c.ts(), c.sig()).verify(KEYS.getPublic()), "hash is signed");
+            T.check(!new Checkpoint(49, c.headHash(), 1235L, c.sig()).verify(KEYS.getPublic()), "ts is signed");
+            T.check(!new Checkpoint(49, c.headHash(), c.ts(), "not base64!").verify(KEYS.getPublic()), "garbage sig");
+            T.check(!c.verify(Crypto.newEd25519().getPublic()), "wrong key");
+            // The witness service may add its countersignature as an extra field.
+            T.eq(c, Checkpoint.fromJson(c.toJson().replace("{", "{\"witnessSig\":\"x\",")));
+            T.throwsEx(JsonException.class, () -> Checkpoint.fromJson("{\"idx\":1}"));
+
+            Path witness = tempDir().resolve("w");
+            T.eq(List.of(), Checkpoint.readAll(witness));
+            c.appendTo(witness);
+            Checkpoint d = Checkpoint.create(99, "ef".repeat(32), 5678L, KEYS.getPrivate());
+            d.appendTo(witness);
+            T.eq(List.of(c, d), Checkpoint.readAll(witness));
+            T.eq(2, Files.readAllLines(witness.resolve(Checkpoint.FILE)).size());
+        });
+
+        t.test("verifier command line returns 0 for a good log and 1 otherwise", () -> {
+            Path keys = tempDir();
+            Crypto.saveKeyPair(keys, "audit", KEYS);
+            String pub = keys.resolve("audit.pub").toString();
+            PrintStream quiet = new PrintStream(new ByteArrayOutputStream());
+            T.eq(0, AuditVerifier.run(new String[] {base.log.toString(), base.witness.toString(), pub}, quiet));
+            Fixture cut = tampered(base, l -> l.subList(0, 60));
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            T.eq(1, AuditVerifier.run(new String[] {cut.log.toString(), cut.witness.toString(), pub},
+                    new PrintStream(text)));
+            T.check(text.toString().contains("60"), text.toString());
+            T.eq(1, AuditVerifier.run(new String[] {base.log.toString()}, quiet));
+            T.eq(1, AuditVerifier.run(new String[] {"/nonexistent/audit.log", base.witness.toString(), pub}, quiet));
+        });
+    }
+}

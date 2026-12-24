@@ -1,0 +1,174 @@
+package tr.smartcity.audit;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.function.BiFunction;
+
+import tr.smartcity.common.Crypto;
+
+/**
+ * Offline check of an audit log. It recomputes the hash chain (index
+ * continuity, link to the previous hash, record hash) and compares the log
+ * with the checkpoints held by the witness: each must carry a valid city
+ * signature and name the hash the log really has at that index. A chain that
+ * is consistent but was rewritten, or cut below a witnessed index, fails here.
+ * Records newer than the last witnessed checkpoint are protected by the chain
+ * only (a stated limitation of the design).
+ */
+public final class AuditVerifier {
+    /** Outcome of a verification; {@code firstBadIdx} is -1 when the log is good or no index applies. */
+    public record Result(boolean ok, long firstBadIdx, String detail) {
+    }
+
+    /** What a chain scan found: the result, the number of good records and the hash of the last one. */
+    record Chain(Result result, long count, String head) {
+    }
+
+    private AuditVerifier() {
+    }
+
+    /**
+     * Verifies the log against the witness directory (which may be null or
+     * empty: then only the chain is checked). Never throws for bad input.
+     */
+    public static Result verify(Path log, Path witnessDir, PublicKey auditKey) {
+        TreeMap<Long, List<Checkpoint>> witnessed = new TreeMap<>();
+        int total = 0;
+        try {
+            for (Checkpoint c : Checkpoint.readAll(witnessDir)) {
+                witnessed.computeIfAbsent(c.idx(), k -> new ArrayList<>()).add(c);
+                total++;
+            }
+        } catch (RuntimeException e) {
+            return new Result(false, -1, "cannot read witness checkpoints: " + e.getMessage());
+        }
+        if (!Files.isRegularFile(log)) {
+            return new Result(false, 0, "log file is missing: " + log);
+        }
+        Chain chain = scan(log, (idx, hash) -> {
+            for (Checkpoint c : witnessed.getOrDefault(idx, List.of())) {
+                if (!c.verify(auditKey)) {
+                    return "checkpoint " + idx + " has an invalid signature";
+                }
+                if (!c.headHash().equals(hash)) {
+                    return "log differs from witnessed checkpoint " + idx + ": witness has " + c.headHash()
+                            + ", log has " + hash;
+                }
+            }
+            return null;
+        });
+        if (!chain.result.ok) {
+            return chain.result;
+        }
+        // Checkpoints for indices the log no longer has: genuine ones prove truncation.
+        Result beyond = null;
+        for (List<Checkpoint> list : witnessed.tailMap(chain.count).values()) {
+            for (Checkpoint c : list) {
+                if (c.verify(auditKey)) {
+                    return new Result(false, chain.count, "log truncated: it ends at index " + (chain.count - 1)
+                            + " but the witness holds a checkpoint for index " + c.idx());
+                }
+                if (beyond == null) {
+                    beyond = new Result(false, c.idx(), "checkpoint " + c.idx() + " has an invalid signature");
+                }
+            }
+        }
+        return beyond != null ? beyond
+                : new Result(true, -1, chain.count + " records, " + total + " checkpoints verified");
+    }
+
+    /**
+     * Walks the log once and checks every line; {@code extra} can add a check
+     * per good record (index, hash) by returning a problem text or null.
+     * The file is read as ISO-8859-1 so that each char is exactly one byte on
+     * disk: hashes are then computed over the stored bytes, and a damaged
+     * byte is reported at its own record instead of as a decoding error.
+     */
+    static Chain scan(Path log, BiFunction<Long, String, String> extra) {
+        long idx = 0;
+        String prev = AuditLog.GENESIS;
+        try (BufferedReader in = Files.newBufferedReader(log, StandardCharsets.ISO_8859_1)) {
+            for (String line = in.readLine(); line != null; line = in.readLine(), idx++) {
+                String problem = checkLine(line, idx, prev);
+                String hash = line.substring(line.lastIndexOf('|') + 1);
+                if (problem == null) {
+                    problem = extra.apply(idx, hash);
+                }
+                if (problem != null) {
+                    return new Chain(new Result(false, idx, problem), idx, prev);
+                }
+                prev = hash;
+            }
+            if (idx > 0 && !endsWithNewline(log)) {
+                return new Chain(new Result(false, idx - 1, "last record is not terminated (torn write)"), idx - 1, prev);
+            }
+        } catch (IOException e) {
+            return new Chain(new Result(false, idx, "cannot read log: " + e), idx, prev);
+        }
+        return new Chain(new Result(true, -1, idx + " records"), idx, prev);
+    }
+
+    /** Checks one line {@code idx|ts|prevHash|recordJson|hash}; the JSON may itself contain '|'. */
+    private static String checkLine(String line, long idx, String prev) {
+        int a = line.indexOf('|');
+        int b = line.indexOf('|', a + 1);
+        int c = line.indexOf('|', b + 1);
+        int d = line.lastIndexOf('|');
+        if (a < 0 || b < 0 || c < 0 || d <= c) {
+            return "malformed record line";
+        }
+        byte[] body = line.substring(0, d).getBytes(StandardCharsets.ISO_8859_1);
+        if (!Crypto.hex(Crypto.sha256(body)).equals(line.substring(d + 1))) {
+            return "record hash does not match its content";
+        }
+        try {
+            long found = Long.parseLong(line.substring(0, a));
+            Long.parseLong(line.substring(a + 1, b));
+            if (found != idx) {
+                return "index out of sequence: expected " + idx + ", found " + found;
+            }
+        } catch (NumberFormatException e) {
+            return "malformed index or timestamp";
+        }
+        return line.substring(b + 1, c).equals(prev) ? null : "prevHash does not link to record " + (idx - 1);
+    }
+
+    private static boolean endsWithNewline(Path log) throws IOException {
+        try (FileChannel ch = FileChannel.open(log, StandardOpenOption.READ)) {
+            ByteBuffer last = ByteBuffer.allocate(1);
+            return ch.read(last, ch.size() - 1) == 1 && last.get(0) == '\n';
+        }
+    }
+
+    /** Runs the command line and returns the exit code: 0 if the log verifies, 1 otherwise. */
+    static int run(String[] args, PrintStream out) {
+        if (args.length != 3) {
+            out.println("usage: AuditVerifier <audit.log> <witnessDir> <auditPublicKeyFile>");
+            return 1;
+        }
+        Result r;
+        try {
+            r = verify(Path.of(args[0]), Path.of(args[1]), Crypto.loadPublic(Path.of(args[2])));
+        } catch (RuntimeException e) {
+            r = new Result(false, -1, e.getMessage());
+        }
+        out.println(r.ok ? "AUDIT OK: " + r.detail : "AUDIT FAILED at index " + r.firstBadIdx + ": " + r.detail);
+        return r.ok ? 0 : 1;
+    }
+
+    /** Command line: {@code AuditVerifier <audit.log> <witnessDir> <auditPublicKeyFile>}; exits 0 or 1. */
+    public static void main(String[] args) {
+        System.exit(run(args, System.out));
+    }
+}
