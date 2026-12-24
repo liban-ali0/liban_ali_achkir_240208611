@@ -104,22 +104,53 @@ need_tools() {
 
 # ---- Files that a service user can write --------------------------------
 # After "sandbox-run.sh prepare" every run/<service> directory belongs to an
-# unprivileged service user. A root script that opens a path in there must
-# assume that the service put it there: it could be a symbolic link to any
-# file root can read, and its content is whatever the service chose. So such
-# a file is (1) refused if it is a link or not a regular file, (2) opened
-# with the identity of its owner, never as root, and (3) parsed strictly
-# before any use; it is never evaluated by a shell.
+# unprivileged service user. A root script that needs a file from there must
+# assume that the service arranged what it finds: a symbolic link (the file,
+# or a directory on the way) to something only root may read, a file owned
+# by somebody else, or content chosen by the service. Therefore:
+#   (1) the file's directory must be a real directory whose resolved path is
+#       exactly the expected one below the project (no link on the way);
+#   (2) the file must be a regular file, not a link, owned by the ONE
+#       identity that is expected to write it (named by the caller, never
+#       taken from the file); a file of root or of anyone else is refused;
+#   (3) it is opened with that identity, never as root, so that even a path
+#       swapped after the checks yields nothing that identity could not read;
+#   (4) its content is parsed strictly and never evaluated by a shell.
+# No root process (and no Java program run as root) opens such a path.
 
-# cat_as_owner <file>: prints the file, read as the user who owns it.
-cat_as_owner() {
-  local f=$1 uid gid
+# cat_as <identity> <file below run/>: prints the file, read as <identity>.
+# <identity> is a service user name (sc-banking ...) or "root" for the
+# directories only root writes after prepare (run/pub, run/ca).
+# Before "prepare" (dev profile, rootless rehearsal) the whole of run/ still
+# belongs to the user who provisioned it; then that user is the identity,
+# provided the directory itself is theirs as well.
+cat_as() {
+  local who=$1 f=$2 dir want real uid gid owner dir_owner run_uid
+  case "$f" in "$SC_PROJECT"/run/*) ;; *) die "cat_as: $f is not below $SC_PROJECT/run";; esac
+  dir=$(dirname -- "$f")
+  [ -d "$dir" ] && [ ! -L "$dir" ] || die "refusing $f: its directory is missing or is a symbolic link"
+  want=$(realpath -e -- "$SC_PROJECT")${dir#"$SC_PROJECT"}
+  real=$(realpath -e -- "$dir")
+  [ "$real" = "$want" ] || die "refusing $f: its directory resolves to $real, expected $want"
   [ ! -L "$f" ] || die "refusing $f: it is a symbolic link"
   [ -f "$f" ] || die "refusing $f: not a regular file"
-  uid=$(stat -c %u -- "$f"); gid=$(stat -c %g -- "$f")
+  run_uid=$(stat -c %u -- "$SC_PROJECT/run")
+  if [ "$who" = root ]; then uid=0
+  elif uid=$(id -u "$who" 2>/dev/null); then :
+  else uid=$run_uid          # the service users do not exist yet: nothing is prepared
+  fi
+  owner=$(stat -c %u -- "$f"); dir_owner=$(stat -c %u -- "$dir")
+  if [ "$owner" != "$uid" ] || [ "$dir_owner" != "$uid" ]; then
+    if [ "$owner" = "$run_uid" ] && [ "$dir_owner" = "$run_uid" ]; then
+      uid=$run_uid           # unprepared tree, owned throughout by the provisioning user
+    else
+      die "refusing $f: file owned by uid $owner in a directory of uid $dir_owner, expected $who (uid $uid) for both"
+    fi
+  fi
   if [ "$uid" = "$(id -u)" ]; then
     cat -- "$f"
   else
+    gid=$(id -g "$uid" 2>/dev/null) || die "no group for uid $uid"
     setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --bounding-set=-all -- cat -- "$f"
   fi
 }
@@ -128,13 +159,13 @@ cat_as_owner() {
 # a lower-case name, one space, a password of letters, digits, _ and -.
 SC_CRED_LINE='^[a-z0-9]+ [A-Za-z0-9_-]+$'
 
-# credential_lines <file>: prints the file if EVERY line has that shape, dies otherwise.
+# credential_lines <identity> <file>: prints the file if EVERY line has that shape, dies otherwise.
 credential_lines() {
   local text bad
-  text=$(cat_as_owner "$1") || exit 1
-  [ -n "$text" ] || die "$1 is empty"
+  text=$(cat_as "$1" "$2") || exit 1
+  [ -n "$text" ] || die "$2 is empty"
   bad=$(grep -cvE "$SC_CRED_LINE" <<< "$text" || true)
-  [ "$bad" = 0 ] || die "$1 has $bad line(s) that are not 'name password' in the expected alphabet: refusing to use it"
+  [ "$bad" = 0 ] || die "$2 has $bad line(s) that are not 'name password' in the expected alphabet: refusing to use it"
   printf '%s\n' "$text"
 }
 

@@ -432,7 +432,7 @@ case "$ACTION" in
     # in as an officer, so it needs an officer's credentials: the first line
     # of run/emergency/seed-officers.txt, which only sc-emergency can read.
     # The line is read with sc-emergency's identity (the file is refused if
-    # it is a symbolic link), checked for its shape, written to a root-only
+    # it, or its directory, is a link, or if anyone else owns it), checked for its shape, written to a root-only
     # file on /run and handed to the unit as a systemd credential
     # (LoadCredential=). The probe reads it from $CREDENTIALS_DIRECTORY, a
     # directory only the unit's user can read. The password is therefore in
@@ -463,7 +463,7 @@ case "$ACTION" in
       require_router_rules
       seed=$RUN_DIR/emergency/seed-officers.txt
       [ -e "$seed" ] || [ -L "$seed" ] || die "no $seed: start the emergency service once (it writes the file at its first start)"
-      line=$(credential_lines "$seed" | head -n 1) || exit 1
+      line=$(credential_lines sc-emergency "$seed" | head -n 1) || exit 1
       [[ "$line" =~ $SC_CRED_LINE ]] || die "$seed: no usable 'user password' line"
       [ -d "$SC_STATE_DIR" ] && [ ! -L "$SC_STATE_DIR" ] || die "$SC_STATE_DIR missing: run network/netns-up.sh"
       trap 'rm -f "$cred"' EXIT

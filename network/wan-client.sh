@@ -91,6 +91,10 @@ case "$ACTION" in
     run as_caller rm -f "$D/ca.pem" "$D/banking/trust.p12" "$D/banking/tls.pass" "$D/banking/seed-users.txt"
     printf '+ keytool -exportcert -rfc -alias ca -keystore run/ca/ca.p12 ...  >  %s (as the caller)\n' "$D/ca.pem"
     if [ "$DRY_RUN" = 0 ]; then
+      # run/ca is written by Provision only and belongs to root after prepare (before
+      # that, to the user who provisioned): cat_as refuses anything else, so keytool,
+      # the one tool run as root here, is given no path a service could have arranged.
+      cat_as root "$CA_DIR/ca.p12" >/dev/null && cat_as root "$CA_DIR/ca.pass" >/dev/null || exit 1
       keytool -exportcert -rfc -alias ca -keystore "$CA_DIR/ca.p12" -storetype PKCS12 \
         -storepass:file "$CA_DIR/ca.pass" | write_as_caller 644 "$D/ca.pem"
       grep -q 'BEGIN CERTIFICATE' "$D/ca.pem" || die "could not export the CA certificate from $CA_DIR/ca.p12"
@@ -102,14 +106,14 @@ case "$ACTION" in
     if [ "$DRY_RUN" = 0 ]; then
       for f in "$P"/run/pub/*.pub; do
         case "$(basename "$f")" in *[!A-Za-z0-9._-]*) die "unexpected file name in run/pub: $f";; esac
-        cat_as_owner "$f" | write_as_caller 644 "$D/pub/$(basename "$f")"
+        cat_as root "$f" | write_as_caller 644 "$D/pub/$(basename "$f")"
       done
     fi
     SEED=$P/run/banking/seed-users.txt
     printf '+ copy %s, read as its owner and checked line by line -> %s (as the caller)\n' "$SEED" "$D/banking/seed-users.txt"
     if [ "$DRY_RUN" = 0 ]; then
       if [ -e "$SEED" ] || [ -L "$SEED" ]; then
-        credential_lines "$SEED" | write_as_caller 600 "$D/banking/seed-users.txt"
+        credential_lines sc-banking "$SEED" | write_as_caller 600 "$D/banking/seed-users.txt"
         [ -s "$D/banking/seed-users.txt" ] || die "the users file was refused (see the message above)"
       else
         note "no run/banking/seed-users.txt yet: start banking once, then run setup again"

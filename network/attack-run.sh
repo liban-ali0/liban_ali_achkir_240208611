@@ -17,25 +17,29 @@
 #                                                                 command-injection-target oversize-body
 # sandbox    in the crypto sandbox (sc-sandbox, user sc-crypto,   crypto-to-city
 #            run/crypto): the provider's code broke out
-# sandbox+   in sc-sandbox as root with every capability but     crypto-forged-metrics
-#            "read any file" removed. The attack uses only
-#            run/crypto; reading run/monitor/metrics.csv to see
-#            the rejection is the auditor's part and needs it
+# sandbox+   in sc-sandbox as the user who called sudo, on copies  crypto-forged-metrics
+#            of run/crypto/metrics.key (the attacker's material)
+#            and of run/monitor/metrics.csv (the auditor's view of
+#            the rejection, kept fresh while the case runs)
 # auditor    on the host as the user who called sudo, on copies   audit-tamper
-#            of the audit log, the witness directory and the
-#            public keys. Root makes the copies, reading each
-#            file with the identity of its owner
+#            of the audit log, the witness's checkpoints.log and
+#            the public keys
 #
-# Files in run/<service> are written by service users. Root refuses them
-# when they are symbolic links and does not open them itself (lib.sh).
+# No program is run as root against files a service user can write. Root only
+# makes the copies, and reads each source with the one identity expected to
+# own it (lib.sh, cat_as): the directory must be the real one, the file a
+# regular file of that identity; links, and files of root or of anyone else,
+# are refused. The copies lie in evidence/phase6/raw/, owned by the caller.
 #
 # Each case prints BLOCKED or NOT BLOCKED with the server's reply and, where
 # the city audited the rejection, the audit index. Exit status 1 if any case
 # was not blocked. Capture alongside (network/capture.sh) for the pcap.
 #
 # SC_PLAIN=1 runs the dmz and sandbox cases with "ip netns exec" as the
-# calling user instead of inside the systemd sandbox (used by the rootless
-# rehearsal, where there is no systemd and one user owns every file).
+# calling user instead of inside the systemd sandbox. It exists for the
+# rootless rehearsal, where there is no systemd and one user owns every
+# file, and is refused once run/ has been handed to the service users,
+# because it would then run a program as root on their files.
 set -uo pipefail
 # shellcheck source=network/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -70,10 +74,13 @@ if [ "$WHAT" = list ]; then
 fi
 if [ "$WHAT" != all ] && [ -z "${POSITION[$WHAT]:-}" ]; then echo "Unknown case: $WHAT (try: $0 list)" >&2; exit 2; fi
 need_root
-need_tools ip java
+need_tools ip java setpriv realpath stat
 
 P=$SC_PROJECT
 PLAIN=${SC_PLAIN:-0}
+if [ "$PLAIN" = 1 ] && [ "$(stat -c %u "$P/run/banking" 2>/dev/null)" != "$(stat -c %u "$P/run" 2>/dev/null)" ]; then
+  die "SC_PLAIN=1 is for an unprepared run/ only (run/banking belongs to a service user here)"
+fi
 if [ "$PROFILE" = baseline ]; then CONF=config/netns-baseline.properties; else CONF=config/netns.properties; fi
 H2=$(cd "$P" && find lib -maxdepth 1 -name 'h2-*.jar' 2>/dev/null | sort | head -n 1)
 JAVA_BIN=${JAVA:-$(command -v java || echo java)}
@@ -84,33 +91,63 @@ if [ "$DRY_RUN" = 0 ]; then
   [ -f "$SC_CLIENT_DIR/client.properties" ] || die "no $SC_CLIENT_DIR/client.properties: run sudo network/wan-client.sh setup $PROFILE first"
 fi
 
-# Copies what the audit-tamper case reads into a directory of the calling
-# user: each source is refused if it is a link and read as its owner.
+# ---- copies for the two cases that need files of more than one service ----
 AUDIT_DIR=$SC_PROJECT/evidence/phase6/raw/auditor
+VIEW_DIR=$SC_PROJECT/evidence/phase6/raw/sandbox-view
+REFRESH_PID=
+
+# put <file>: standard input to a new file, written as the calling user.
+put() { as_caller sh -c 'umask 077; cat > "$1.part" && mv "$1.part" "$1"' sh "$1"; }
+# copy_as <identity> <source below run/> <destination>; the subshell keeps a refusal from ending this script.
+copy_as() { ( cat_as "$1" "$SC_PROJECT/$2" ) | put "$3" && [ -s "$3" ]; }
+
+fresh_dir() {
+  [ ! -L "$SC_PROJECT/evidence" ] && [ ! -L "$SC_PROJECT/evidence/phase6" ] && [ ! -L "$SC_PROJECT/evidence/phase6/raw" ] || return 1
+  as_caller rm -rf "$1" && as_caller mkdir -p "$@"
+}
+
+# What audit-tamper reads: the city's log, the witness's store, the public keys.
 auditor_copy() {
   local f
-  as_caller rm -rf "$AUDIT_DIR"
-  as_caller mkdir -p "$AUDIT_DIR/city" "$AUDIT_DIR/monitor/witness" "$AUDIT_DIR/pub" || return 1
-  put() { as_caller sh -c 'umask 077; cat > "$1"' sh "$1"; }
-  ( cat_as_owner run/city/audit.log ) | put "$AUDIT_DIR/city/audit.log" || return 1
-  for f in run/monitor/witness/*; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    case "$(basename "$f")" in *[!A-Za-z0-9._-]*) continue;; esac
-    ( cat_as_owner "$f" ) | put "$AUDIT_DIR/monitor/witness/$(basename "$f")" || return 1
+  fresh_dir "$AUDIT_DIR" "$AUDIT_DIR/city" "$AUDIT_DIR/monitor/witness" "$AUDIT_DIR/pub" || return 1
+  copy_as sc-city run/city/audit.log "$AUDIT_DIR/city/audit.log" || return 1
+  # Exactly the files the witness is known to write, by name: no directory listing is trusted.
+  copy_as sc-monitor run/monitor/witness/checkpoints.log "$AUDIT_DIR/monitor/witness/checkpoints.log" || return 1
+  if [ -e "$SC_PROJECT/run/monitor/witness/conflicts.log" ] || [ -L "$SC_PROJECT/run/monitor/witness/conflicts.log" ]; then
+    copy_as sc-monitor run/monitor/witness/conflicts.log "$AUDIT_DIR/monitor/witness/conflicts.log" || return 1
+  fi
+  for f in authority city-audit city-receipt; do
+    copy_as root "run/pub/$f.pub" "$AUDIT_DIR/pub/$f.pub" || return 1
   done
-  for f in run/pub/*.pub; do ( cat_as_owner "$f" ) | put "$AUDIT_DIR/pub/$(basename "$f")" || return 1; done
   sed -e '/^#/d' -e "s|^runDir=.*|runDir=$AUDIT_DIR|" "$CONF" | put "$AUDIT_DIR/auditor.properties"
-  [ -s "$AUDIT_DIR/city/audit.log" ]
 }
+
+# What crypto-forged-metrics reads: the sandbox's own metrics key, and the
+# monitor's one-second log, which must stay current while the case waits for
+# the rejected count to rise. A background loop re-copies it, each time under
+# the monitor's identity and each time through the same checks.
+sandbox_view_copy() {
+  fresh_dir "$VIEW_DIR" "$VIEW_DIR/crypto" "$VIEW_DIR/monitor" || return 1
+  copy_as sc-crypto run/crypto/metrics.key "$VIEW_DIR/crypto/metrics.key" || return 1
+  copy_as sc-monitor run/monitor/metrics.csv "$VIEW_DIR/monitor/metrics.csv" || return 1
+  sed -e '/^#/d' -e "s|^runDir=.*|runDir=$VIEW_DIR|" "$CONF" | put "$VIEW_DIR/sandbox.properties" || return 1
+  ( while sleep 0.3; do copy_as sc-monitor run/monitor/metrics.csv "$VIEW_DIR/monitor/metrics.csv" 2>/dev/null || true; done ) &
+  REFRESH_PID=$!
+}
+stop_refresh() { if [ -n "$REFRESH_PID" ]; then kill "$REFRESH_PID" 2>/dev/null; wait "$REFRESH_PID" 2>/dev/null; REFRESH_PID=; fi; }
+trap stop_refresh EXIT
+
+# Prefix that runs a command as the calling user (nothing when there is no sudo caller).
+CALLER=()
+if [ -n "${SUDO_UID:-}" ]; then
+  CALLER=(setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$SUDO_UID}" --init-groups --inh-caps=-all --bounding-set=-all --)
+fi
 
 run_case() {
   local c=$1 pos=${POSITION[$1]} cmd
   case "$pos" in
     wan)
-      cmd=("${JCMD[@]}" --config "$SC_CLIENT_DIR/client.properties" "$c")
-      if [ -n "${SUDO_UID:-}" ]; then
-        cmd=(setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$SUDO_UID}" --init-groups --inh-caps=-all --bounding-set=-all -- "${cmd[@]}")
-      fi ;;
+      cmd=("${CALLER[@]}" "${JCMD[@]}" --config "$SC_CLIENT_DIR/client.properties" "$c") ;;
     dmz)
       if [ "$PLAIN" = 1 ]; then cmd=(ip netns exec sc-dmz "${JCMD[@]}" --config "$CONF" "$c")
       else cmd=("$SC_NET_DIR/sandbox-run.sh" exec banking "$PROFILE" -- "${JCMD[@]}" --config "$CONF" "$c"); fi ;;
@@ -118,31 +155,17 @@ run_case() {
       if [ "$PLAIN" = 1 ]; then cmd=(ip netns exec sc-sandbox "${JCMD[@]}" --config "$CONF" "$c")
       else cmd=("$SC_NET_DIR/sandbox-run.sh" exec crypto "$PROFILE" -- "${JCMD[@]}" --config "$CONF" "$c"); fi ;;
     sandbox+)
-      if [ "$PLAIN" = 1 ]; then cmd=(ip netns exec sc-sandbox "${JCMD[@]}" --config "$CONF" "$c")
-      else
-        if [ "$DRY_RUN" = 0 ]; then
-          for f in run/crypto/metrics.key run/crypto/tls.p12 run/crypto/tls.pass run/crypto/trust.p12 run/monitor/metrics.csv; do
-            [ ! -L "$f" ] || { echo "NO RESULT    $c"; echo "    refusing $f: it is a symbolic link"; FAILED+=("$c"); return 0; }
-          done
-        fi
-        # Still uid 0, but the only capability left is CAP_DAC_READ_SEARCH and none can be regained.
-        cmd=(ip netns exec sc-sandbox setpriv "--bounding-set=-all,+dac_read_search" --inh-caps=-all --no-new-privs --
-             "${JCMD[@]}" --config "$CONF" "$c")
-      fi ;;
+      if [ "$DRY_RUN" = 0 ]; then sandbox_view_copy || { stop_refresh; echo "NO RESULT    $c (a source file was refused, see above)"; FAILED+=("$c"); return 0; }; fi
+      cmd=(ip netns exec sc-sandbox "${CALLER[@]}" "${JCMD[@]}" --config "$VIEW_DIR/sandbox.properties" "$c") ;;
     auditor)
-      if [ "$PLAIN" = 1 ]; then cmd=("${JCMD[@]}" --config "$CONF" "$c")
-      else
-        if [ "$DRY_RUN" = 0 ]; then auditor_copy || { echo "NO RESULT    $c"; FAILED+=("$c"); return 0; }; fi
-        cmd=("${JCMD[@]}" --config "$AUDIT_DIR/auditor.properties" "$c")
-        if [ -n "${SUDO_UID:-}" ]; then
-          cmd=(setpriv --reuid="$SUDO_UID" --regid="${SUDO_GID:-$SUDO_UID}" --init-groups --inh-caps=-all --bounding-set=-all -- "${cmd[@]}")
-        fi
-      fi ;;
+      if [ "$DRY_RUN" = 0 ]; then auditor_copy || { echo "NO RESULT    $c (a source file was refused, see above)"; FAILED+=("$c"); return 0; }; fi
+      cmd=("${CALLER[@]}" "${JCMD[@]}" --config "$AUDIT_DIR/auditor.properties" "$c") ;;
   esac
   printf '# %-26s position %-9s cmd:' "$c" "$pos"; printf ' %q' "${cmd[@]}" | sed "s|$P/||g"; printf '\n'
   [ "$DRY_RUN" = 1 ] && return 0
   local out
   out=$("${cmd[@]}" 2>&1)
+  stop_refresh
   # The case's own report line; anything else (a stack trace, a refusal to start) is shown in full.
   if grep -qE '^(BLOCKED|NOT BLOCKED) ' <<< "$out"; then
     grep -E '^(BLOCKED|NOT BLOCKED) ' <<< "$out"
