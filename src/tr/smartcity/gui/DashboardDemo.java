@@ -283,8 +283,8 @@ public final class DashboardDemo {
         }
 
         private void alert(String proc, String name, String detail, boolean trusted) {
-            alerts.addLast(new Alert(now - rnd.nextInt(400), proc, name, detail, trusted));
-            if (alerts.size() > MetricCollector.MAX_ALERTS) {
+            alerts.addLast(new Alert(now - rnd.nextInt(400), proc, name, detail, trusted, false));
+            if (alerts.size() > MetricCollector.MAX_ALERTS_PER_PROC) {
                 alerts.removeFirst();
             }
         }
