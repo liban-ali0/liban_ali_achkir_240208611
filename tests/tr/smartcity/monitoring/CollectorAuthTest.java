@@ -1,0 +1,374 @@
+package tr.smartcity.monitoring;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+import tr.smartcity.testkit.Suite;
+import tr.smartcity.testkit.T;
+
+/**
+ * Tests the authenticated metrics path over loopback UDP: what the collector
+ * accepts, every reason it drops a datagram, and that an emitter never slows
+ * or breaks its service when the monitor is away.
+ */
+public final class CollectorAuthTest implements Suite {
+    private static final byte[] CITY_KEY = "city-metrics-key-0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] BANK_KEY = "bank-metrics-key-0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] CRYPTO_KEY = "cryp-metrics-key-0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+    private static final InetAddress LO = InetAddress.getLoopbackAddress();
+
+    private InetAddress lo2;
+
+    @Override
+    public void run(T t) throws Exception {
+        lo2 = InetAddress.getByAddress(new byte[] {127, 0, 0, 2});
+
+        t.test("valid datagrams are counted and shown per process", () -> {
+            MetricCollector c = started();
+            MetricEmitter e = new MetricEmitter("city", CITY_KEY, new InetSocketAddress(LO, c.port()));
+            try {
+                for (int i = 0; i < 3; i++) {
+                    e.count("cmd.ok");
+                }
+                e.count("cmd.bytes", 500);
+                e.gauge("queue.depth", 7);
+                for (long v = 1; v <= 100; v++) {
+                    e.timing("cmd.latency", v * 100);
+                }
+                e.alert("alert.replay", "nonce seen twice");
+                e.flush();
+                await(() -> c.current().accepted() >= 5);
+                MetricCollector.Snapshot s = c.current();
+                MetricCollector.ProcView city = s.proc("city");
+                T.eq(3L, city.counters().get("cmd.ok"));
+                T.eq(500L, city.counters().get("cmd.bytes"));
+                T.eq(7L, city.gauges().get("queue.depth"));
+                MetricCollector.Timing lat = city.timings().get("cmd.latency");
+                T.eq(100L, lat.count());
+                T.check(Math.abs(lat.p50() - 5000) <= 300 && Math.abs(lat.p95() - 9500) <= 500
+                        && lat.p99() >= lat.p95(), "percentiles travel: " + lat);
+                T.check(city.trusted() && city.lastSeen() > 0, "city is trusted and has been seen");
+                T.eq(0L, s.proc("banking").lastSeen());
+                T.eq(1, s.alerts().size());
+                T.eq("nonce seen twice", s.alerts().get(0).detail());
+                T.check(s.alerts().get(0).trusted(), "alert from a trusted process");
+                T.eq(0L, s.rejectedTotal());
+                T.eq(0L, e.dropped());
+            } finally {
+                e.close();
+                c.stop();
+            }
+        });
+        t.test("the periodic sender delivers without an explicit flush", () -> {
+            MetricCollector c = started();
+            MetricEmitter e = new MetricEmitter("banking", BANK_KEY, new InetSocketAddress(LO, c.port()), LO);
+            try {
+                e.count("pay.ok");
+                await(() -> c.current().accepted() >= 1);
+                T.eq(1L, c.current().proc("banking").counters().get("pay.ok"));
+            } finally {
+                e.close();
+                c.stop();
+            }
+        });
+        t.test("forged or tampered MAC is dropped", () -> {
+            MetricCollector c = started();
+            try (DatagramSocket s = new DatagramSocket(new InetSocketAddress(LO, 0))) {
+                long now = System.currentTimeMillis();
+                send(s, c, MetricEmitter.encode("city", BANK_KEY, "COUNT", "cmd.ok", 999L, null, now, 1));
+                String good = new String(MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 5L, null, now, 2),
+                        StandardCharsets.UTF_8);
+                send(s, c, good.replace("\"value\":5", "\"value\":5000").getBytes(StandardCharsets.UTF_8));
+                send(s, c, good.replaceAll("\"mac\":\"[^\"]*\"", "\"mac\":\"@@not base64@@\"")
+                        .getBytes(StandardCharsets.UTF_8));
+                await(() -> c.current().rejectedTotal() >= 3);
+                MetricCollector.Snapshot snap = c.current();
+                T.eq(3L, snap.rejected().get("mac"));
+                T.eq(0L, snap.accepted());
+                T.check(snap.proc("city").counters().isEmpty(), "nothing stored");
+                T.eq(3L, snap.proc("monitor").counters().get("monitor.rejected"));
+                T.eq(3L, snap.proc("monitor").counters().get("monitor.rejected.mac"));
+            } finally {
+                c.stop();
+            }
+        });
+        t.test("replayed or older counter is dropped", () -> {
+            MetricCollector c = started();
+            try (DatagramSocket s = new DatagramSocket(new InetSocketAddress(LO, 0))) {
+                long now = System.currentTimeMillis();
+                byte[] d10 = MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 5L, null, now, 10);
+                send(s, c, d10);
+                send(s, c, d10);
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 77L, null, now, 9));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 6L, null, now, 11));
+                // counters are per process: banking may start from 1
+                send(s, c, MetricEmitter.encode("banking", BANK_KEY, "COUNT", "pay.ok", 1L, null, now, 1));
+                await(() -> c.current().accepted() + c.current().rejectedTotal() >= 5);
+                MetricCollector.Snapshot snap = c.current();
+                T.eq(2L, snap.rejected().get("replay"));
+                T.eq(3L, snap.accepted());
+                T.eq(6L, snap.proc("city").counters().get("cmd.ok"));
+            } finally {
+                c.stop();
+            }
+        });
+        t.test("crypto claiming to be city is dropped (source address is bound to the process)", () -> {
+            MetricCollector c = started();
+            try (DatagramSocket fromCrypto = new DatagramSocket(new InetSocketAddress(lo2, 0))) {
+                long now = System.currentTimeMillis();
+                send(fromCrypto, c, MetricEmitter.encode("city", CRYPTO_KEY, "COUNT", "cmd.ok", 1L, null, now, 1));
+                // even with a stolen city key the wrong address gives it away
+                send(fromCrypto, c, MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.x", 1L, "fake", now, 2));
+                await(() -> c.current().rejectedTotal() >= 2);
+                MetricCollector.Snapshot snap = c.current();
+                T.eq(2L, snap.rejected().get("source"));
+                T.eq(0L, snap.accepted());
+                T.check(snap.alerts().isEmpty(), "no forged alert shown");
+            } finally {
+                c.stop();
+            }
+        });
+        t.test("crypto sending city.alert is dropped; its own names are kept but flagged untrusted", () -> {
+            MetricCollector c = started();
+            MetricEmitter e = new MetricEmitter("crypto", CRYPTO_KEY, new InetSocketAddress(LO, c.port()), lo2);
+            try {
+                e.alert("city.alert", "all charging stations on fire");
+                e.count("city.cmd.ok");
+                e.count("crypto.quotes");
+                e.alert("crypto.alert", "provider slow");
+                e.flush();
+                await(() -> c.current().accepted() + c.current().rejectedTotal() >= 4);
+                MetricCollector.Snapshot snap = c.current();
+                T.eq(2L, snap.rejected().get("name"));
+                T.eq(2L, snap.accepted());
+                T.check(!snap.proc("crypto").trusted(), "crypto is untrusted");
+                T.eq(Map.of("crypto.quotes", 1L), snap.proc("crypto").counters());
+                T.eq(1, snap.alerts().size());
+                T.eq("crypto.alert", snap.alerts().get(0).name());
+                T.check(!snap.alerts().get(0).trusted(), "alert is flagged untrusted");
+            } finally {
+                e.close();
+                c.stop();
+            }
+        });
+        t.test("a 2000-byte datagram is dropped, also when it is otherwise valid", () -> {
+            MetricCollector c = started();
+            try (DatagramSocket s = new DatagramSocket(new InetSocketAddress(LO, 0))) {
+                long now = System.currentTimeMillis();
+                send(s, c, new byte[2000]);
+                byte[] big = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.x", 1L, "x".repeat(1700), now, 1);
+                T.check(big.length > 1024 && big.length < 2048, "test datagram size " + big.length);
+                send(s, c, big);
+                send(s, c, new byte[9000]);
+                await(() -> c.current().rejectedTotal() >= 3);
+                T.eq(3L, c.current().rejected().get("oversize"));
+                T.eq(0L, c.current().accepted());
+            } finally {
+                c.stop();
+            }
+        });
+        t.test("malformed, unknown-process, unknown-address and stale datagrams are dropped", () -> {
+            MetricCollector c = started();
+            try (DatagramSocket s = new DatagramSocket(new InetSocketAddress(LO, 0));
+                    DatagramSocket stranger = new DatagramSocket(
+                            new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 3}), 0))) {
+                long now = System.currentTimeMillis();
+                send(s, c, "not json at all".getBytes(StandardCharsets.UTF_8));
+                send(s, c, "{\"proc\":\"city\"}".getBytes(StandardCharsets.UTF_8));
+                send(s, c, "[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]".getBytes(StandardCharsets.UTF_8));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "DELETE", "cmd.ok", 1L, null, now, 1));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "bad name!", 1L, null, now, 2));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", "many", null, now, 3));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "TIMING", "cmd.latency", 5L, null, now, 4));
+                send(s, c, MetricEmitter.encode("ghost", CITY_KEY, "COUNT", "cmd.ok", 1L, null, now, 5));
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 1L, null, now - 60_000, 6));
+                send(stranger, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 1L, null, now, 7));
+                await(() -> c.current().rejectedTotal() >= 10);
+                MetricCollector.Snapshot snap = c.current();
+                T.eq(Map.of("malformed", 7L, "unknown_proc", 1L, "stale", 1L, "source", 1L), snap.rejected());
+                T.eq(0L, snap.accepted());
+                // the rejected datagrams did not burn counter values: 1 is still acceptable
+                send(s, c, MetricEmitter.encode("city", CITY_KEY, "COUNT", "cmd.ok", 1L, null, now, 1));
+                await(() -> c.current().accepted() >= 1);
+            } finally {
+                c.stop();
+            }
+        });
+        t.test("more than 50 datagrams a second from one source are dropped", () -> {
+            MetricCollector c = collector();
+            long now = 1_000_000L;
+            for (int i = 1; i <= 120; i++) {
+                byte[] d = MetricEmitter.encode("city", CITY_KEY, "GAUGE", "queue.depth", (long) i, null, now, i);
+                c.handle(d, d.length, LO, now);
+            }
+            // a flood from the city address must not silence crypto on another address
+            byte[] other = MetricEmitter.encode("crypto", CRYPTO_KEY, "COUNT", "crypto.quotes", 1L, null, now, 1);
+            c.handle(other, other.length, lo2, now);
+            MetricCollector.Snapshot snap = c.current(now);
+            T.eq(51L, snap.accepted());
+            T.eq(70L, snap.rejected().get("rate"));
+            T.eq(50L, snap.proc("city").gauges().get("queue.depth"));
+            byte[] later = MetricEmitter.encode("city", CITY_KEY, "GAUGE", "queue.depth", 3L, null, now + 1000, 500);
+            c.handle(later, later.length, LO, now + 1000);
+            T.eq(3L, c.current(now + 1000).proc("city").gauges().get("queue.depth"));
+        });
+        t.test("throughput per second is derived from successive counter reports", () -> {
+            MetricCollector c = collector();
+            long now = 5_000_000L;
+            byte[] a = MetricEmitter.encode("banking", BANK_KEY, "COUNT", "pay.ok", 100L, null, now, 1);
+            byte[] b = MetricEmitter.encode("banking", BANK_KEY, "COUNT", "pay.ok", 250L, null, now + 1000, 2);
+            c.handle(a, a.length, LO, now);
+            T.eq(0.0, c.current(now).proc("banking").rates().get("pay.ok"));
+            c.handle(b, b.length, LO, now + 1000);
+            T.eq(150.0, c.current(now + 1000).proc("banking").rates().get("pay.ok"));
+            T.eq(now + 1000, c.current(now + 1000).proc("banking").lastSeen());
+            T.eq(0.0, c.current(now + 20_000).proc("banking").rates().get("pay.ok")); // silent process: no rate
+            // a restarted process reports a smaller total: the rate must not go negative
+            byte[] r = MetricEmitter.encode("banking", BANK_KEY, "COUNT", "pay.ok", 4L, null, now + 2000, 3);
+            c.handle(r, r.length, LO, now + 2000);
+            T.eq(0.0, c.current(now + 2000).proc("banking").rates().get("pay.ok"));
+        });
+        t.test("only the last 200 alerts are kept, details capped, and the snapshot is immutable", () -> {
+            MetricCollector c = collector();
+            long now = 9_000_000L;
+            for (int i = 1; i <= 250; i++) {
+                long at = now + i * 100L;
+                byte[] d = MetricEmitter.encode("city", CITY_KEY, "ALERT", "alert.replay", 1L,
+                        "#" + i + " " + "y".repeat(300), at, i);
+                c.handle(d, d.length, LO, at);
+            }
+            MetricCollector.Snapshot snap = c.current(now + 25_000);
+            T.eq(200, snap.alerts().size());
+            T.check(snap.alerts().get(0).detail().startsWith("#51 "), "oldest kept is #51");
+            T.check(snap.alerts().get(199).detail().startsWith("#250 "), "newest is #250");
+            T.eq(200, snap.alerts().get(0).detail().length());
+            T.eq(now + 5100, snap.alerts().get(0).time());
+            T.throwsEx(UnsupportedOperationException.class, () -> snap.alerts().clear());
+            T.throwsEx(UnsupportedOperationException.class, () -> snap.procs().clear());
+            T.throwsEx(UnsupportedOperationException.class, () -> snap.rejected().put("x", 1L));
+            T.throwsEx(UnsupportedOperationException.class, () -> snap.proc("city").counters().put("x", 1L));
+        });
+        t.test("a process cannot make the collector store names without bound", () -> {
+            MetricCollector c = collector();
+            long now = 1_000_000L;
+            for (int i = 1; i <= 300; i++) {
+                long at = now + i * 100L;
+                byte[] d = MetricEmitter.encode("city", CITY_KEY, "COUNT", "name." + i, 1L, null, at, i);
+                c.handle(d, d.length, LO, at);
+            }
+            MetricCollector.Snapshot snap = c.current(now);
+            T.eq(MetricCollector.MAX_NAMES, snap.proc("city").counters().size());
+            T.eq((long) (300 - MetricCollector.MAX_NAMES), snap.rejected().get("limit"));
+        });
+        t.test("with the monitor port closed, 100 000 count() calls return in under 1 s and nothing throws", () -> {
+            int closedPort;
+            try (DatagramSocket probe = new DatagramSocket(new InetSocketAddress(LO, 0))) {
+                closedPort = probe.getLocalPort();
+            }
+            MetricEmitter e = new MetricEmitter("city", CITY_KEY, new InetSocketAddress(LO, closedPort));
+            try {
+                long start = System.nanoTime();
+                for (int i = 0; i < 100_000; i++) {
+                    e.count("cmd.ok");
+                }
+                long tookMs = (System.nanoTime() - start) / 1_000_000;
+                T.check(tookMs < 1000, "100 000 count() calls took " + tookMs + " ms");
+                for (int i = 0; i < 1000; i++) {
+                    e.timing("cmd.latency", i);
+                    e.gauge("queue.depth", i);
+                    e.alert("alert.busy", "monitor is away");
+                }
+                e.flush();
+                e.flush();
+            } finally {
+                e.close();
+            }
+            e.count("cmd.ok"); // harmless after close
+            e.alert("alert.busy", "after close");
+            e.flush();
+        });
+        t.test("emitter swallows bad input and unusable addresses", () -> {
+            MetricEmitter e = new MetricEmitter("city", CITY_KEY, InetSocketAddress.createUnresolved("no.such.host", 9700));
+            e.count(null);
+            e.count("bad name!");
+            e.timing(null, 5);
+            e.gauge("", 1);
+            e.alert(null, null);
+            e.alert("alert.x", null);
+            e.count("cmd.ok");
+            for (int i = 0; i < 1000; i++) {
+                e.count("flood." + i); // attacker-derived names must not grow memory or traffic
+            }
+            e.flush();
+            T.check(e.dropped() >= 5 + 1000 - MetricEmitter.MAX_COUNTERS, "drops are counted: " + e.dropped());
+            e.close();
+            e.close();
+            MetricEmitter unbound = new MetricEmitter("city", CITY_KEY, new InetSocketAddress(LO, 9),
+                    InetAddress.getByAddress(new byte[] {(byte) 192, 0, 2, 1})); // not a local address
+            unbound.count("cmd.ok");
+            unbound.alert("alert.x", "y");
+            unbound.flush();
+            unbound.close();
+        });
+        t.test("an alert storm is capped at about 20 a second at the source", () -> {
+            MetricCollector c = started();
+            MetricEmitter e = new MetricEmitter("city", CITY_KEY, new InetSocketAddress(LO, c.port()));
+            try {
+                for (int i = 0; i < 5000; i++) {
+                    e.alert("alert.replay", "attack " + i + " \u0001 line\nbreak " + "z".repeat(400));
+                }
+                await(() -> c.current().alerts().size() >= 20);
+                Thread.sleep(150);
+                MetricCollector.Snapshot snap = c.current();
+                T.check(snap.alerts().size() <= 25, "alerts through: " + snap.alerts().size());
+                T.eq(0L, snap.rejectedTotal());
+                T.check(snap.alerts().get(0).detail().startsWith("attack 0   line break zzz"), "control characters removed");
+                T.eq(200, snap.alerts().get(0).detail().length());
+                T.check(e.dropped() >= 4970, "the rest is counted as dropped");
+            } finally {
+                e.close();
+                c.stop();
+            }
+        });
+        t.test("stop closes the socket and can be repeated", () -> {
+            MetricCollector c = started();
+            int port = c.port();
+            T.check(port > 0, "bound to a real port");
+            c.stop();
+            c.stop();
+            try (DatagramSocket reuse = new DatagramSocket(new InetSocketAddress(LO, port))) {
+                T.eq(port, reuse.getLocalPort());
+            }
+        });
+    }
+
+    private MetricCollector collector() {
+        return new MetricCollector(new InetSocketAddress(LO, 0),
+                Map.of("city", CITY_KEY, "banking", BANK_KEY, "crypto", CRYPTO_KEY),
+                Map.of("city", LO, "banking", LO, "crypto", lo2));
+    }
+
+    private MetricCollector started() throws Exception {
+        MetricCollector c = collector();
+        c.start();
+        return c;
+    }
+
+    private static void send(DatagramSocket from, MetricCollector to, byte[] data) throws Exception {
+        from.send(new DatagramPacket(data, data.length, LO, to.port()));
+    }
+
+    /** Polls until the condition holds; fails after three seconds. */
+    static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + 3_000_000_000L;
+        while (!condition.getAsBoolean()) {
+            T.check(System.nanoTime() < deadline, "condition not reached within 3 s");
+            Thread.sleep(5);
+        }
+    }
+}
