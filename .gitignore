@@ -1,7 +1,7 @@
-out/
-lib/
-run/
-tools/
+/out/
+/lib/
+/run/
+/tools/
 *.pcap
 evidence/**/raw/
 .claude-flow/
