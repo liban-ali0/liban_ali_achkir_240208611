@@ -5,6 +5,7 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -145,8 +146,10 @@ public final class LegacyMain {
 
         LegacyFileWatcher watcher = new LegacyFileWatcher(dir, glob, LegacyFileWatcher.DEFAULT_SETTLE_MS,
                 opts.contains("--send-existing"));
+        // The export reads through the watcher, i.e. relative to the directory handle opened at start.
+        TimestampedExport export = new TimestampedExport(exportDir, Clock.systemDefaultZone(), watcher::read);
         CoalescingObserver mail = new CoalescingObserver(
-                new EmailObserver(new TimestampedExport(exportDir), transport, from, to, zone, out), MAIL_INTERVAL_MS);
+                new EmailObserver(export, transport, from, to, zone, out), MAIL_INTERVAL_MS);
         watcher.subscribe(new ConsoleObserver(out, zone));
         watcher.subscribe(mail);
 

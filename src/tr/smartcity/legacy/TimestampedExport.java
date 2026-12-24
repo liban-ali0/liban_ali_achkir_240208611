@@ -21,7 +21,8 @@ import java.util.Objects;
  *
  * The source directory is written by an untrusted program, so the source is never followed
  * as a link: a symbolic link named BANKA.TXT that points at a private file is refused, as is
- * a file reached through a linked directory and a file larger than {@link #MAX_BYTES}.
+ * a file reached through a linked directory, a file with a second name (hard link) and a
+ * file larger than {@link #MAX_BYTES}.
  * Exports hold customer records: the directory is created rwx------ and every file rw-------.
  */
 public final class TimestampedExport {
@@ -29,8 +30,16 @@ public final class TimestampedExport {
     public static final long MAX_BYTES = 5L << 20;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);
 
+    /** Reads the content of a source file; the place where the "is this file safe to send" checks live. */
+    @FunctionalInterface
+    public interface Reader {
+        /** Returns the content, or throws if the file must not be exported. */
+        byte[] read(Path source) throws IOException;
+    }
+
     private final Path exportDir;
     private final Clock clock;
+    private final Reader reader;
 
     /** Exports into {@code exportDir} (created when needed), named with the system's local time. */
     public TimestampedExport(Path exportDir) {
@@ -39,8 +48,18 @@ public final class TimestampedExport {
 
     /** Exports into {@code exportDir}, taking the time and zone from the given clock (tests). */
     public TimestampedExport(Path exportDir, Clock clock) {
+        this(exportDir, clock, TimestampedExport::readRegularFile);
+    }
+
+    /**
+     * Exports into {@code exportDir}, reading sources through {@code reader}. {@link LegacyMain}
+     * passes {@link LegacyFileWatcher#read}, which reads relative to the directory handle the
+     * watcher opened at start instead of resolving the path again.
+     */
+    public TimestampedExport(Path exportDir, Clock clock, Reader reader) {
         this.exportDir = Objects.requireNonNull(exportDir);
         this.clock = Objects.requireNonNull(clock);
+        this.reader = Objects.requireNonNull(reader);
     }
 
     /** The directory the copies are written to. */
@@ -53,7 +72,7 @@ public final class TimestampedExport {
      * overwritten: a second export in the same second gets the suffix {@code _2}, and so on.
      */
     public Path export(Path source) throws IOException {
-        byte[] content = readRegularFile(source);
+        byte[] content = reader.read(source);
         createPrivateDirectory(exportDir);
         String name = source.getFileName().toString();
         int dot = name.lastIndexOf('.');
@@ -86,12 +105,28 @@ public final class TimestampedExport {
         if (!a.isRegularFile()) {
             throw new IOException("refused: " + source + " is not a regular file (symbolic link or device)");
         }
+        if (!singleLink(source)) {
+            throw new IOException("refused: " + source + " is a hard link to a file that has another name");
+        }
         try (InputStream in = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
             byte[] content = in.readNBytes((int) MAX_BYTES + 1);
             if (content.length > MAX_BYTES) {
                 throw new IOException("refused: " + source + " is larger than " + MAX_BYTES + " bytes");
             }
             return content;
+        }
+    }
+
+    /**
+     * True if the file has exactly one name. A second name (hard link) could make a private
+     * file from elsewhere appear in the watched directory as a regular file. The count comes
+     * from the "unix" attribute view; on a platform without it the check is skipped (true).
+     */
+    static boolean singleLink(Path file) throws IOException {
+        try {
+            return ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).intValue() == 1;
+        } catch (UnsupportedOperationException | IllegalArgumentException e) {
+            return true; // no unix view here (Windows): link counts cannot be read
         }
     }
 

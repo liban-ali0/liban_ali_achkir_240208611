@@ -193,6 +193,63 @@ public final class EmailObserverTest implements Suite {
             T.throwsEx(java.io.IOException.class, () -> export.export(big));
         });
 
+        t.test("a hard link BANKA.TXT to a file outside the directory: no notification and no export", () -> {
+            Path base = Files.createTempDirectory("legacy-hard");
+            Path secret = Files.writeString(Files.createDirectory(base.resolve("outside")).resolve("id_ed25519"), "PRIVATE KEY MATERIAL\n");
+            Path watched = Files.createDirectory(base.resolve("c"));
+            Path link = Files.createLink(watched.resolve("BANKA.TXT"), secret);
+            TimestampedExport export = new TimestampedExport(base.resolve("export"));
+            List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+            LegacyFileWatcher w = new LegacyFileWatcher(watched, "*.txt", 100, true);
+            w.subscribe((file, modified) -> seen.add(file.getFileName().toString()));
+            w.start();
+            try {
+                Files.writeString(secret, "PRIVATE KEY MATERIAL, CHANGED\n");
+                Files.writeString(watched.resolve("LISTE.TXT"), "regular file\r\n");
+                Thread.sleep(1800);
+                T.eq(List.of("LISTE.TXT"), List.copyOf(seen));
+                T.throwsEx(java.io.IOException.class, () -> w.read(link));
+                T.eq("regular file\r\n", new String(w.read(watched.resolve("LISTE.TXT")), StandardCharsets.US_ASCII));
+            } finally {
+                w.stop();
+            }
+            T.throwsEx(java.io.IOException.class, () -> export.export(link));
+            T.check(!Files.exists(base.resolve("export")), "nothing may be exported");
+        });
+
+        t.test("watched directory replaced by a link to another directory after start: nothing is exported from there", () -> {
+            Path base = Files.createTempDirectory("legacy-swap");
+            Path watched = Files.createDirectory(base.resolve("c"));
+            Files.writeString(watched.resolve("BANKA.TXT"), "legacy data\r\n");
+            Path other = Files.createDirectory(base.resolve("private"));
+            Files.writeString(other.resolve("BANKA.TXT"), "OTHER SECRET\r\n");
+            List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+            LegacyFileWatcher w = new LegacyFileWatcher(watched, "*.txt", 100, false);
+            TimestampedExport export = new TimestampedExport(base.resolve("export"), Clock.systemDefaultZone(), w::read);
+            w.subscribe((file, modified) -> {
+                seen.add(file.toString());
+                try {
+                    export.export(file);
+                } catch (java.io.IOException e) {
+                    seen.add("refused");
+                }
+            });
+            w.start();
+            try {
+                Files.move(watched, base.resolve("c.old"));
+                Files.createSymbolicLink(watched, other);
+                Files.writeString(other.resolve("BANKA.TXT"), "OTHER SECRET, CHANGED\r\n");
+                Files.writeString(other.resolve("NEW.TXT"), "OTHER SECRET TOO\r\n");
+                Thread.sleep(1800);
+                T.throwsEx(java.io.IOException.class, () -> export.export(watched.resolve("BANKA.TXT")));
+                T.throwsEx(java.io.IOException.class, () -> w.read(watched.resolve("NEW.TXT")));
+            } finally {
+                w.stop();
+            }
+            T.eq(List.of(), List.copyOf(seen));
+            T.check(!Files.exists(base.resolve("export")), "nothing may be exported");
+        });
+
         t.test("export directory is rwx------, export copy and dry-run .eml are rw-------", () -> {
             Path dir = Files.createTempDirectory("legacy-perm");
             Path src = Files.writeString(dir.resolve("BANKA.TXT"), "Ali;Kaya;100\r\n");

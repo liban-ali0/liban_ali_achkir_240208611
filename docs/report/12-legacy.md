@@ -71,6 +71,11 @@ file's modification time and the send time, both as local time with UTC offset a
 The watched directory is written by the untrusted program, so the watcher and the export
 never follow links: a symbolic link named `BANKA.TXT` that points at a private file (for
 example an SSH key) is not reported, exported or mailed, and files above 5 MB are ignored.
+A file with a second name (hard link) is refused as well, and the directory is opened once at
+start and read through that handle, so replacing its path by a link later leads nowhere.
+Run the legacy program under a separate OS user or in a VM whenever possible: it then cannot
+name or link any private file of the student's account, which removes this class of risk
+entirely instead of filtering it.
 Exports and dry-run `.eml` files hold customer records: `EXPORT_DIR` has mode `rwx------`
 and each file is created `rw-------`.
 

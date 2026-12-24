@@ -1,21 +1,27 @@
 package tr.smartcity.legacy;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SecureDirectoryStream;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -39,7 +45,10 @@ import java.util.zip.CRC32;
  * The directory is written by an untrusted program, so links are never followed: only
  * regular files that really lie in the watched directory are examined and reported. A
  * symbolic link named BANKA.TXT (which could point at a private file) is ignored, and so
- * is a file larger than {@link TimestampedExport#MAX_BYTES}.
+ * are a file with a second name (hard link) and a file larger than
+ * {@link TimestampedExport#MAX_BYTES}. The directory is opened once at start; attributes and
+ * content are then read relative to that handle, so replacing the directory's path by a
+ * link later leads nowhere.
  */
 public final class LegacyFileWatcher {
     /** Default time a file must stay unchanged before observers are told. */
@@ -60,7 +69,9 @@ public final class LegacyFileWatcher {
         long stableSince;
     }
 
-    private Path dir; // replaced by its real path in start()
+    private volatile Path dir; // replaced by its real path in start()
+    /** The watched directory as opened at start; null where the platform has no such handle. */
+    private volatile SecureDirectoryStream<Path> handle;
     private final Pattern namePattern;
     private final long settleMs;
     private final boolean sendExisting;
@@ -118,6 +129,13 @@ public final class LegacyFileWatcher {
         dir = dir.toRealPath();
         WatchService ws = dir.getFileSystem().newWatchService();
         try {
+            // Opened once: later reads go through this handle, so the path is not trusted again.
+            DirectoryStream<Path> opened = Files.newDirectoryStream(dir);
+            if (opened instanceof SecureDirectoryStream<Path> secure) {
+                handle = secure;
+            } else {
+                opened.close();
+            }
             dir.register(ws, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
                     StandardWatchEventKinds.ENTRY_DELETE);
             long now = System.nanoTime();
@@ -136,6 +154,7 @@ public final class LegacyFileWatcher {
             }
         } catch (IOException | RuntimeException e) {
             ws.close();
+            closeHandle();
             throw e;
         }
         service = ws;
@@ -161,6 +180,58 @@ public final class LegacyFileWatcher {
             Thread.currentThread().interrupt();
         }
         thread = null;
+        closeHandle();
+    }
+
+    private void closeHandle() {
+        SecureDirectoryStream<Path> h = handle;
+        handle = null;
+        if (h != null) {
+            try {
+                h.close();
+            } catch (IOException e) {
+                // nothing more to release
+            }
+        }
+    }
+
+    /**
+     * Reads a file of the watched directory for export, refusing anything that is not a
+     * plain file of that directory (see the class comment). With a directory handle the
+     * content is read relative to the handle and without following a link, and the file's
+     * identity (file key) is compared before and after the read. Java offers no way to ask
+     * an open channel which file it is, so an exchange that is undone again inside the read
+     * would not be seen; running the legacy program as another OS user removes that rest.
+     */
+    public byte[] read(Path file) throws IOException {
+        SecureDirectoryStream<Path> h = handle;
+        if (h == null) {
+            if (!dir.equals(file.getParent())) {
+                throw new IOException("refused: " + file + " is not in the watched directory");
+            }
+            return TimestampedExport.readRegularFile(file); // path-based checks only
+        }
+        BasicFileAttributes before = attributes(file);
+        if (before == null) {
+            throw new IOException("refused: " + file + " is not a plain file of the watched directory");
+        }
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        try (SeekableByteChannel ch = h.newByteChannel(file.getFileName(),
+                Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+            ByteBuffer buf = ByteBuffer.allocate(8192);
+            while (ch.read(buf) >= 0) {
+                content.write(buf.array(), 0, buf.position());
+                buf.clear();
+                if (content.size() > TimestampedExport.MAX_BYTES) {
+                    throw new IOException("refused: " + file + " is too large");
+                }
+            }
+        }
+        BasicFileAttributes after = attributes(file);
+        if (after == null || !Objects.equals(before.fileKey(), after.fileKey())) {
+            throw new IOException("refused: " + file + " was exchanged while it was read");
+        }
+        return content.toByteArray();
     }
 
     private void loop(WatchService ws) {
@@ -286,23 +357,36 @@ public final class LegacyFileWatcher {
      */
     private BasicFileAttributes attributes(Path file) {
         try {
-            BasicFileAttributes a = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            boolean inside = dir.equals(file.getParent()) && dir.equals(dir.toRealPath());
-            return a.isRegularFile() && a.size() <= TimestampedExport.MAX_BYTES && inside ? a : null;
+            Path name = file.getFileName();
+            Path byPath = dir.resolve(name);
+            if (name == null || !dir.equals(file.getParent())) {
+                return null;
+            }
+            BasicFileAttributes a = Files.readAttributes(byPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            SecureDirectoryStream<Path> h = handle;
+            if (h != null) {
+                // The handle still is the directory opened at start, whatever its path names now.
+                // The link count can only be read by path, so the path must lead to the same file.
+                BasicFileAttributes viaHandle = h.getFileAttributeView(name, BasicFileAttributeView.class,
+                        LinkOption.NOFOLLOW_LINKS).readAttributes();
+                if (viaHandle.fileKey() == null || !viaHandle.fileKey().equals(a.fileKey())) {
+                    return null;
+                }
+                a = viaHandle;
+            } else if (!dir.equals(dir.toRealPath())) {
+                return null; // no handle on this platform: at least notice a replaced directory
+            }
+            boolean plain = a.isRegularFile() && a.size() <= TimestampedExport.MAX_BYTES;
+            return plain && TimestampedExport.singleLink(byPath) ? a : null;
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    /** CRC-32 of the content, read without following a link. */
-    private static long crc(Path file) throws IOException {
+    /** CRC-32 of the content, read with the same checks as an export. */
+    private long crc(Path file) throws IOException {
         CRC32 crc = new CRC32();
-        byte[] buf = new byte[8192];
-        try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            for (int n; (n = in.read(buf)) > 0;) {
-                crc.update(buf, 0, n);
-            }
-        }
+        crc.update(read(file));
         return crc.getValue();
     }
 
