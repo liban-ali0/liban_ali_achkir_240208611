@@ -126,6 +126,9 @@ public final class PaymentService {
             + "CASE WHEN utility_due_minor = ? THEN NULL ELSE utility_due_since_ts END WHERE user_id = ?";
     private static final String ADD_UTILITY_DUE = "UPDATE accounts SET utility_due_minor = utility_due_minor + ?, "
             + "utility_due_since_ts = COALESCE(utility_due_since_ts, ?) WHERE user_id = ?";
+    private static final String SEED_UTILITY_DUE = "UPDATE accounts SET utility_due_minor = ?, "
+            + "utility_due_since_ts = ? WHERE utility_due_minor = 0 AND user_id IN "
+            + "(SELECT id FROM users WHERE role = 'RESIDENT')";
     private static final String SETTLE_DEBT = "UPDATE accounts SET utility_due_minor = utility_due_minor - ?, "
             + "utility_due_since_ts = CASE WHEN utility_due_minor = ? THEN NULL ELSE utility_due_since_ts END "
             + "WHERE user_id = ?";
@@ -351,6 +354,24 @@ public final class PaymentService {
                 }
                 return out;
             }
+        } catch (SQLException e) {
+            throw failure(e);
+        }
+    }
+
+    /**
+     * Demo and experiment data: gives every resident that owes nothing a
+     * utility debt of {@code amountMinor}, due from now, so that utility
+     * payments have something to settle. Returns the number of accounts changed.
+     */
+    public int seedUtilityDue(long amountMinor) {
+        if (amountMinor <= 0) {
+            throw new IllegalArgumentException("amount must be positive");
+        }
+        try (Connection c = db.get(); PreparedStatement ps = c.prepareStatement(SEED_UTILITY_DUE)) {
+            ps.setLong(1, amountMinor);
+            ps.setLong(2, clockMs.getAsLong());
+            return ps.executeUpdate();
         } catch (SQLException e) {
             throw failure(e);
         }

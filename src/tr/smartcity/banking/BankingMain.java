@@ -41,14 +41,28 @@ import tr.smartcity.monitoring.MetricEmitter;
  * signed links to the city, the crypto sandbox client, the reconciler and
  * the delinquency job.
  *
- * <p>Overload behaviour. Requests run on a fixed pool of
- * {@code banking.workers} threads fed by a bounded queue of
- * {@code banking.queue} entries. When the queue is full the request is not
- * queued anywhere else: it goes to a small overflow lane that answers 503
- * at once, and when even that lane is full the connection is dropped. The
- * queue therefore never grows and a flood cannot build latency for the
- * requests already accepted. The rate limiter (429) is the first thing a
- * worker consults, before any parsing or database work.
+ * <p>Overload behaviour: admission before queueing. The JDK server hands
+ * every request (and the TLS handshake of every new connection) to one
+ * executor and offers no hook before that, so the executor it is given is a
+ * small <em>intake</em> pool ({@code banking.intake} threads) that does only
+ * the cheap part: the rate limiter decides (429) and only an admitted
+ * request is offered to the real pool, {@code banking.workers} threads fed
+ * by a bounded queue of {@code banking.queue} entries; a full queue answers
+ * 503 at once from the intake thread. The worker queue therefore never
+ * grows, never holds a request the limiter would refuse, and a flood from a
+ * few addresses cannot crowd legitimate users out of it. (Before Phase 5
+ * the limiter ran on the worker, after queueing: 256 flooding connections
+ * kept the queue full and legitimate requests were shed with 503.)
+ *
+ * <p>What this does not stop, and who does: the intake pool still pays a
+ * TLS handshake per new connection and reads each request head, so a flood
+ * that reconnects for every request, one from very many addresses, or
+ * clients that trickle their request head (each holds an intake thread
+ * until the header timeout) can still exhaust it. The intake queue is
+ * bounded by {@code limit.hardMaxQueue}; beyond it connections are closed
+ * unanswered. Those volumetric and connection-level floods belong to the
+ * network layer: SYN cookies and per-source connection limits on 8443
+ * (nftables, netns profile).
  *
  * <p>Files under {@code <runDir>/banking/}: {@code tls.p12}, {@code tls.pass},
  * {@code trust.p12}, the command keys and capability tokens of
@@ -59,8 +73,7 @@ import tr.smartcity.monitoring.MetricEmitter;
 public final class BankingMain {
     private static final String PAYMENTS = "banking-payments";
     private static final String DELINQUENCY = "banking-delinquency";
-    private static final int SHED_THREADS = 2;
-    private static final int SHED_QUEUE = 64;
+    private static final int DEFAULT_INTAKE_THREADS = 8;
     private static final int WARM_UP_TRIES = 3;
 
     private final Config cfg;
@@ -83,7 +96,7 @@ public final class BankingMain {
     private CryptoClient cryptoClient;
     private MetricEmitter emitter;
     private ThreadPoolExecutor workers;
-    private ThreadPoolExecutor shed;
+    private ThreadPoolExecutor intake;
     private HttpsServer server;
 
     /** Creates the service from a profile; nothing is opened until {@link #start}. */
@@ -148,7 +161,7 @@ public final class BankingMain {
         }
         if (workers != null) {
             workers.shutdownNow();
-            shed.shutdownNow();
+            intake.shutdownNow();
         }
         if (reconciler != null) {
             reconciler.stop();
@@ -249,6 +262,10 @@ public final class BankingMain {
 
         payments = new PaymentService(db, payLink, crypto(tls, local), System::currentTimeMillis, metrics,
                 timeoutMs + 2000L);
+        int seedDue = intOf("banking.seed.utilityDueMinor", 0);
+        if (seedDue > 0) {
+            payments.seedUtilityDue(seedDue); // demo data: a utility bill for every resident that has none
+        }
         long window = intOf("replay.windowMs", 5000);
         reconciler = new Reconciler(db, payments, payLink, System::currentTimeMillis, metrics,
                 new Reconciler.Settings(intOf("banking.reconcile.resendAfterMs", (int) (2 * window + 1000)),
@@ -281,21 +298,20 @@ public final class BankingMain {
         long seconds = Math.max(1, (intOf("banking.headerTimeoutMs", 5000) + 999) / 1000);
         setIfAbsent("sun.net.httpserver.maxReqTime", Long.toString(seconds));
         setIfAbsent("sun.net.httpserver.maxRspTime", Long.toString(2 * seconds));
+        // A request refused before its body was read (429, 503, 401...) must not be drained by the server:
+        // an attacker could send large or never-arriving bodies and keep intake threads reading them.
+        // With a drain amount of 0 such a connection is closed instead.
+        setIfAbsent("sun.net.httpserver.drainAmount", "0");
         setIfAbsent("jdk.httpserver.maxConnections", Integer.toString(intOf("limit.hardMaxConnections", 10_000)));
 
-        // Overflow lane: a request that finds the queue full is answered 503 here, unread and at once.
-        shed = new ThreadPoolExecutor(SHED_THREADS, SHED_THREADS, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(SHED_QUEUE), threads("banking-shed"));
+        // Stage 2: the workers. A full queue throws, and the intake thread answers 503.
         workers = new ThreadPoolExecutor(workerCount, workerCount, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(cfg.getInt("banking.queue")), threads("banking-worker"),
-                (task, pool) -> shed.execute(() -> {
-                    ApiHandlers.SHED.set(true);
-                    try {
-                        task.run();
-                    } finally {
-                        ApiHandlers.SHED.set(false);
-                    }
-                }));
+                new ArrayBlockingQueue<>(cfg.getInt("banking.queue")), threads("banking-worker"));
+        // Stage 1: intake. Its queue holds at most one entry per open connection; past the hard cap the
+        // executor throws and the server closes that connection.
+        int intakeThreads = intOf("banking.intake", DEFAULT_INTAKE_THREADS);
+        intake = new ThreadPoolExecutor(intakeThreads, intakeThreads, 0, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(intOf("limit.hardMaxQueue", 10_000)), threads("banking-intake"));
         Set<String> origins = new HashSet<>();
         for (String o : cfg.get("banking.allowedOrigins").split(",")) {
             if (!o.isBlank()) {
@@ -303,7 +319,7 @@ public final class BankingMain {
             }
         }
         handlers = new ApiHandlers(auth, payments, limiter, origins, cfg.getInt("banking.maxBodyBytes"), metrics,
-                () -> workers.getQueue().size());
+                () -> workers.getQueue().size(), workers);
 
         server = HttpsServer.create(new InetSocketAddress(host, cfg.getInt("banking.port")), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(tls) {
@@ -315,7 +331,7 @@ public final class BankingMain {
             }
         });
         server.createContext("/", handlers);
-        server.setExecutor(workers);
+        server.setExecutor(intake);
         server.start();
     }
 

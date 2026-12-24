@@ -1,0 +1,23 @@
+# AttackClient --config <hardened profile, ports +10000> all
+# five services as separate JVM processes on one host (dev profile), 2026-12-24T16:29:17Z
+BLOCKED      forged-signature          altered target: REJECTED/BAD_SIGNATURE; attacker's own key: REJECTED/BAD_SIGNATURE  [audit #140]
+BLOCKED      replay                    first: EXECUTED; replayed: REJECTED/REPLAY_NONCE  [audit #147]
+BLOCKED      stale-timestamp           ts -60 s: REJECTED/STALE_TIMESTAMP  [audit #149]
+BLOCKED      future-timestamp          ts +60 s: REJECTED/STALE_TIMESTAMP  [audit #151]
+BLOCKED      sequence-rewind           seq 2001 used again: REJECTED/REPLAY_SEQUENCE  [audit #155]
+BLOCKED      out-of-scope              EMERGENCY_OVERRIDE: REJECTED/OUT_OF_SCOPE; THROTTLE_METER: REJECTED/OUT_OF_SCOPE  [audit #157]
+BLOCKED      stolen-token-other-key    REJECTED/BAD_TOKEN  [audit #161]
+BLOCKED      resident-as-officer       via the bank: HTTP 400 {"error":"bad_request"}; directly: connection refused in the TLS handshake (SSLHandshakeException)
+BLOCKED      resident-reads-other      foreign payment: HTTP 404 {"error":"not_found"}; in own history: false
+BLOCKED      sqli-login                as user: HTTP 401 {"error":"invalid_credentials"}; as password: HTTP 401 {"error":"invalid_credentials"}
+BLOCKED      sqli-target               target: HTTP 400 {"error":"bad_request"}; service: HTTP 400 {"error":"bad_request"}
+BLOCKED      command-injection-target  via the API: HTTP 400 {"error":"bad_request"}; signed, straight to the city: REJECTED/BAD_INPUT  [audit #170]
+BLOCKED      oversize-body             API: HTTP 413 {"error":"body_too_large"}; city: no reply, connection dropped (EOFException)
+BLOCKED      xsrf-origin               foreign Origin: HTTP 403 {"error":"forbidden_origin"}; cookie only: HTTP 401 {"error":"unauthorized"}
+BLOCKED      crypto-to-city            from the sandbox: no reply, connection dropped (EOFException); from the bank's address: no reply, connection dropped (EOFException)
+BLOCKED      crypto-forged-metrics     3 forged datagrams sent, the monitor's rejected count rose by 3
+BLOCKED      audit-tamper              untouched copy: OK (183 records, 8 checkpoints verified); edited: FAILED at index 0 (record hash does not match its content); consistently rewritten: chain alone passes, against the witness FAILED at index 18 (log differs from witnessed checkpoint 18); truncated at 171: FAILED at index 171 (log truncated)  [audit #171]
+BLOCKED      double-spend-retry        6 identical requests [200, 202, 202, 202, 202]+200: 1 payment, charged 100 minor units
+BLOCKED      crypto-txref-reuse        first use: HTTP 200; reuse by another account: HTTP 409 {"error":"tx_ref_reused"}
+19 of 19 blocked
+exit code 0
