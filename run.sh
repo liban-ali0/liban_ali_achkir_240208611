@@ -7,6 +7,8 @@
 #   ./run.sh probe [profile] --seconds N [--csv dir] [--telemetry]
 #                                            availability probe; needs the services running
 #   ./run.sh provision [profile] [--force]   creates keys and certificates in <runDir>
+#   ./run.sh legacy [--dry-run] [--send-existing]
+#                                            bonus: mails BANKA.TXT when it changes (docs/report/12-legacy.md)
 # service: monitor | city | crypto | emergency | banking
 # profile: hardened (default) | baseline, i.e. config/<profile>.properties, or a path
 #          to another properties file (for example one with its own runDir)
@@ -23,7 +25,7 @@ declare -A MAIN=(
   [banking]=tr.smartcity.banking.BankingMain
 )
 
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Prints the value of one key of the profile's config file.
 cfg() { sed -n "s/^$1=//p" "$CONFIG" | tail -n 1; }
@@ -95,6 +97,11 @@ case "$WHAT" in
   probe)
     ready
     exec java -cp "$CP" tr.smartcity.tools.AvailabilityProbe --config "$CONFIG" "$@"
+    ;;
+  legacy)
+    # Needs no keys and no profile: its settings come from the environment (LEGACY_DIR, SMTP_*, MAIL_*).
+    [ -d out/main ] || ./build.sh
+    exec java -cp "$CP" tr.smartcity.legacy.LegacyMain "$@"
     ;;
   *)
     [ -n "${MAIN[$WHAT]:-}" ] || usage
