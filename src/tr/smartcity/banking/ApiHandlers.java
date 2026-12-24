@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.IntSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,9 +25,17 @@ import tr.smartcity.common.Receipt;
 
 /**
  * The public HTTPS API of the bank. One handler serves every path, so every
- * request passes the same gates in the same order: overload (503), rate
- * limit (429), Origin (403), route and method (404, 405), body size and
+ * request passes the same gates in the same order: rate limit (429),
+ * overload (503), Origin (403), route and method (404, 405), body size and
  * type (413, 415), JSON shape (400), session (401), then the operation.
+ *
+ * <p>Two stages. {@link #handle} runs on the server's small intake pool and
+ * does only what is cheap: it asks the rate limiter and refuses with 429, or
+ * hands the request to the bounded worker pool, or, when that pool's queue
+ * is full, refuses with 503. Only a request that passed the limiter can take
+ * a place in the worker queue, so a flood from a few addresses is turned
+ * away before it can crowd legitimate requests out of that queue. All
+ * parsing, hashing, database and city work happens on a worker.
  *
  * <p>Endpoints (JSON in, JSON out; amounts in minor units):
  * <pre>
@@ -49,9 +59,6 @@ import tr.smartcity.common.Receipt;
  * cross-site request forgery vector. No response may be cached or sniffed.
  */
 public final class ApiHandlers implements HttpHandler {
-    /** Set on a thread of the overflow lane: the request it carries is answered 503 unread. */
-    static final ThreadLocal<Boolean> SHED = ThreadLocal.withInitial(() -> false);
-
     private static final Pattern BEARER = Pattern.compile("Bearer [A-Za-z0-9_-]{43}");
     private static final Pattern IDEM_KEY = Pattern.compile("[A-Za-z0-9-]{8,64}");
     private static final Pattern PAYMENT_QUERY = Pattern.compile("id=([0-9a-f]{32})");
@@ -79,6 +86,7 @@ public final class ApiHandlers implements HttpHandler {
     private final int maxBodyBytes;
     private final BankMetrics metrics;
     private final IntSupplier queueDepth;
+    private final Executor workers;
     /** Test hook: runs on the worker thread before a request is routed. */
     volatile Runnable beforeRoute = () -> { };
 
@@ -89,9 +97,11 @@ public final class ApiHandlers implements HttpHandler {
      * @param allowedOrigins the exact Origin values accepted from browsers
      * @param maxBodyBytes largest request body read
      * @param queueDepth reads the number of requests waiting for a worker (reported as a gauge)
+     * @param workers runs the admitted requests; it must throw RejectedExecutionException when it is full
      */
     public ApiHandlers(AuthService auth, PaymentService payments, RateLimiter limiter, Set<String> allowedOrigins,
-            int maxBodyBytes, BankMetrics metrics, IntSupplier queueDepth) {
+            int maxBodyBytes, BankMetrics metrics, IntSupplier queueDepth, Executor workers) {
+        this.workers = workers;
         this.auth = auth;
         this.payments = payments;
         this.limiter = limiter;
@@ -101,20 +111,42 @@ public final class ApiHandlers implements HttpHandler {
         this.queueDepth = queueDepth;
     }
 
-    /** Serves one request; always answers and never lets an exception reach the server or the client. */
+    /**
+     * Admission, on an intake thread: 429 for a source over its rate, 503
+     * when the worker queue is full, otherwise the request is queued for a
+     * worker. Nothing of the request beyond its head has been read yet.
+     */
     @Override
     public void handle(HttpExchange x) {
+        boolean queued = false;
         try {
-            if (SHED.get()) {
-                metrics.count("queue.shed");
-                throw new ApiError(503, "overloaded");
-            }
             InetAddress source = x.getRemoteAddress().getAddress();
             if (limiter != null && !limiter.allow(source)) {
                 metrics.count("ratelimit.drop");
                 x.getResponseHeaders().set("Retry-After", "1");
-                throw new ApiError(429, "rate_limited");
+                send(x, 429, Map.of("error", "rate_limited"));
+                return;
             }
+            try {
+                workers.execute(() -> serve(x, source));
+                queued = true;
+            } catch (RejectedExecutionException e) {
+                metrics.count("queue.shed");
+                send(x, 503, Map.of("error", "overloaded"));
+            }
+        } catch (RuntimeException e) {
+            System.err.println("banking: admission failed: " + e.getClass().getName());
+            send(x, 500, Map.of("error", "internal"));
+        } finally {
+            if (!queued) {
+                x.close();
+            }
+        }
+    }
+
+    /** Serves one admitted request on a worker; always answers and never lets an exception escape. */
+    private void serve(HttpExchange x, InetAddress source) {
+        try {
             metrics.gauge("queue.depth", queueDepth.getAsInt());
             beforeRoute.run();
             route(x, source);
