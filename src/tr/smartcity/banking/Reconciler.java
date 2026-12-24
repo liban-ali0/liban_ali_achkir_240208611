@@ -20,6 +20,9 @@ import tr.smartcity.common.Receipt;
  * them. It looks at payments in PENDING_RECONCILE, and at SENT or RESERVED
  * ones left behind by a bank that stopped mid-payment, once they are due.
  *
+ * A crypto payment whose settlement the provider has not confirmed is never
+ * touched: no command may be sent for money that was not received.
+ *
  * <p>Rule per payment (spec section 13): ask the city with QUERY_OUTCOME.
  * <ul>
  * <li>The stored EXECUTED receipt of this payment: commit.</li>
@@ -54,7 +57,7 @@ public final class Reconciler {
     private static final int BATCH = 50;
     private static final String DUE = "SELECT id, sent_ts, attempts FROM payments "
             + "WHERE state IN ('PENDING_RECONCILE', 'SENT', 'RESERVED') AND next_attempt_ts <= ? "
-            + "ORDER BY next_attempt_ts LIMIT ?";
+            + "AND (refund_state IS NULL OR refund_state <> 'UNCONFIRMED') ORDER BY next_attempt_ts LIMIT ?";
     private static final String BUMP = "UPDATE payments SET attempts = ?, next_attempt_ts = ? WHERE id = ? "
             + "AND state IN ('PENDING_RECONCILE', 'SENT', 'RESERVED')";
 

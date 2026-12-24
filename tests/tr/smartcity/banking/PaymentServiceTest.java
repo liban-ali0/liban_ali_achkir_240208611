@@ -172,8 +172,10 @@ public final class PaymentServiceTest implements Suite {
                     new PayRequest("EV_CHARGE", "charger-01", 100, inj, null, null, null),
                     new PayRequest("EV_CHARGE", "charger-01", 100, null, null, null, null),
                     new PayRequest("EV_CHARGE", "charger-01", 100, "FIAT", "BTC", null, null),
-                    new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", "DOGE", null, null),
-                    new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", inj, null, null),
+                    new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", "DOGE", "tx12345678", null),
+                    new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", "BTC", null, null),
+                    new PayRequest("EV_CHARGE", "charger-01", 100, "FIAT", null, "tx12345678", null),
+                    new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", inj, "tx12345678", null),
                     new PayRequest("EV_CHARGE", "charger-01", 100, "CRYPTO", "BTC", inj, null),
                     new PayRequest("EV_CHARGE", "charger-01", 100, "FIAT", null, null, "short"),
                     new PayRequest("EV_CHARGE", "charger-01", 100, "FIAT", null, null, inj));
@@ -275,36 +277,262 @@ public final class PaymentServiceTest implements Suite {
         });
     }
 
+    private static PayRequest cryptoPay(String service, String target, long amount, String txRef) {
+        return new PayRequest(service, target, amount, "CRYPTO", "ETH", txRef, null);
+    }
+
+    /** Sum of all balances and of all reservations: the bank's fiat ledger. */
+    private static long[] ledger(Db db) throws Exception {
+        return new long[] {BankFixture.num(db, "SELECT SUM(balance_minor) FROM accounts"),
+            BankFixture.num(db, "SELECT SUM(reserved_minor) FROM accounts")};
+    }
+
     private void crypto(T t, int cityPort) {
-        t.test("crypto: a confirmed settlement funds the payment; a provider failure is 502 with nothing "
-                + "reserved and fiat payments carry on", () -> {
-            SimulatedCryptoApi api = new SimulatedCryptoApi(System::currentTimeMillis);
-            CryptoPaymentProvider provider = new CryptoGatewayAdapter(api, System::currentTimeMillis);
+        SimulatedCryptoApi api = new SimulatedCryptoApi(System::currentTimeMillis);
+        CryptoPaymentProvider provider = new CryptoGatewayAdapter(api, System::currentTimeMillis);
+
+        t.test("crypto: a confirmed settlement pays for the service and never touches the fiat account; a "
+                + "provider failure is 502 with nothing reserved and fiat payments carry on", () -> {
             try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
                 Session s = BankFixture.user(bank.db, "res020", "RESIDENT", "", 1_000);
-                PaymentResult ok = bank.payments.pay(s,
-                        new PayRequest("EV_CHARGE", "charger-10", 900, "CRYPTO", "ETH", "tx12345678", null));
+                PaymentResult ok = bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-10", 900, "tx12345678"));
                 T.eq("COMMITTED", ok.state());
                 T.eq("UNLOCKED", CITY.deviceState("charger-10"));
-                T.eq(1_000L, BankFixture.balance(bank.db, s)); // paid in crypto: the fiat balance is untouched
-                T.eq("CRYPTO", BankFixture.str(bank.db, "SELECT method FROM payments WHERE id = ?", ok.paymentId()));
+                T.eq(1_000L, BankFixture.balance(bank.db, s));
+                T.eq(0L, BankFixture.reserved(bank.db, s));
+                T.eq(null, bank.payments.refundState(ok.paymentId()));
+                T.eq("tx12345678", BankFixture.str(bank.db, "SELECT tx_ref FROM payments WHERE id = ?",
+                        ok.paymentId()));
 
-                api.setFault(SimulatedCryptoApi.Fault.ERROR);
+                T.eq(400, status(() -> bank.payments.pay(s, "EV_CHARGE", "charger-11", 900, "CRYPTO"))); // no txRef
                 long rows = BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments");
-                T.eq(502, status(() -> bank.payments.pay(s, "EV_CHARGE", "charger-11", 900, "CRYPTO")));
+                api.setFault(SimulatedCryptoApi.Fault.ERROR);
+                T.eq(502, status(() -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-11", 900, "txfailed01"))));
                 api.setFault(SimulatedCryptoApi.Fault.GARBAGE);
-                T.eq(502, status(() -> bank.payments.pay(s, "EV_CHARGE", "charger-11", 900, "CRYPTO")));
-                T.eq(rows, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments"));
+                T.eq(502, status(() -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-11", 900, "txfailed01"))));
+                T.eq(rows, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments")); // no quote: reference is free
                 T.eq(1_000L, BankFixture.balance(bank.db, s));
                 T.eq(0L, BankFixture.reserved(bank.db, s));
                 T.eq("LOCKED", CITY.deviceState("charger-11"));
                 // The provider is still broken; a fiat payment does not care.
                 T.eq("COMMITTED", bank.payments.pay(s, "EV_CHARGE", "charger-11", 100, "FIAT").state());
+                api.setFault(SimulatedCryptoApi.Fault.OK);
             }
             try (Bank none = new Bank(cityPort)) { // a bank without provider offers no crypto
                 Session s = BankFixture.user(none.db, "res021", "RESIDENT", "", 1_000);
-                T.eq(502, status(() -> none.payments.pay(s, "EV_CHARGE", "charger-12", 100, "CRYPTO")));
-                T.eq(0L, BankFixture.reserved(none.db, s));
+                T.eq(502, status(() -> none.payments.pay(s, cryptoPay("EV_CHARGE", "charger-12", 100, "tx00000001"))));
+                T.eq(0L, BankFixture.num(none.db, "SELECT COUNT(*) FROM payments"));
+            }
+        });
+
+        t.test("crypto: a released crypto payment leaves the balance exactly as before and a refund DUE", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                Session s = BankFixture.user(bank.db, "res022", "RESIDENT", "", 1_000);
+                // charger-99 does not exist in the city: settled with the provider, then rejected by the city.
+                PaymentResult r = bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-99", 900, "txreleased1"));
+                T.eq("RELEASED", r.state());
+                T.eq(1_000L, BankFixture.balance(bank.db, s)); // no free fiat appears
+                T.eq(0L, BankFixture.reserved(bank.db, s));
+                T.eq(1_000L, bank.payments.balance(s).availableMinor());
+                T.eq("DUE", bank.payments.refundState(r.paymentId()));
+                // The same when the rejection only arrives through reconciliation.
+                bank.net.failNext(BankFixture.Fault.DROP_REQUEST);
+                PaymentResult p = bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-98", 500, "txreleased2"));
+                T.eq("PENDING_RECONCILE", p.state());
+                T.eq(1_000L, bank.payments.balance(s).availableMinor());
+                T.eq(1, bank.reconciler.runOnce());
+                T.eq("RELEASED", BankFixture.state(bank.db, p.paymentId()));
+                T.eq("DUE", bank.payments.refundState(p.paymentId()));
+                T.eq(new PaymentService.Balance(1_000, 0, 1_000, 0), bank.payments.balance(s));
+            }
+        });
+
+        t.test("crypto: a transfer reference pays once; reuse by the same or another user is 409 and changes "
+                + "nothing", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                Session a = BankFixture.user(bank.db, "res023", "RESIDENT", "", 1_000);
+                Session b = BankFixture.user(bank.db, "res024", "RESIDENT", "", 1_000);
+                T.eq("COMMITTED", bank.payments.pay(a, cryptoPay("EV_CHARGE", "charger-13", 900, "txonce0001")).state());
+                long rows = BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments");
+                long sent = bank.net.requests.size();
+                T.eq(409, status(() -> bank.payments.pay(a, cryptoPay("EV_CHARGE", "charger-14", 900, "txonce0001"))));
+                T.eq(409, status(() -> bank.payments.pay(b, cryptoPay("EV_CHARGE", "charger-14", 900, "txonce0001"))));
+                T.eq(409, status(() -> bank.payments.pay(b, cryptoPay("TRANSIT_PASS", "gate-05", 1, "txonce0001"))));
+                T.eq(rows, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments"));
+                T.eq(sent, (long) bank.net.requests.size());
+                T.eq("LOCKED", CITY.deviceState("charger-14"));
+                T.eq(1L, CITY.actuations("charger-13"));
+                T.eq(1_000L, BankFixture.balance(bank.db, a));
+                T.eq(1_000L, BankFixture.balance(bank.db, b));
+                // A reference whose payment was released stays used: its refund is due, not a second service.
+                bank.payments.pay(a, cryptoPay("EV_CHARGE", "charger-99", 900, "txonce0002"));
+                T.eq(409, status(() -> bank.payments.pay(b, cryptoPay("EV_CHARGE", "charger-14", 900, "txonce0002"))));
+                // Many at once with one reference: exactly one is served.
+                ExecutorService pool = Executors.newFixedThreadPool(8);
+                List<Future<String>> results = new ArrayList<>();
+                for (int i = 0; i < 8; i++) {
+                    Session who = i % 2 == 0 ? a : b;
+                    results.add(pool.submit(() -> {
+                        try {
+                            return bank.payments.pay(who, cryptoPay("EV_CHARGE", "charger-15", 100, "txonce0003"))
+                                    .state();
+                        } catch (PaymentException e) {
+                            return Integer.toString(e.status());
+                        }
+                    }));
+                }
+                int served = 0;
+                for (Future<String> f : results) {
+                    String outcome = f.get();
+                    T.check(outcome.equals("COMMITTED") || outcome.equals("409"), outcome);
+                    served += outcome.equals("COMMITTED") ? 1 : 0;
+                }
+                pool.shutdown();
+                T.eq(1, served);
+                T.eq(1L, CITY.actuations("charger-15"));
+            }
+        });
+
+        t.test("crypto: a settle call that fails without answer keeps the reference used and flags it", () -> {
+            CryptoPaymentProvider lost = new CryptoPaymentProvider() {
+                @Override
+                public Quote quote(String asset, long fiatMinor) {
+                    return provider.quote(asset, fiatMinor);
+                }
+
+                @Override
+                public Settlement settle(String quoteId, String txRef) {
+                    provider.settle(quoteId, txRef); // the provider settles, the answer is lost
+                    throw new tr.smartcity.crypto.CryptoException(tr.smartcity.crypto.CryptoException.Code.TIMEOUT,
+                            "injected");
+                }
+            };
+            try (Bank bank = new Bank(cityPort, null, lost, Bank.IMMEDIATE)) {
+                Session s = BankFixture.user(bank.db, "res025", "RESIDENT", "", 1_000);
+                T.eq(502, status(() -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-16", 900, "txlost0001"))));
+                String id = BankFixture.str(bank.db, "SELECT id FROM payments WHERE tx_ref = 'txlost0001'");
+                T.eq("RELEASED", BankFixture.state(bank.db, id));
+                T.eq("UNCONFIRMED", bank.payments.refundState(id));
+                T.eq(409, status(() -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-16", 900, "txlost0001"))));
+                T.eq(0, bank.reconciler.runOnce()); // nothing for the reconciler: no command was ever due
+                T.eq("LOCKED", CITY.deviceState("charger-16"));
+                T.eq(new PaymentService.Balance(1_000, 0, 1_000, 0), bank.payments.balance(s));
+            }
+        });
+
+        t.test("crypto: a payment whose settlement is not yet confirmed is never sent to the city", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                Session s = BankFixture.user(bank.db, "res026", "RESIDENT", "", 1_000);
+                // The bank stopped between claiming the reference and the provider's answer.
+                String id = "e".repeat(32);
+                BankFixture.update(bank.db, "INSERT INTO payments(id, user_id, service, target, amount_minor, "
+                        + "method, state, tx_ref, refund_state, next_attempt_ts, created_ts, updated_ts) VALUES "
+                        + "(?, ?, 'EV_CHARGE', 'charger-17', 300, 'CRYPTO', 'RESERVED', 'txcrash001', 'UNCONFIRMED', "
+                        + "0, 1, 1)", id, s.userId());
+                T.eq(null, bank.payments.prepare(id));
+                T.eq(0, bank.reconciler.runOnce());
+                T.eq("LOCKED", CITY.deviceState("charger-17"));
+                T.eq("RESERVED", BankFixture.state(bank.db, id));
+                T.eq(new PaymentService.Balance(1_000, 0, 1_000, 0), bank.payments.balance(s));
+            }
+        });
+
+        t.test("crypto: a utility payment racing with another payment of the same debt leaves no stray credit", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                Session s = BankFixture.user(bank.db, "res027", "RESIDENT", "", 1_000);
+                bank.payments.addUtilityDue(s.userId(), 600);
+                ExecutorService pool = Executors.newFixedThreadPool(6);
+                CountDownLatch go = new CountDownLatch(1);
+                List<Future<String>> results = new ArrayList<>();
+                for (int i = 0; i < 6; i++) { // six payments of 600 for a debt of 600: three crypto, three fiat
+                    PayRequest q = i % 2 == 0 ? cryptoPay("UTILITY", "meter-027", 600, "txutility" + i)
+                            : new PayRequest("UTILITY", "meter-027", 600, "FIAT", null, null, null);
+                    results.add(pool.submit(() -> {
+                        go.await();
+                        try {
+                            return q.method() + " " + bank.payments.pay(s, q).state();
+                        } catch (PaymentException e) {
+                            return q.method() + " " + e.status();
+                        }
+                    }));
+                }
+                go.countDown();
+                List<String> outcomes = new ArrayList<>();
+                for (Future<String> f : results) {
+                    outcomes.add(f.get());
+                }
+                pool.shutdown();
+                List<String> won = outcomes.stream().filter(o -> o.endsWith("COMMITTED")).toList();
+                T.eq(1, won.size());
+                PaymentService.Balance after = bank.payments.balance(s);
+                T.eq(0L, after.utilityDueMinor());
+                T.eq(0L, after.reservedMinor());
+                // The balance moved only if the fiat payment won; no crypto credit exists either way.
+                T.eq(won.get(0).startsWith("FIAT") ? 400L : 1_000L, after.balanceMinor());
+                // Every crypto payment that settled but lost the race is recorded with its refund due.
+                long settledLosers = BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE user_id = ? "
+                        + "AND method = 'CRYPTO' AND state = 'RELEASED' AND refund_state = 'DUE'", s.userId());
+                long cryptoRows = BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE user_id = ? "
+                        + "AND method = 'CRYPTO'", s.userId());
+                T.eq(cryptoRows - (won.get(0).startsWith("CRYPTO") ? 1 : 0), settledLosers);
+            }
+        });
+
+        t.test("ledger: over 200 random fiat and crypto payments with city rejections and lost replies, "
+                + "balances change by exactly the committed fiat payments", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                List<Session> users = new ArrayList<>();
+                for (int i = 0; i < 5; i++) {
+                    users.add(BankFixture.user(bank.db, "res05" + i, "RESIDENT", "", 3_000));
+                }
+                long[] start = ledger(bank.db);
+                java.util.Random rnd = new java.util.Random(501);
+                for (int i = 0; i < 200; i++) {
+                    Session s = users.get(rnd.nextInt(users.size()));
+                    boolean rejected = rnd.nextInt(4) == 0;                 // a charger the city does not have
+                    String target = rejected ? "charger-9" + rnd.nextInt(10)
+                            : String.format("charger-%02d", 1 + rnd.nextInt(20));
+                    long amount = 1 + rnd.nextInt(400);
+                    int fault = rnd.nextInt(10);
+                    if (fault == 0) {
+                        bank.net.failNext(BankFixture.Fault.DROP_RESPONSE);
+                    } else if (fault == 1) {
+                        bank.net.failNext(BankFixture.Fault.DROP_REQUEST);
+                    }
+                    try {
+                        bank.payments.pay(s, rnd.nextBoolean() ? cryptoPay("EV_CHARGE", target, amount, "txledger" + i)
+                                : new PayRequest("EV_CHARGE", target, amount, "FIAT", null, null, null));
+                    } catch (PaymentException e) {
+                        T.eq(402, e.status()); // a fiat payment the balance no longer covers
+                    }
+                    if (rnd.nextInt(5) == 0) {
+                        bank.reconciler.runOnce();
+                    }
+                    long[] now = ledger(bank.db);
+                    long committedFiat = BankFixture.num(bank.db, "SELECT COALESCE(SUM(amount_minor), 0) FROM "
+                            + "payments WHERE method = 'FIAT' AND state = 'COMMITTED'");
+                    long openFiat = BankFixture.num(bank.db, "SELECT COALESCE(SUM(amount_minor), 0) FROM payments "
+                            + "WHERE method = 'FIAT' AND state IN ('RESERVED', 'SENT', 'PENDING_RECONCILE')");
+                    T.eq(start[0] - committedFiat, now[0]);
+                    T.eq(openFiat, now[1]);
+                }
+                bank.net.failNext(BankFixture.Fault.NONE);
+                for (int i = 0; i < 5 && bank.reconciler.runOnce() > 0; i++) {
+                    // until nothing is left to resolve
+                }
+                T.eq(0L, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE state NOT IN "
+                        + "('COMMITTED', 'RELEASED')"));
+                T.eq(0L, ledger(bank.db)[1]);
+                T.eq(start[0] - BankFixture.num(bank.db, "SELECT COALESCE(SUM(amount_minor), 0) FROM payments "
+                        + "WHERE method = 'FIAT' AND state = 'COMMITTED'"), ledger(bank.db)[0]);
+                // Every released crypto payment, and no other payment, has a refund due.
+                T.eq(BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE method = 'CRYPTO' "
+                        + "AND state = 'RELEASED'"),
+                        BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE refund_state = 'DUE'"));
+                T.check(BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE refund_state = 'DUE'") > 5,
+                        "the mix did release crypto payments");
+                T.eq(0L, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments WHERE refund_state IS NOT NULL "
+                        + "AND NOT (method = 'CRYPTO' AND state = 'RELEASED')"));
             }
         });
     }

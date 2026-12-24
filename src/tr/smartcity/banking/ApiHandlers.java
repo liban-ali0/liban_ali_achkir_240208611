@@ -31,13 +31,17 @@ import tr.smartcity.common.Receipt;
  * <pre>
  * POST /api/login    {user, password}                      200 {token, expiresInSec}
  * POST /api/logout                                         200 {ok}
- * POST /api/pay      {service, target, amount, method      200 {paymentId, state, receipt}  COMMITTED
+ * POST /api/pay      {service, target, amount, method      200 {paymentId, state, receipt, refund}  COMMITTED
  *                     [, asset] [, txRef]}                 202 same shape                   outcome pending
  *                    optional header Idempotency-Key       409 same shape + error           RELEASED
  * GET  /api/balance                                        200 {balance, reserved, available, utilityDue}
  * GET  /api/history                                        200 {payments: [...]}
- * GET  /api/payment?id=ID                                  200 {paymentId, state, receipt}
+ * GET  /api/payment?id=ID                                  200 {paymentId, state, receipt, refund}
  * </pre>
+ * A CRYPTO payment must carry {@code txRef}, the customer's transfer
+ * reference; one reference pays once (409 {@code tx_ref_reused} after that).
+ * {@code refund} is null except for a crypto payment that was settled but
+ * not served ({@code DUE}) or whose settlement is unknown ({@code UNCONFIRMED}).
  * Errors are {@code {"error":"code"}} with a fixed code: never a stack
  * trace, an exception message or SQL text. The session token travels only in
  * the {@code Authorization: Bearer} header; there are no cookies, and a
@@ -305,12 +309,13 @@ public final class ApiHandlers implements HttpHandler {
 
     // ---- responses ----
 
-    private static Map<String, Object> view(PaymentResult r) {
+    private Map<String, Object> view(PaymentResult r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("paymentId", r.paymentId());
         m.put("state", r.state());
         Receipt receipt = r.receipt();
         m.put("receipt", receipt == null ? null : Json.parseObject(receipt.toJson()));
+        m.put("refund", payments.refundState(r.paymentId())); // crypto only: DUE or UNCONFIRMED, else null
         return m;
     }
 

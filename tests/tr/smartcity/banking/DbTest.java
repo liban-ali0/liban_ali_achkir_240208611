@@ -165,7 +165,7 @@ public final class DbTest implements Suite {
                         "utility_due_since_ts", "throttle_percent"), columns(db, "ACCOUNTS"));
                 T.eq(Set.of("id", "user_id", "service", "target", "amount_minor", "method", "state", "cmd_id",
                         "receipt_json", "created_ts", "updated_ts", "idem_key", "cmd_line", "sent_ts", "attempts",
-                        "next_attempt_ts"), columns(db, "PAYMENTS"));
+                        "next_attempt_ts", "tx_ref", "refund_state"), columns(db, "PAYMENTS"));
                 T.eq(Set.of("token_hash", "user_id", "expires_ts"), columns(db, "SESSIONS"));
                 T.eq(1L, queryLong(db, "SELECT COUNT(*) FROM information_schema.index_columns "
                         + "WHERE table_schema = 'PUBLIC' AND table_name = 'PAYMENTS' AND column_name = 'STATE'"));

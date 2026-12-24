@@ -77,7 +77,12 @@ public final class Db implements AutoCloseable {
             "ALTER TABLE payments ADD COLUMN IF NOT EXISTS next_attempt_ts BIGINT DEFAULT 0 NOT NULL",
             "CREATE UNIQUE INDEX IF NOT EXISTS payments_idem ON payments(user_id, idem_key)",
             "CREATE INDEX IF NOT EXISTS payments_target ON payments(target, created_ts)",
-            "ALTER TABLE accounts ADD COLUMN IF NOT EXISTS throttle_percent INT DEFAULT 100 NOT NULL");
+            "ALTER TABLE accounts ADD COLUMN IF NOT EXISTS throttle_percent INT DEFAULT 100 NOT NULL",
+            // Crypto payments: the customer's transfer reference pays for one payment only, and
+            // refund_state says whether the provider owes the customer the settled amount back.
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS tx_ref VARCHAR(64)",
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_state VARCHAR(12)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS payments_tx_ref ON payments(tx_ref)");
 
     private final String jdbcUrl;
     private final List<Connection> all = new ArrayList<>();

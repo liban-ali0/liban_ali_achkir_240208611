@@ -287,8 +287,25 @@ public final class ApiTest implements Suite {
             Map<String, Object> body = new HashMap<>(Json.parseObject(payBody("EV_CHARGE", "charger-04", 900,
                     "CRYPTO")));
             body.put("asset", "BTC");
+            T.eq(400, call(http, "POST", "/api/pay", a, Json.write(body)).status()); // no transfer reference
+            body.put("txRef", "apitx00001");
             Resp ok = call(http, "POST", "/api/pay", a, Json.write(body));
             T.eq(200, ok.status());
+            T.eq(null, ok.json().get("refund"));
+            Resp reused = call(http, "POST", "/api/pay", a, Json.write(body));
+            T.eq(409, reused.status());
+            T.eq("{\"error\":\"tx_ref_reused\"}", reused.body());
+            T.eq(1L, CITY.actuations("charger-04"));
+            // Settled, then refused by the city: no fiat appears and the refund is shown as due.
+            body.put("txRef", "apitx00002");
+            body.put("target", "charger-77");
+            Resp released = call(http, "POST", "/api/pay", a, Json.write(body));
+            T.eq(409, released.status());
+            T.eq("DUE", released.json().get("refund"));
+            T.eq("DUE", call(http, "GET", "/api/payment?id=" + released.json().get("paymentId"), a, null).json()
+                    .get("refund"));
+            T.eq(before, account(bank, "res001", "balance"));
+            T.eq(0L, account(bank, "res001", "reserved"));
             T.eq("UNLOCKED", CITY.deviceState("charger-04"));
             T.eq(before, account(bank, "res001", "balance")); // paid in crypto
 
@@ -302,7 +319,9 @@ public final class ApiTest implements Suite {
                     throw new IllegalStateException(e);
                 }
             });
-            Resp failed = call(http, "POST", "/api/pay", a, payBody("EV_CHARGE", "charger-06", 900, "CRYPTO"));
+            body.put("txRef", "apitx00003");
+            body.put("target", "charger-06");
+            Resp failed = call(http, "POST", "/api/pay", a, Json.write(body));
             T.eq(502, failed.status());
             T.eq("{\"error\":\"crypto_unavailable\"}", failed.body());
             T.eq(200, fiat.get(10, TimeUnit.SECONDS).status());

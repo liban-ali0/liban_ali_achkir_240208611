@@ -54,16 +54,32 @@ import tr.smartcity.crypto.Sanitizer;
  * <p>Utility payments actuate nothing: they reduce the account's utility
  * debt and commit locally in one transaction.
  *
- * <p>Crypto payments: the quote is settled with the provider first, and only
- * a confirmed settlement goes on. The settlement funds the payment: its fiat
- * value is credited and reserved in the same transaction, after which the
- * payment follows the lifecycle above (a RELEASED crypto payment therefore
- * leaves the customer a fiat refund). A provider failure ends the payment
- * with 502 and nothing reserved or credited. Settling before recording is
- * safe only because the provider is simulated and moves no real asset: a
- * real provider would need the intent (quote id, transfer reference)
- * persisted first and an idempotent settle or a settlement query, so that a
- * crash or timeout between "settled" and "credited" can be reconciled.
+ * <p>Crypto payments never touch the fiat account: nothing is credited,
+ * reserved or debited, so a crypto payment can never leave spendable fiat
+ * behind, whatever happens to it. The customer's transfer reference
+ * ({@code txRef}, required) is claimed first, by inserting the payment row
+ * with a database-wide UNIQUE reference <em>before</em> the provider is
+ * called; a reference therefore pays for one payment only, for any user.
+ * Until the provider confirms, the row is inert (state RESERVED with
+ * {@code refund_state} UNCONFIRMED): no command is ever built for it. Then
+ * one quote is requested and settled once.
+ * <ul>
+ * <li>Confirmed: the row becomes an ordinary payment and follows the
+ *     lifecycle above. If it ends RELEASED (or a utility payment finds the
+ *     debt already paid) the customer paid for nothing:
+ *     {@code refund_state} becomes DUE.</li>
+ * <li>No quote, or the provider says "not confirmed": nothing was paid; the
+ *     row is deleted and the reference is free again (502 or 402).</li>
+ * <li>The settle call fails without an answer: the provider may have
+ *     settled. The row ends RELEASED with {@code refund_state} UNCONFIRMED
+ *     and the reference stays used (502).</li>
+ * </ul>
+ * The simulated provider has no refund or settlement-query call, so DUE and
+ * UNCONFIRMED are records for an operator, shown by {@code /api/payment};
+ * nothing is paid out automatically. A real provider would need exactly
+ * those two calls, and the same holds for a bank that stops between the
+ * provider's confirmation and recording it (the row then stays RESERVED and
+ * UNCONFIRMED).
  */
 public final class PaymentService {
     /** Lifecycle states, as stored in {@code payments.state}. */
@@ -79,6 +95,10 @@ public final class PaymentService {
     public static final Set<String> FINAL_REASONS = Set.of("BAD_INPUT", "OUT_OF_SCOPE", "BAD_TOKEN", "BAD_SIGNATURE");
     /** Asset used for a crypto payment that names none. */
     public static final String DEFAULT_ASSET = "USDT";
+    /** {@code refund_state}: the provider settled but no service was delivered; it owes the amount back. */
+    public static final String REFUND_DUE = "DUE";
+    /** {@code refund_state}: it is not known whether the provider settled; an operator must find out. */
+    public static final String REFUND_UNCONFIRMED = "UNCONFIRMED";
 
     /** Services and the city command each one triggers (none for UTILITY). */
     private static final Map<String, String> COMMAND = Map.of("EV_CHARGE", "UNLOCK_CHARGER", "TRANSIT_PASS",
@@ -96,7 +116,6 @@ public final class PaymentService {
             + "FROM accounts WHERE user_id = ? FOR UPDATE";
     private static final String READ_ACCOUNT = "SELECT balance_minor, reserved_minor, utility_due_minor "
             + "FROM accounts WHERE user_id = ?";
-    private static final String CREDIT = "UPDATE accounts SET balance_minor = balance_minor + ? WHERE user_id = ?";
     private static final String RESERVE = "UPDATE accounts SET reserved_minor = reserved_minor + ? WHERE user_id = ?";
     private static final String COMMIT_FUNDS = "UPDATE accounts SET balance_minor = balance_minor - ?, "
             + "reserved_minor = reserved_minor - ? WHERE user_id = ?";
@@ -107,19 +126,29 @@ public final class PaymentService {
             + "CASE WHEN utility_due_minor = ? THEN NULL ELSE utility_due_since_ts END WHERE user_id = ?";
     private static final String ADD_UTILITY_DUE = "UPDATE accounts SET utility_due_minor = utility_due_minor + ?, "
             + "utility_due_since_ts = COALESCE(utility_due_since_ts, ?) WHERE user_id = ?";
+    private static final String SETTLE_DEBT = "UPDATE accounts SET utility_due_minor = utility_due_minor - ?, "
+            + "utility_due_since_ts = CASE WHEN utility_due_minor = ? THEN NULL ELSE utility_due_since_ts END "
+            + "WHERE user_id = ?";
     private static final String INSERT_PAYMENT = "INSERT INTO payments(id, user_id, service, target, amount_minor, "
-            + "method, state, idem_key, next_attempt_ts, created_ts, updated_ts) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + "method, state, idem_key, tx_ref, refund_state, next_attempt_ts, created_ts, updated_ts) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String CONFIRM = "UPDATE payments SET state = ?, refund_state = NULL, next_attempt_ts = ?, "
+            + "updated_ts = ? WHERE id = ? AND state = 'RESERVED' AND refund_state = 'UNCONFIRMED'";
+    private static final String ABANDON = "UPDATE payments SET state = 'RELEASED', refund_state = ?, updated_ts = ? "
+            + "WHERE id = ? AND state = 'RESERVED' AND refund_state = 'UNCONFIRMED'";
+    private static final String UNCLAIM = "DELETE FROM payments WHERE id = ? AND state = 'RESERVED' "
+            + "AND refund_state = 'UNCONFIRMED'";
+    private static final String REFUND_STATE = "SELECT refund_state FROM payments WHERE id = ?";
     private static final String OWNER = "SELECT user_id FROM payments WHERE id = ?";
     private static final String LOCK_PAYMENT = "SELECT service, target, amount_minor, state, cmd_id, cmd_line, "
-            + "receipt_json FROM payments WHERE id = ? FOR UPDATE";
+            + "receipt_json, method, refund_state FROM payments WHERE id = ? FOR UPDATE";
     private static final String MARK_SENT = "UPDATE payments SET state = CASE WHEN state = 'RESERVED' THEN 'SENT' "
             + "ELSE state END, cmd_id = ?, cmd_line = ?, sent_ts = ?, next_attempt_ts = ?, updated_ts = ? "
             + "WHERE id = ?";
     private static final String MARK_PENDING = "UPDATE payments SET state = 'PENDING_RECONCILE', updated_ts = ? "
             + "WHERE id = ?";
-    private static final String FINISH = "UPDATE payments SET state = ?, receipt_json = ?, updated_ts = ? "
-            + "WHERE id = ?";
+    private static final String FINISH = "UPDATE payments SET state = ?, receipt_json = ?, refund_state = ?, "
+            + "updated_ts = ? WHERE id = ?";
     private static final String FIND_BY_KEY = "SELECT id, service, target, amount_minor, method FROM payments "
             + "WHERE user_id = ? AND idem_key = ?";
     private static final String FIND = "SELECT user_id, target, state, receipt_json FROM payments WHERE id = ?";
@@ -129,7 +158,11 @@ public final class PaymentService {
     private static final String HISTORY_TARGETS = "SELECT id, service, target, amount_minor, method, state, "
             + "created_ts, updated_ts FROM payments WHERE target = ANY(?) ORDER BY created_ts DESC, id LIMIT ?";
 
-    /** Everything a payment request may carry; asset, txRef and idempotencyKey are optional (null). */
+    /**
+     * Everything a payment request may carry. asset and idempotencyKey are
+     * optional (null); txRef, the customer's transfer reference, is required
+     * for CRYPTO and not allowed for FIAT.
+     */
     public record PayRequest(String service, String target, long amountMinor, String method, String asset,
             String txRef, String idempotencyKey) {
     }
@@ -152,7 +185,7 @@ public final class PaymentService {
         R run(Connection c) throws SQLException, PaymentException;
     }
 
-    /** Signals that the idempotency key was inserted by a concurrent request. */
+    /** Signals that the idempotency key or the transfer reference is already in the table. */
     private static final class DuplicateKeyException extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }
@@ -201,9 +234,11 @@ public final class PaymentService {
      * <p>With an idempotency key, a repeat of the same request by the same
      * user returns the original payment as it stands now and charges nothing.
      *
-     * @throws PaymentException 400 for invalid input, 403 if the caller is not a resident or pays
-     *         another resident's meter, 402 for insufficient funds (nothing reserved), 409 for an
-     *         idempotency key reused with different details, 502 if the crypto provider failed
+     * @throws PaymentException 400 for invalid input (a crypto payment without transfer reference
+     *         included), 403 if the caller is not a resident or pays another resident's meter, 402 for
+     *         insufficient funds (nothing reserved) or a settlement the provider did not confirm, 409 for
+     *         an idempotency key reused with different details or a transfer reference used before,
+     *         502 if the crypto provider failed
      */
     public PaymentResult pay(Session s, PayRequest q) throws PaymentException {
         validate(q);
@@ -221,17 +256,21 @@ public final class PaymentService {
             checkUtility(s, q);
         }
         String id = Crypto.hex(randomBytes(16));
-        boolean cryptoPaid = "CRYPTO".equals(q.method());
-        if (cryptoPaid) {
-            settleCrypto(q, id);
-        }
-        try {
+        if ("CRYPTO".equals(q.method())) {
+            claimAndSettle(s, q, id); // returns only for a confirmed settlement
             if (utility) {
-                return payUtility(s, q, id, cryptoPaid);
+                return settleDebtWithCrypto(s, q, id);
             }
-            reserve(s, q, id, cryptoPaid);
-        } catch (DuplicateKeyException e) {
-            return findByKey(s, q).orElseThrow(() -> new IllegalStateException("idempotency key vanished"));
+            confirm(id, RESERVED);
+        } else {
+            try {
+                if (utility) {
+                    return payUtility(s, q, id);
+                }
+                reserve(s, q, id);
+            } catch (DuplicateKeyException e) {
+                return findByKey(s, q).orElseThrow(() -> new IllegalStateException("idempotency key vanished"));
+            }
         }
         Envelope command = prepare(id);
         try {
@@ -337,13 +376,31 @@ public final class PaymentService {
         }
     }
 
+    /**
+     * What the crypto provider owes for a payment: null (nothing; every fiat
+     * payment), {@link #REFUND_DUE} or {@link #REFUND_UNCONFIRMED}. The
+     * caller must already be allowed to see the payment.
+     */
+    public String refundState(String paymentId) {
+        try (Connection c = db.get(); PreparedStatement ps = c.prepareStatement(REFUND_STATE)) {
+            ps.setString(1, paymentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        } catch (SQLException e) {
+            throw failure(e);
+        }
+    }
+
     // ---- used by the reconciler ----
 
     /**
      * Builds a new signed command for a payment (new nonce, sequence number
      * and time; same payment id) and stores its id and text with the payment
      * before returning it, so what is stored is always what is sent next.
-     * Returns null if the payment is already final.
+     * Returns null if the payment is already final, or is a crypto payment
+     * whose settlement the provider has not confirmed: no command is ever
+     * sent for money that was not received.
      */
     Envelope prepare(String paymentId) {
         return txUnchecked(c -> {
@@ -354,8 +411,9 @@ public final class PaymentService {
                         throw new IllegalArgumentException("unknown payment");
                     }
                     String state = rs.getString(4);
-                    if (COMMITTED.equals(state) || RELEASED.equals(state)) {
-                        return null;
+                    if (COMMITTED.equals(state) || RELEASED.equals(state)
+                            || REFUND_UNCONFIRMED.equals(rs.getString(9))) {
+                        return null; // final, or a crypto payment whose settlement is not confirmed
                     }
                     Envelope e = link.command(COMMAND.get(rs.getString(1)), rs.getString(2),
                             Map.of("paymentId", paymentId));
@@ -371,7 +429,8 @@ public final class PaymentService {
      * Applies the city's answer to a payment, in one transaction that locks
      * the account and the payment: COMMITTED, RELEASED, or (for a null,
      * unverifiable, unbound or non-definitive receipt) PENDING_RECONCILE with
-     * the funds still reserved. A payment that is already final is returned
+     * the funds still reserved. For a crypto payment no fiat moves; its
+     * release records the refund as due instead. A payment that is already final is returned
      * unchanged, so applying an answer twice is harmless.
      */
     PaymentResult apply(String paymentId, Receipt r) {
@@ -395,17 +454,25 @@ public final class PaymentService {
                     if (COMMITTED.equals(state) || RELEASED.equals(state)) {
                         return new PaymentResult(paymentId, state, receipt(rs.getString(7)));
                     }
+                    if (REFUND_UNCONFIRMED.equals(rs.getString(9))) {
+                        return new PaymentResult(paymentId, state, null); // unsettled crypto: nothing applies
+                    }
                     long amount = rs.getLong(3);
+                    boolean fiat = !"CRYPTO".equals(rs.getString(8)); // crypto never holds or moves fiat
                     long now = clockMs.getAsLong();
                     switch (decide(paymentId, rs.getString(5), rs.getString(6), r, receiptKey)) {
                         case COMMIT -> {
-                            update(c, COMMIT_FUNDS, amount, amount, userId);
-                            update(c, FINISH, COMMITTED, r.toJson(), now, paymentId);
+                            if (fiat) {
+                                update(c, COMMIT_FUNDS, amount, amount, userId);
+                            }
+                            update(c, FINISH, COMMITTED, r.toJson(), null, now, paymentId);
                             return new PaymentResult(paymentId, COMMITTED, r);
                         }
                         case RELEASE -> {
-                            update(c, RELEASE_FUNDS, amount, userId);
-                            update(c, FINISH, RELEASED, r.toJson(), now, paymentId);
+                            if (fiat) {
+                                update(c, RELEASE_FUNDS, amount, userId);
+                            }
+                            update(c, FINISH, RELEASED, r.toJson(), fiat ? null : REFUND_DUE, now, paymentId);
                             return new PaymentResult(paymentId, RELEASED, r);
                         }
                         default -> {
@@ -449,7 +516,7 @@ public final class PaymentService {
                 && q.amountMinor() >= 1 && q.amountMinor() <= MAX_AMOUNT_MINOR
                 && q.method() != null && METHODS.contains(q.method())
                 && (q.asset() == null || (crypto && Sanitizer.ASSETS.contains(q.asset())))
-                && (q.txRef() == null || (crypto && TX_REF.matcher(q.txRef()).matches()))
+                && (crypto ? q.txRef() != null && TX_REF.matcher(q.txRef()).matches() : q.txRef() == null)
                 && (q.idempotencyKey() == null || IDEM_KEY.matcher(q.idempotencyKey()).matches());
         if (!ok) {
             throw new PaymentException(400, "bad_request");
@@ -499,68 +566,136 @@ public final class PaymentService {
         }
     }
 
-    /** Quotes and settles with the provider; returns only for a confirmed settlement. */
-    private void settleCrypto(PayRequest q, String paymentId) throws PaymentException {
+    /**
+     * Claims the transfer reference (the inert payment row, committed before
+     * the provider is called), then requests one quote and settles it once.
+     * Returns only for a confirmed settlement; see the class comment for
+     * what each failure leaves behind.
+     */
+    private void claimAndSettle(Session s, PayRequest q, String id) throws PaymentException {
         if (crypto == null) {
             throw new PaymentException(502, "crypto_unavailable");
         }
         try {
-            CryptoPaymentProvider.Quote quote = crypto.quote(q.asset() == null ? DEFAULT_ASSET : q.asset(),
-                    q.amountMinor());
-            String txRef = q.txRef() == null ? paymentId : q.txRef();
-            if (!crypto.settle(quote.quoteId(), txRef).confirmed()) {
-                throw new PaymentException(402, "crypto_not_confirmed");
+            tx(c -> {
+                insert(c, s, q, id, RESERVED, REFUND_UNCONFIRMED, Long.MAX_VALUE);
+                return null;
+            });
+        } catch (DuplicateKeyException e) {
+            // The idempotency key or the reference exists already; a repeat of the same request shows up here.
+            if (q.idempotencyKey() != null && findByKey(s, q).isPresent()) {
+                throw new PaymentException(409, "payment_in_progress");
             }
+            throw new PaymentException(409, "tx_ref_reused");
+        }
+        CryptoPaymentProvider.Quote quote;
+        try {
+            quote = crypto.quote(q.asset() == null ? DEFAULT_ASSET : q.asset(), q.amountMinor());
         } catch (CryptoException e) {
+            unclaim(id);
             metrics.count("crypto.err");
             throw new PaymentException(502, "crypto_unavailable");
         }
+        boolean confirmed;
+        try {
+            confirmed = crypto.settle(quote.quoteId(), q.txRef()).confirmed();
+        } catch (CryptoException e) {
+            abandon(id, REFUND_UNCONFIRMED);
+            metrics.count("crypto.err");
+            throw new PaymentException(502, "crypto_unavailable");
+        }
+        if (!confirmed) {
+            unclaim(id);
+            throw new PaymentException(402, "crypto_not_confirmed");
+        }
     }
 
-    /** RESERVED: reserves the amount (after crediting a crypto settlement) and inserts the payment row. */
-    private void reserve(Session s, PayRequest q, String id, boolean credit) throws PaymentException {
-        tx(c -> {
-            long available = lockAccount(c, s.userId())[0];
-            if (credit) {
-                update(c, CREDIT, q.amountMinor(), s.userId());
-            } else if (available < q.amountMinor()) {
-                throw new PaymentException(402, "insufficient_funds");
-            }
-            update(c, RESERVE, q.amountMinor(), s.userId());
-            insert(c, s, q, id, RESERVED);
+    /** A settled crypto payment becomes an ordinary one in the given state (still no fiat involved). */
+    private void confirm(String id, String state) {
+        long now = clockMs.getAsLong();
+        txUnchecked(c -> {
+            update(c, CONFIRM, state, now + reconcileDelayMs, now, id);
             return null;
         });
     }
 
-    /** Settles utility debt and commits locally; no command is sent and no receipt exists. */
-    private PaymentResult payUtility(Session s, PayRequest q, String id, boolean credit) throws PaymentException {
-        Tx<Boolean> body = c -> {
-            long[] account = lockAccount(c, s.userId());
-            if (credit) {
-                update(c, CREDIT, q.amountMinor(), s.userId());
-            } else if (account[0] < q.amountMinor()) {
+    /** Ends a claimed crypto payment without service; refundState says what the provider may owe. */
+    private void abandon(String id, String refundState) {
+        txUnchecked(c -> {
+            update(c, ABANDON, refundState, clockMs.getAsLong(), id);
+            return null;
+        });
+    }
+
+    /** Removes the claim of a payment for which the provider took nothing; the reference is free again. */
+    private void unclaim(String id) {
+        txUnchecked(c -> {
+            update(c, UNCLAIM, id);
+            return null;
+        });
+    }
+
+    /** RESERVED: reserves the amount on the locked account and inserts the payment row. */
+    private void reserve(Session s, PayRequest q, String id) throws PaymentException {
+        tx(c -> {
+            if (lockAccount(c, s.userId())[0] < q.amountMinor()) {
                 throw new PaymentException(402, "insufficient_funds");
             }
+            update(c, RESERVE, q.amountMinor(), s.userId());
+            insert(c, s, q, id, RESERVED, null, clockMs.getAsLong() + reconcileDelayMs);
+            return null;
+        });
+    }
+
+    /** Settles utility debt from the balance and commits locally; no command is sent and no receipt exists. */
+    private PaymentResult payUtility(Session s, PayRequest q, String id) throws PaymentException {
+        tx(c -> {
+            long[] account = lockAccount(c, s.userId());
             if (q.amountMinor() > account[1]) {
-                return false; // paid by someone else meanwhile; a crypto credit still stands
+                throw new PaymentException(400, "amount_exceeds_due"); // paid by another request meanwhile
+            }
+            if (account[0] < q.amountMinor()) {
+                throw new PaymentException(402, "insufficient_funds");
             }
             update(c, PAY_UTILITY, q.amountMinor(), q.amountMinor(), q.amountMinor(), s.userId());
-            insert(c, s, q, id, COMMITTED);
+            insert(c, s, q, id, COMMITTED, null, 0);
+            return null;
+        });
+        return new PaymentResult(id, COMMITTED, null);
+    }
+
+    /**
+     * Settles utility debt with a confirmed crypto settlement: under the
+     * account lock the debt goes down and the payment is committed, or, if
+     * the debt was paid by another request meanwhile, nothing changes and the
+     * payment ends RELEASED with its refund due. The balance is never touched.
+     */
+    private PaymentResult settleDebtWithCrypto(Session s, PayRequest q, String id) throws PaymentException {
+        boolean paid = tx(c -> {
+            if (q.amountMinor() > lockAccount(c, s.userId())[1]) {
+                return false;
+            }
+            update(c, SETTLE_DEBT, q.amountMinor(), q.amountMinor(), s.userId());
+            long now = clockMs.getAsLong();
+            update(c, CONFIRM, COMMITTED, 0L, now, id);
             return true;
-        };
-        if (!tx(body)) {
+        });
+        if (!paid) {
+            abandon(id, REFUND_DUE);
             throw new PaymentException(400, "amount_exceeds_due");
         }
         return new PaymentResult(id, COMMITTED, null);
     }
 
-    private void insert(Connection c, Session s, PayRequest q, String id, String state) throws SQLException {
+    /** Inserts the payment row; a used idempotency key or transfer reference is a DuplicateKeyException. */
+    private void insert(Connection c, Session s, PayRequest q, String id, String state, String refundState,
+            long nextAttemptTs) throws SQLException {
         long now = clockMs.getAsLong();
         try {
             update(c, INSERT_PAYMENT, id, s.userId(), q.service(), q.target(), q.amountMinor(), q.method(), state,
-                    q.idempotencyKey(), now + reconcileDelayMs, now, now);
+                    q.idempotencyKey(), q.txRef(), refundState, nextAttemptTs, now, now);
         } catch (SQLException e) {
-            if (DUPLICATE_KEY.equals(e.getSQLState()) && q.idempotencyKey() != null) {
+            if (DUPLICATE_KEY.equals(e.getSQLState()) && (q.idempotencyKey() != null || q.txRef() != null)) {
                 throw new DuplicateKeyException();
             }
             throw e;
