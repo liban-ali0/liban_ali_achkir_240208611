@@ -65,6 +65,30 @@ cannot keep up with a ~121k pps flood, so it undercounts; the kept 29 MB WAN fil
 first ~25 s chunk of the split capture and is illustrative, not a measurement. The DMZ (50 MB)
 and OT (17 MB) captures are kept for Wireshark.
 
+## HTTP-flood resilience — the before/after that separates the profiles (criteria 1-3)
+
+Application-layer flood: 150 unauthenticated attacker connections issuing requests as fast as
+possible against banking:8443, alongside the same 50 legitimate residents at 200 req/s and the
+Emergency Override probe. Source: `netns-httpflood/` (one run per profile at 120 s; the guest
+held memory this time). This is the scenario the SYN flood could not separate.
+
+| Metric | Hardened | Baseline |
+|---|---|---|
+| Legitimate p95 (all flows) | 16.4 ms | 1010.2 ms |
+| Legitimate p99 (all flows) | 51.8 ms | 1545.8 ms |
+| Legitimate error rate | 0.00 % | 0.23 % (503) |
+| Flood requests admitted | 13.8 % (86 % refused) | 96.6 % |
+| Emergency Override availability | 100.00 % (1501/1501) | 100.00 % (1501/1501) |
+
+Reading: the application-layer defences (per-source token-bucket rate limiting + bounded-queue
+admission, with the admission check moved ahead of the worker queue) are what hold the public
+API's p95 at 16 ms under an HTTP flood; with them off (baseline) p95 rises to ~1.0 s and p99 to
+~1.5 s, well past the 250 ms target, and the flood takes 96.6 % of the offered capacity. Emergency
+Override stays 100 % in both profiles because it lives in a different zone that the public flood
+cannot reach -- the architecture keeps the critical service up even with the DoS defences off, and
+the DoS defences additionally protect the public service's own legitimate users. This netns result
+corroborates the single-host figures in `evidence/phase5/summary.md`.
+
 ## Not completed here
 
 - **Application-layer (HTTP) flood at the netns level.** This is the scenario that separates
