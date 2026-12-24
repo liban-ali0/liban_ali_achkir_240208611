@@ -352,6 +352,9 @@ public abstract class SecureCommandProcessor {
             long suppressed) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("proc", name);
+        if (auditPriority()) {
+            m.put("priority", true); // written ahead of queued normal records (safety-critical listener)
+        }
         m.put("event", event);
         m.put("cmdId", cmdId(e, cmdHash));
         m.put("cmdHash", cmdHash);

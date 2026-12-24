@@ -1,0 +1,253 @@
+package tr.smartcity.emergency;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.PublicKey;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLContext;
+
+import tr.smartcity.common.Config;
+import tr.smartcity.common.Crypto;
+import tr.smartcity.common.Json;
+import tr.smartcity.common.JsonException;
+import tr.smartcity.common.LineServer;
+import tr.smartcity.common.PeerInfo;
+import tr.smartcity.common.Receipt;
+import tr.smartcity.common.TlsContexts;
+
+/**
+ * The {@code emergency} process of the Safety zone: Public Safety officers
+ * log in here and trigger Emergency Override or switch streetlights; the
+ * service signs the command and sends it to the city's priority listener.
+ *
+ * <p>Listener: mutual TLS, client certificate CN {@code officer-01} only,
+ * peers from {@code emergency.allowedPeers} only, its own small worker pool
+ * and bounded queue. Requests and replies are single-line JSON with exactly
+ * the fields shown:
+ * <pre>
+ * {"op":"LOGIN","user":..,"password":..}             -> {"ok":true,"token":..}
+ * {"op":"OVERRIDE","token":..,"corridor":"corridor-a"} -> {"ok":true,"receipt":{..}}
+ * {"op":"STREETLIGHT","token":..,"light":"light-07","on":true} -> {"ok":true,"receipt":{..}}
+ * {"op":"LOGOUT","token":..}                         -> {"ok":true}
+ * </pre>
+ * {@code receipt} is the city's signed receipt of an EXECUTED command, so the
+ * officer's station can verify it. Every failure is
+ * {@code {"ok":false,"error":code}} with code {@code bad_request},
+ * {@code unauthorized}, {@code city_rejected}, {@code city_busy},
+ * {@code in_doubt}, {@code city_unavailable}, {@code internal} or (queue
+ * full) {@code busy}.
+ *
+ * <p>Files, all under {@code <runDir>/emergency/}: the provisioned
+ * {@code tls.p12}, {@code tls.pass}, {@code trust.p12}, {@code emergency.key}
+ * and {@code cap-emergency.token}; and the service's own {@code officers.txt},
+ * {@code seed-officers.txt} and {@code seq.state}.
+ */
+public final class EmergencyMain {
+    private static final String OFFICER_CN = "officer-01";
+    private static final Pattern CORRIDOR = Pattern.compile("corridor-[a-z0-9]{1,16}");
+    private static final Pattern LIGHT = Pattern.compile("light-[a-z0-9]{1,16}");
+
+    private final Config cfg;
+    private final Path dir;
+    private Set<InetAddress> allowedPeers;
+    private OfficerAuth auth;
+    private OverrideService overrides;
+    private LineServer server;
+
+    /** Creates the service from a profile; nothing is opened until {@link #start}. */
+    public EmergencyMain(Config cfg) {
+        this.cfg = cfg;
+        this.dir = Path.of(cfg.get("runDir")).resolve("emergency");
+    }
+
+    /**
+     * Factory for in-process use by tests: the service over the provisioned
+     * run directory with the hardened profile's dev address (127.0.20.1),
+     * peer allowlist and pool sizes, an ephemeral port (read it with
+     * {@link #port} after start) and the given city priority listener.
+     * {@code overrides} replaces individual config keys.
+     */
+    public static EmergencyMain loopback(Path runDir, InetAddress cityHost, int cityPriorityPort,
+            Map<String, String> overrides) {
+        Map<String, String> m = new HashMap<>();
+        m.put("runDir", runDir.toString());
+        m.put("emergency.host", "127.0.20.1");
+        m.put("emergency.port", "0");
+        m.put("emergency.allowedPeers", "127.0.0.1");
+        m.put("emergency.workers", "4");
+        m.put("emergency.queue", "32");
+        m.put("emergency.cityPool", "2");
+        m.put("emergency.cityTimeoutMs", "1000");
+        m.put("city.host", cityHost.getHostAddress());
+        m.put("city.priority.port", Integer.toString(cityPriorityPort));
+        m.putAll(overrides);
+        return new EmergencyMain(Config.of(m));
+    }
+
+    /**
+     * Loads keys and officers and starts the listener. Throws if key
+     * material is missing, a state file is damaged or the port cannot be
+     * bound; whatever was opened is closed again.
+     */
+    public synchronized void start() throws IOException, GeneralSecurityException {
+        if (auth != null) {
+            throw new IllegalStateException("emergency was already started");
+        }
+        try {
+            auth = new OfficerAuth(dir, System::currentTimeMillis);
+            allowedPeers = new HashSet<>();
+            for (String a : cfg.get("emergency.allowedPeers").split(",")) {
+                if (!a.isBlank()) {
+                    allowedPeers.add(InetAddress.getByName(a.trim()));
+                }
+            }
+            char[] pass = Files.readString(dir.resolve("tls.pass")).trim().toCharArray();
+            Path p12 = dir.resolve("tls.p12");
+            Path trust = dir.resolve("trust.p12");
+            PublicKey receiptKey = Crypto.loadPublic(
+                    Path.of(cfg.get("runDir")).resolve("pub").resolve("city-receipt.pub"));
+            // The link to the city leaves from this zone's own address; the city checks it.
+            overrides = new OverrideService(dir, receiptKey, TlsContexts.client(p12, pass, trust, pass),
+                    new InetSocketAddress(host(), 0), new InetSocketAddress(
+                            InetAddress.getByName(cfg.get("city.host")), cfg.getInt("city.priority.port")),
+                    cfg.getInt("emergency.cityPool"), cfg.getInt("emergency.cityTimeoutMs"));
+            server = new LineServer("emergency", TlsContexts.server(p12, pass, trust, pass),
+                    new InetSocketAddress(host(), cfg.getInt("emergency.port")), true, Set.of(OFFICER_CN),
+                    cfg.getInt("emergency.workers"), cfg.getInt("emergency.queue"), error("busy"), this::handle);
+            server.start();
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            stop();
+            throw e;
+        }
+    }
+
+    /** Stops the listener and closes the connections to the city. Sessions are forgotten. */
+    public synchronized void stop() {
+        if (server != null) {
+            server.stop();
+        }
+        if (overrides != null) {
+            overrides.close();
+        }
+    }
+
+    /** The address the listener binds to. */
+    public InetAddress host() throws IOException {
+        return InetAddress.getByName(cfg.get("emergency.host"));
+    }
+
+    /** The bound port of the listener (after start). */
+    public synchronized int port() {
+        return server.port();
+    }
+
+    /** Runs the emergency service: {@code EmergencyMain <config.properties>}. Stops cleanly on SIGTERM. */
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1) {
+            System.err.println("usage: EmergencyMain <config.properties>");
+            System.exit(2);
+        }
+        EmergencyMain service = new EmergencyMain(Config.load(Path.of(args[0])));
+        Runtime.getRuntime().addShutdownHook(new Thread(service::stop, "emergency-shutdown"));
+        service.start();
+        System.out.println("emergency: listening on " + service.host().getHostAddress() + ":" + service.port());
+    }
+
+    /**
+     * Handles one request line of an officer station. A peer outside the
+     * allowlist is dropped without a reply; everything else gets one of the
+     * replies of the class comment. Never throws.
+     */
+    String handle(String line, PeerInfo peer) {
+        if (peer.address() == null || !allowedPeers.contains(peer.address()) || !OFFICER_CN.equals(peer.certCn())) {
+            return null;
+        }
+        try {
+            Map<String, Object> m = Json.parseObject(line);
+            switch (Json.getString(m, "op")) {
+                case "LOGIN": {
+                    Json.requireKeys(m, "op", "user", "password");
+                    String token = auth.login(Json.getString(m, "user"), Json.getString(m, "password"),
+                            peer.address().getHostAddress() + "/" + peer.certCn());
+                    return token == null ? error("unauthorized") : Json.write(reply("token", token));
+                }
+                case "OVERRIDE": {
+                    Json.requireKeys(m, "op", "token", "corridor");
+                    String token = Json.getString(m, "token");
+                    String corridor = matching(m, "corridor", CORRIDOR);
+                    String officer = auth.officer(token);
+                    return officer == null ? error("unauthorized")
+                            : outcome(officer, "OVERRIDE " + corridor, overrides.override(corridor));
+                }
+                case "STREETLIGHT": {
+                    Json.requireKeys(m, "op", "token", "light", "on");
+                    String token = Json.getString(m, "token");
+                    String light = matching(m, "light", LIGHT);
+                    if (!(m.get("on") instanceof Boolean on)) {
+                        throw new JsonException("field 'on' must be true or false");
+                    }
+                    String officer = auth.officer(token);
+                    return officer == null ? error("unauthorized")
+                            : outcome(officer, "STREETLIGHT " + light + " " + on, overrides.streetlight(light, on));
+                }
+                case "LOGOUT": {
+                    Json.requireKeys(m, "op", "token");
+                    auth.logout(Json.getString(m, "token"));
+                    return Json.write(Map.of("ok", true));
+                }
+                default:
+                    return error("bad_request");
+            }
+        } catch (JsonException e) {
+            return error("bad_request");
+        } catch (IOException e) {
+            return error("city_unavailable");
+        } catch (RuntimeException e) {
+            System.err.println("emergency: request failed: " + e);
+            return error("internal");
+        }
+    }
+
+    /** Turns the city's verified receipt into the reply and notes who asked for what. */
+    private static String outcome(String officer, String what, Receipt r) {
+        System.out.println("emergency: " + officer + " " + what + " -> " + r.status()
+                + (r.reason() == null ? "" : " " + r.reason()) + ", audit index " + r.auditIdx());
+        return switch (r.status()) {
+            case "EXECUTED" -> Json.write(reply("receipt", Json.parseObject(r.toJson())));
+            case "IN_DOUBT" -> error("in_doubt");
+            default -> error("BUSY".equals(r.reason()) ? "city_busy" : "city_rejected");
+        };
+    }
+
+    private static Map<String, Object> reply(String key, Object value) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", true);
+        m.put(key, value);
+        return m;
+    }
+
+    private static String error(String code) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", false);
+        m.put("error", code);
+        return Json.write(m);
+    }
+
+    private static String matching(Map<String, Object> m, String key, Pattern pattern) {
+        String s = Json.getString(m, key);
+        if (!pattern.matcher(s).matches()) {
+            throw new JsonException("field '" + key + "' has an invalid format");
+        }
+        return s;
+    }
+}
