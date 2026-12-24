@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -225,6 +226,7 @@ public final class AuthServiceTest implements Suite {
                 AuthService auth = new AuthService(f.db, f.clock::get, 8); // room for all five checks at once
                 AtomicInteger hashes = new AtomicInteger();
                 auth.beforeHash = hashes::incrementAndGet;
+                auth.maxInFlightPerSource = 20; // lift the per-source cap so only the lockout limits the checks
                 ExecutorService pool = Executors.newFixedThreadPool(20);
                 try {
                     CountDownLatch go = new CountDownLatch(1);
@@ -384,6 +386,133 @@ public final class AuthServiceTest implements Suite {
                     f.clock.addAndGet(60_000);
                 }
                 f.auth.login("alice", PW, src);
+            }
+        });
+
+        t.test("IPv6 sources inside one /64 share a lockout; another /64 does not", () -> {
+            try (Fixture f = new Fixture()) {
+                long id = f.auth.createUser("alice", PW, "RESIDENT", "");
+                InetAddress a = InetAddress.getByName("2001:db8:1:2::1");
+                InetAddress b = InetAddress.getByName("2001:db8:1:2:ffff:0:0:9");
+                for (int i = 0; i < 5; i++) {
+                    InetAddress src = i < 3 ? a : b;
+                    T.throwsEx(AuthException.class, () -> f.auth.login("alice", "wrong-password", src));
+                }
+                InetAddress same = InetAddress.getByName("2001:db8:1:2:1234:5678:9abc:def0");
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, same));
+                InetAddress other = InetAddress.getByName("2001:db8:1:3::1");
+                T.eq(id, f.auth.require(f.auth.login("alice", PW, other)).userId());
+            }
+        });
+
+        t.test("30 failures spread over 30 sources throttle the user name for 60 s", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                f.auth.createUser("bob", PW, "RESIDENT", "");
+                for (int i = 1; i <= 29; i++) {
+                    InetAddress src = InetAddress.getByName("198.51.100." + i);
+                    T.throwsEx(AuthException.class, () -> f.auth.login("alice", "wrong-password", src));
+                }
+                InetAddress fresh = InetAddress.getByName("203.0.113.5");
+                f.auth.login("alice", PW, fresh); // 29 failures: not throttled yet
+                InetAddress last = InetAddress.getByName("198.51.100.30");
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", "wrong-password", last));
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, fresh));
+                f.auth.login("bob", PW, fresh);
+                f.clock.addAndGet(59_999);
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, fresh));
+                f.clock.addAndGet(1);
+                f.auth.login("alice", PW, fresh);
+            }
+        });
+
+        t.test("one source cannot run more than 2 password hashes at once", () -> {
+            try (Fixture f = new Fixture()) {
+                for (int i = 0; i < 6; i++) {
+                    f.auth.createUser("user" + i, PW, "RESIDENT", "");
+                }
+                InetAddress src = InetAddress.getByName("192.0.2.50");
+                InetAddress other = InetAddress.getByName("192.0.2.51");
+                CountDownLatch two = new CountDownLatch(2);
+                CountDownLatch three = new CountDownLatch(3);
+                CountDownLatch release = new CountDownLatch(1);
+                AtomicInteger hashes = new AtomicInteger();
+                f.auth.beforeHash = () -> {
+                    hashes.incrementAndGet();
+                    two.countDown();
+                    three.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                };
+                ExecutorService pool = Executors.newFixedThreadPool(8);
+                try {
+                    List<Future<String>> held = new ArrayList<>();
+                    held.add(pool.submit(() -> f.auth.login("user0", PW, src)));
+                    held.add(pool.submit(() -> f.auth.login("user1", PW, src)));
+                    T.check(two.await(5, TimeUnit.SECONDS), "two logins should be hashing");
+                    for (int i = 2; i < 6; i++) {
+                        String name = "user" + i;
+                        // Run on the pool with a deadline, so a missing cap fails the test instead of hanging it.
+                        Future<String> extra = pool.submit(() -> f.auth.login(name, PW, src));
+                        ExecutionException e = T.throwsEx(ExecutionException.class,
+                                () -> extra.get(5, TimeUnit.SECONDS));
+                        T.check(e.getCause() instanceof AuthException, "expected a refusal, got " + e.getCause());
+                    }
+                    T.eq(2, hashes.get());
+                    held.add(pool.submit(() -> f.auth.login("user2", PW, other)));
+                    T.check(three.await(5, TimeUnit.SECONDS), "another source must still be served");
+                    release.countDown();
+                    for (Future<String> h : held) {
+                        f.auth.require(h.get(10, TimeUnit.SECONDS));
+                    }
+                    // The refusals were not failures, and the slots are free again.
+                    f.auth.require(f.auth.login("user3", PW, src));
+                } finally {
+                    release.countDown();
+                    pool.shutdownNow();
+                }
+            }
+        });
+
+        t.test("the 61st attempt in a minute from one source is refused even if all 60 succeeded", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                InetAddress src = InetAddress.getByName("192.0.2.60");
+                AtomicInteger hashes = new AtomicInteger();
+                f.auth.beforeHash = hashes::incrementAndGet;
+                for (int i = 0; i < 60; i++) {
+                    f.auth.login("alice", PW, src);
+                }
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, src));
+                T.eq(60, hashes.get());
+                f.auth.login("alice", PW, InetAddress.getByName("192.0.2.61"));
+                f.clock.addAndGet(59_999);
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, src));
+                f.clock.addAndGet(1);
+                f.auth.login("alice", PW, src);
+            }
+        });
+
+        t.test("a full tracking map evicts unlocked entries first, so a lock survives the pressure", () -> {
+            try (Fixture f = new Fixture()) {
+                f.auth.createUser("alice", PW, "RESIDENT", "");
+                f.auth.maxTracked = 3;
+                InetAddress a = InetAddress.getByName("192.0.2.70");
+                for (int i = 0; i < 5; i++) {
+                    T.throwsEx(AuthException.class, () -> f.auth.login("alice", "wrong-password", a));
+                }
+                for (int i = 0; i < 8; i++) {
+                    String name = "guess" + i;
+                    InetAddress src = InetAddress.getByName("192.0.2." + (80 + i));
+                    T.throwsEx(AuthException.class, () -> f.auth.login(name, "wrong-password", src));
+                }
+                AtomicInteger hashes = new AtomicInteger();
+                f.auth.beforeHash = hashes::incrementAndGet;
+                T.throwsEx(AuthException.class, () -> f.auth.login("alice", PW, a));
+                T.eq(0, hashes.get());
             }
         });
 
