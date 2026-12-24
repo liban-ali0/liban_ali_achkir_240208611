@@ -29,6 +29,7 @@ public final class CityController {
     private static final int GATES = 10;
     private static final int METERS = 100;
 
+    /** What a device is; decides which commands may address it. */
     private enum Kind { CHARGER, GATE, METER, LIGHT, CORRIDOR, GRID }
 
     /** One simulated device; its monitor is the device lock and guards every mutable field. */

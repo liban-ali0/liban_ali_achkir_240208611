@@ -37,9 +37,12 @@ public record Checkpoint(long idx, String headHash, long ts, String sig) {
 
     /** True if the signature is a valid signature of this checkpoint by the given audit key. */
     public boolean verify(PublicKey auditKey) {
+        if (sig == null) {
+            return false; // no signature at all
+        }
         try {
             return Crypto.verify(auditKey, signedText(idx, headHash, ts), Crypto.unb64(sig));
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (IllegalArgumentException e) {
             return false; // signature text is not base64
         }
     }

@@ -645,8 +645,7 @@ public final class DashboardPanel extends JPanel {
             MetricCollector.Alert a = m.alertAt(row);
             boolean untrusted = !a.trusted();
             setBackground(untrusted ? Theme.WARN_TINT : Theme.CARD);
-            setForeground(col == AlertTableModel.COL_TIME || col == AlertTableModel.COL_DETAIL ? Theme.INK
-                    : Theme.INK);
+            setForeground(Theme.INK);
             int style = Font.PLAIN;
             if (col == AlertTableModel.COL_NAME) {
                 style = Font.BOLD;

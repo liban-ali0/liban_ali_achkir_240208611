@@ -31,6 +31,16 @@ public final class ChartPanel extends JPanel {
 
     /** Look of one line: legend name, colour, stroke width and dash pattern (null for solid). */
     public record Series(String name, Color color, float width, float[] dash) {
+        /** Copies the dash pattern, so a caller that changes its array later cannot change the series. */
+        public Series {
+            dash = dash == null ? null : dash.clone();
+        }
+
+        /** The dash pattern (a copy), or null for a solid line. */
+        @Override
+        public float[] dash() {
+            return dash == null ? null : dash.clone();
+        }
     }
 
     /** One point in time with a value per series. */

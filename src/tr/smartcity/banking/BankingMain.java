@@ -95,7 +95,8 @@ public final class BankingMain {
     private CityLink delinquencyLink;
     private CryptoClient cryptoClient;
     private MetricEmitter emitter;
-    private ThreadPoolExecutor workers;
+    /** Volatile: the queue-depth gauge reads it from a metrics thread, outside the lock of start(). */
+    private volatile ThreadPoolExecutor workers;
     private ThreadPoolExecutor intake;
     private HttpsServer server;
 

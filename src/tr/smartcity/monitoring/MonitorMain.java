@@ -97,13 +97,15 @@ public final class MonitorMain implements DashboardModel {
     private final Path dir;
     private volatile boolean headless;
 
-    private MetricCollector collector;
-    private WitnessStore witness;
+    // Assigned by start() under the lock. The volatile ones are also read without it: by the
+    // dashboard's thread through the DashboardModel methods, and by the once-a-second ticker.
+    private volatile MetricCollector collector;
+    private volatile WitnessStore witness;
     private LineServer checkpoints;
     private TelemetryCall telemetryCall;
-    private AvailabilityProbe telemetry;
+    private volatile AvailabilityProbe telemetry;
     private ScheduledExecutorService ticker;
-    private BufferedWriter csv;
+    private volatile BufferedWriter csv;
     private volatile Dashboard dashboard;
 
     private final Deque<Alert> localAlerts = new ArrayDeque<>(); // guarded by itself
@@ -434,8 +436,11 @@ public final class MonitorMain implements DashboardModel {
                 row.append(',').append(Double.isNaN(v) ? "" : String.format(Locale.ROOT, "%.3f", v));
             }
             row.append(',').append(s.alerts().size()).append(',').append(s.rejectedTotal()).append('\n');
-            csv.write(row.toString());
-            csv.flush();
+            BufferedWriter out = csv;
+            if (out != null) { // null once stop() has closed the file
+                out.write(row.toString());
+                out.flush();
+            }
         } catch (IOException | RuntimeException e) {
             System.err.println("monitor: cannot write a metrics row: " + e); // the next second tries again
         }

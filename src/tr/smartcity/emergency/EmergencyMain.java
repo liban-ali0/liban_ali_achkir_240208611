@@ -81,12 +81,13 @@ public final class EmergencyMain {
 
     private final Config cfg;
     private final Path dir;
-    private Set<InetAddress> allowedPeers;
-    private OfficerAuth auth;
-    private OverrideService overrides;
+    // Assigned by start() under the lock and read by the listener's worker threads without it: volatile.
+    private volatile Set<InetAddress> allowedPeers;
+    private volatile OfficerAuth auth;
+    private volatile OverrideService overrides;
     private LineServer server;
-    private MetricEmitter emitter;
-    private SecurityEventBus bus;
+    private volatile MetricEmitter emitter;
+    private volatile SecurityEventBus bus;
 
     /** Creates the service from a profile; nothing is opened until {@link #start}. */
     public EmergencyMain(Config cfg) {
