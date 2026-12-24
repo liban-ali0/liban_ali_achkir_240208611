@@ -15,3 +15,5 @@ Future work follows from these gaps: the HTTP-flood and combined scenarios at ne
 Notes (not part of the paper text):
 - 1.6 ms and 0.64% are the "per command" figures of Table XVII (two signatures, two verifications).
 - Target length 250 words; this draft is longer and is shortened at consolidation.
+
+> Note (2026-12-24, evidence commit `15ef6ee`): the network-level HTTP-flood run changed the conclusions on NFR1 and NFR2. The current wording is in `paper/final/paper.md`; this draft predates that run.

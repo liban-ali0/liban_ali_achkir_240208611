@@ -63,3 +63,5 @@ Notes (not part of the paper text):
 - The lockout rule wording (per account-and-source pair) is from `AuthService` tests; check the exact thresholds before the final text.
 - Subsection D must be rewritten after the namespace runs; the abstract and conclusion follow it.
 - Target for this section is about 700 words; subsections C and E are the first candidates to shorten.
+
+> Note (2026-12-24, evidence commit `15ef6ee`): the network-level HTTP-flood run changed the conclusions on NFR1 and NFR2. The current wording is in `paper/final/paper.md`; this draft predates that run.

@@ -67,3 +67,4 @@ The detailed drafts in `sections/` stay as the technical source of truth. For th
 - The detailed drafts in `paper/sections/` stay the source of truth; change both when a figure changes.
 - Fig. 4 (`evidence/phase4/dashboard-attack.png`) is rendered by `DashboardDemo` from a scripted feed, not from a run; the caption says so.
 - Not in the paper: proposal abstract and draft screenshot (TÜBİTAK, later), Wireshark GUI screenshots, legacy program run.
+- 2026-12-24, evidence 15ef6ee: network-level HTTP flood (one run per profile) written into paper/final/paper.md (abstract, VII-D Table IX, Table X, VIII-C, VIII-D, IX) and sections/07; PDF rebuilt (19 pages). Pending from the build session: legacy digibank.exe run under Wine in the VM. Not possible here: cloud deployment, proposal screenshot. Changes after a4fcefa are uncommitted.

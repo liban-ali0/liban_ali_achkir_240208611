@@ -1,7 +1,7 @@
 # Design and Experimental Evaluation of a Secure Zero-Trust IT/OT Banking Bridge for Smart City Infrastructure
 
 !abstract
-Digital banking platforms that trigger physical operations in a smart city, such as electric vehicle charging, transit gate access, and utility management, connect a public Information Technology (IT) network to an Operational Technology (OT) network. This paper presents the design and experimental evaluation of a compartmentalized bridge between the DigiBank banking system and a central City Controller. The design combines five network zones with default-deny filtering, mutually authenticated TLS 1.3, Ed25519-signed commands with scoped capability tokens and replay protection, a separate priority path for emergency functions, and a hash-chained audit log with independently stored checkpoints. A Java prototype of five services implements the design. In a namespace-based testbed, all 74 isolation checks passed, and under a SYN flood the hardened configuration served all 24,241 legitimate requests with a 95th-percentile latency of 18.0 ms, against a bound of 250 ms, while all 1,501 Emergency Override probes were answered in time. All 19 adversarial cases at application level were rejected. The SYN flood did not separate the hardened from the baseline configuration; under an HTTP flood, measured on a single host only, the baseline refused about 5% of legitimate requests and the hardened configuration none. The network-level results rest on single runs, and the limitations are stated.
+Digital banking platforms that trigger physical operations in a smart city, such as electric vehicle charging, transit gate access, and utility management, connect a public Information Technology (IT) network to an Operational Technology (OT) network. This paper presents the design and experimental evaluation of a compartmentalized bridge between the DigiBank banking system and a central City Controller. The design combines five network zones with default-deny filtering, mutually authenticated TLS 1.3, Ed25519-signed commands with scoped capability tokens and replay protection, a separate priority path for emergency functions, and a hash-chained audit log with independently stored checkpoints. A Java prototype of five services implements the design. In a namespace-based testbed, all 74 isolation checks passed. Under a SYN flood and under an HTTP flood, the hardened configuration served all 24,241 legitimate requests with a 95th-percentile latency of 18.0 ms and 16.4 ms, against a bound of 250 ms, and all 1,501 Emergency Override probes were answered in time. A baseline without the denial-of-service defenses withstood the SYN flood but reached 1,010 ms under the HTTP flood, while its emergency path, in a separate zone, stayed available. All 19 adversarial cases at application level were rejected. The network-level results rest on one run per configuration, and the limitations are stated.
 
 !keywords
 Denial of service, digital banking, IT/OT integration, network security, network segmentation, quality of service, smart city, zero-trust architecture.
@@ -290,7 +290,7 @@ Availability is measured by an external probe. An Emergency Override probe acts 
 
 ### D. Attack Conditions and Security Cases
 
-Four conditions are defined: normal load, a SYN flood on port 8443 generated with `hping3` [@rfc4987], an HTTP flood of unauthenticated requests [@tripathi2022appdos], and both combined. With two profiles and three repetitions this gives 24 runs. Section VII reports the subset that was made.
+Four conditions are defined: normal load, a SYN flood on port 8443 generated with `hping3` [@rfc4987], an HTTP flood of unauthenticated requests [@tripathi2022appdos], and both combined. With two profiles and three repetitions this gives 24 runs. Section VII reports the subset that was made: one run per profile for the SYN flood and for the HTTP flood.
 
 The security requirements are verified by attempts that must fail. An attack client holds the key material of the assumed adversary and issues 19 cases covering forged and altered commands, replay, stale timestamps, out-of-scope commands, cross-account access, injection, oversized input, cross-origin requests, sandbox escape, forged metrics, audit tampering, and duplicated payments. It reports each case as blocked or not blocked with the server's reply and the audit index. To guard against a harness that reports success unconditionally, the regression suite also points it at a stub that executes everything, where it must report the cases as not blocked. Isolation (NFR3, SR5, SR7) is checked by a script that tests reachability and file access separately; a connection that must be blocked passes only if it times out, since the router drops and never rejects.
 
@@ -302,7 +302,7 @@ The attacker, the router, and the services share one physical machine, so a floo
 
 ## VII. EXPERIMENTAL RESULTS
 
-All figures were produced by the project's own tools. Subsections A to C come from the single-host profile, where the measured window was 30 s after a 10 s warm-up and the machine was not idle. Subsections D and E come from the namespace testbed.
+All figures were produced by the project's own tools. Subsections A to C come from the single-host profile, where the measured window was 30 s after a 10 s warm-up and the machine was not idle. Subsections D and E come from the namespace testbed, with one 120 s run per configuration and flood.
 
 ### A. Latency Under HTTP Flood (Single Host)
 
@@ -357,22 +357,26 @@ In the first hardened flood runs, only 41.5% of legitimate requests succeeded, a
 
 Static analysis with SpotBugs 4.10.5 and FindSecBugs 1.14.0 reported 182 findings before the fixes and 156 on the final code. None was judged an exploitable vulnerability; 21 were real low-severity defects and were fixed, and the rest were classified as false positives or deliberate choices. The documented fix concerns locale-dependent text conversion. Its first version was incomplete, because the analyzer reported only 2 of 13 locale-dependent calls; the others were found by running the City Controller under an Arabic locale, where telemetry and Emergency Override failed. The fix was completed and is guarded by two tests.
 
-### D. SYN Flood in the Namespace Testbed
+### D. Floods in the Namespace Testbed
 
-A SYN flood was directed at the public API for 120 s while 50 residents offered 202 requests/s and Emergency Override was probed at 10 Hz for 150 s. Each configuration was run once (Table IX).
+Two floods were directed at the public API for 120 s each, while 50 residents offered 202 requests/s and Emergency Override was probed at 10 Hz for 150 s: a SYN flood generated with `hping3`, and an HTTP flood of 150 attacker connections sending unauthenticated requests as fast as they were answered. Each configuration was run once per flood (Table IX).
 
-!table: TABLE IX. SYN FLOOD IN THE NAMESPACE TESTBED (ONE RUN PER PROFILE) | col | 46,27,27
-| Metric | Hardened | Baseline |
-|---|---|---|
-| Legitimate requests sent / succeeded | 24,241 / 24,241 | 24,241 / 24,241 |
-| All flows, p95 / p99 | 18.0 / 51.9 ms | 19.7 / 65.3 ms |
-| EV charging, p95 / p99 | 18.1 / 53.0 ms | 20.2 / 68.6 ms |
-| Emergency Override probes in time | 1,501 of 1,501 | 1,501 of 1,501 |
-| SYN packets dropped by the per-source limit | 14,505,533 | 0 |
+!table: TABLE IX. FLOODS IN THE NAMESPACE TESTBED (ONE RUN PER PROFILE AND FLOOD) | wide | 30,17,17,18,18
+| Metric | SYN flood, hardened | SYN flood, baseline | HTTP flood, hardened | HTTP flood, baseline |
+|---|---|---|---|---|
+| Legitimate requests succeeded / sent | 24,241 / 24,241 | 24,241 / 24,241 | 24,241 / 24,241 | 24,185 / 24,241 |
+| All flows, p50 / p95 / p99 (ms) | 11.3 / 18.0 / 51.9 | 11.4 / 19.7 / 65.3 | 11.0 / 16.4 / 51.8 | 13.0 / 1,010.2 / 1,545.8 |
+| EV charging, p95 / p99 (ms) | 18.1 / 53.0 | 20.2 / 68.6 | 16.5 / 52.9 | 1,018.9 / 1,543.2 |
+| Legitimate requests refused (503) | 0% | 0% | 0% | 0.22% |
+| Emergency Override probes in time | 1,501 of 1,501 | 1,501 of 1,501 | 1,501 of 1,501 | 1,501 of 1,501 |
+| SYN packets dropped by the per-source limit | 14,505,533 | 0 | 10,691 | 0 |
+| Flood requests sent / served | – | – | 17,703 / 13.8% | 363,494 / 96.6% |
 
-In the hardened profile the router discarded 14.5 million flood packets, about 121,000 per second. The capture on the DMZ side, which covers the whole run, contains 1,219 SYN segments from the attacker's address, about ten per second, which is the configured per-source rate. No legitimate request failed. The baseline profile also served every request and every probe: the kernel's SYN cookies, which are active in both profiles, absorb a SYN flood without the filter. The only measured difference is a higher tail latency in the baseline, which a single run cannot establish as significant. A SYN flood from one address therefore does not separate the two configurations. Telemetry was not probed independently in these runs; the monitor's own figure of 100% is not counted as evidence.
+*SYN flood.* In the hardened profile the router discarded 14.5 million flood packets, about 121,000 per second. The capture on the DMZ side, which covers the whole run, contains 1,219 SYN segments from the attacker's address, about ten per second, which is the configured per-source rate. The baseline profile also served every request and every probe: the kernel's SYN cookies, which are active in both profiles, absorb a SYN flood without the filter. The only measured difference is a higher tail latency in the baseline, which a single run cannot establish as significant. A SYN flood from one address therefore does not separate the two configurations.
 
-The HTTP flood could not be run at network level, because the virtual machine exhausted the host's memory. The combined scenario and the repetitions were not made.
+*HTTP flood.* This flood separates them. In the hardened profile the connection limits at the router and the token bucket held the attacker to 17,703 requests in the run, of which 13.8% were served; every legitimate request succeeded, and the 95th-percentile latency was 16.4 ms, the same as without attack. In the baseline profile the attacker completed 363,494 requests, 96.6% of which were served. The median latency of legitimate requests barely changed (13.0 ms), but the 95th percentile rose to 1,010 ms and the 99th to 1,546 ms, four and six times the bound of NFR1, and 0.22% of legitimate requests were refused. Emergency Override was not affected in either profile: all probes were answered in time, because the priority path lies in zones that the flood on the public interface does not reach.
+
+Telemetry was not probed independently in these runs; the monitor's own figure of 100% is not counted as evidence. The combined flood and the repetitions were not made.
 
 ### E. Isolation
 
@@ -383,13 +387,13 @@ The isolation script passed all 74 checks in the hardened profile. The sandbox c
 !table: TABLE X. STATUS OF THE REQUIREMENTS | col | 20,32,48
 | Requirement | Status | Basis |
 |---|---|---|
-| NFR1 | Met in the runs made | 18.0 ms at p95 under SYN flood (one run); one of three single-host HTTP-flood runs exceeded 250 ms |
-| NFR2 | Met in the runs made | 1,501 of 1,501 override probes under SYN flood; HTTP flood at network level not run |
+| NFR1 | Met in the runs made (hardened) | p95 of 18.0 ms under SYN flood and 16.4 ms under HTTP flood, one run each; baseline 1,010 ms under HTTP flood |
+| NFR2 | Met in the runs made, override only | 1,501 of 1,501 override probes under both floods, in both profiles; telemetry not probed independently |
 | NFR3, SR5, SR7 | Demonstrated, hardened profile | 74 of 74 isolation checks |
 | NFR4, SR2–SR4, SR9–SR13 | Demonstrated at application level | Table VII; regression suite |
 | SR8 | Demonstrated for checkpointed records | Table VII |
 | SR1 | Partly demonstrated | TLS 1.3 only; early data not tested |
-| SR6 | Partly demonstrated | No probe missed; not tested under HTTP flood at network level |
+| SR6 | Demonstrated in the runs made | No probe missed under either flood; legitimate requests unaffected in the hardened profile |
 
 ## VIII. DISCUSSION AND ENGINEERING TRADE-OFFS
 
@@ -415,13 +419,15 @@ The position of the check mattered more than its parameters: with identical limi
 
 ### C. What the Evidence Shows
 
-The application-level requirements are supported directly: forged, replayed, out-of-scope, and injected requests were rejected with the expected reason and an audit record. The isolation requirement was demonstrated for the hardened profile. Under a SYN flood the hardened profile met the latency bound and lost no priority probe.
+The application-level requirements are supported directly: forged, replayed, out-of-scope, and injected requests were rejected with the expected reason and an audit record. The isolation requirement was demonstrated for the hardened profile.
 
-The evidence does not establish that the hardened configuration preserves service under an attack that degrades the baseline at network level. The baseline withstood the SYN flood as well. The contrast exists only for the HTTP flood on a single host, where the hardened profile exceeded 250 ms at the 95th percentile in one of three runs and neither profile lost a priority probe. One tuning run also showed that process separation does not isolate services that share CPUs: with 32 admission threads, the override probe fell to 98.3%.
+The flood runs separate two effects that are easily conflated. The availability of Emergency Override did not depend on the denial-of-service defenses: no probe was missed in the baseline either, under either flood. What protected it was the architecture, namely a separate zone, process, and listener that the public flood does not reach. The defenses protected something else, the legitimate users of the public service: with them, the 95th-percentile latency under the HTTP flood was 16.4 ms; without them it was about one second. The SYN flood shows no such difference, because SYN cookies already protect the listener in both profiles.
+
+Two qualifications remain. Each network-level figure comes from one run. And process separation does not isolate services that share CPUs: on the single host, where no connection-level filter stands in front of the bank, the hardened profile exceeded 250 ms in one of three HTTP-flood runs, and with 32 admission threads the override probe fell to 98.3% in a tuning run. The CPU assignment of the testbed is therefore part of the defense and not an optimization.
 
 ### D. Limitations
 
-The network-level figures come from one run per profile in a virtual machine, and the single-host figures from short windows on a machine that was not idle. Actuators, payment rails, and the cryptocurrency provider are simulated. Keys are files protected by directory permissions, without a hardware security module, rotation, or token revocation. The audit trail is tamper-evident, not immutable; records after the last checkpoint are protected by the chain only, and city and witness share one host.
+The network-level figures come from one run per profile and flood in a virtual machine, without the combined flood, and the single-host figures from short windows on a machine that was not idle. Telemetry availability was probed independently only on the single host. Actuators, payment rails, and the cryptocurrency provider are simulated. Keys are files protected by directory permissions, without a hardware security module, rotation, or token revocation. The audit trail is tamper-evident, not immutable; records after the last checkpoint are protected by the chain only, and city and witness share one host.
 
 A restarted City Controller refuses state-changing commands, including Emergency Override, for one replay window of 5 s; one restart thus consumes the unavailability budget of about 17 minutes of operation. The sandbox does not close the application-layer path from the cryptocurrency provider to the actuators: the bank actuates when the provider confirms a transfer, so a compromised provider could obtain actuations for a colluding resident, limited to five per user and hour. An `IN_DOUBT` payment is not resolved automatically. Each service is a single process, and the database is not replicated. The Packet Tracer model was specified and not built, the cloud deployment was not made, and the legacy observer was tested without the legacy program.
 
@@ -429,11 +435,11 @@ A restarted City Controller refuses state-changing commands, including Emergency
 
 This paper presented a compartmentalized bridge between a digital banking system and smart city infrastructure and evaluated a Java prototype of it. The design separates banking, the cryptocurrency adapter, the City Controller, the emergency service, and monitoring into zones with default-deny filtering, authenticates internal links with mutual TLS 1.3, and accepts a command only with a valid signature, a covering capability token, and fresh replay data.
 
-The evaluation supports the following statements. In the namespace testbed, all 74 isolation checks passed in the hardened configuration. Under a 120 s SYN flood, that configuration served every legitimate request with a 95th-percentile latency of 18.0 ms and answered all 1,501 Emergency Override probes in time. All 19 adversarial cases were rejected. Signing and verifying a command and its receipt with Ed25519 cost about 1.6 ms, or 0.64% of the latency bound.
+The evaluation supports the following statements. In the namespace testbed, all 74 isolation checks passed in the hardened configuration. Under a 120 s SYN flood and a 120 s HTTP flood, that configuration served every legitimate request with a 95th-percentile latency of 18.0 ms and 16.4 ms, and answered all 1,501 Emergency Override probes in time. Without the denial-of-service defenses, the HTTP flood raised the 95th-percentile latency to about one second, while Emergency Override remained available, which attributes its availability to the zone separation and the protection of legitimate users to the defenses. All 19 adversarial cases were rejected. Signing and verifying a command and its receipt with Ed25519 cost about 1.6 ms, or 0.64% of the latency bound.
 
-Three results limit these statements. The baseline configuration also withstood the SYN flood; the benefit of the hardened configuration was observed only under an HTTP flood on a single host; and there it exceeded 250 ms in one of three runs. The latency and availability requirements are therefore met in the runs that were made and are not established over the planned matrix.
+These statements have limits. Each network-level result is a single run; the combined flood was not run; telemetry was not probed independently at network level; and on a single host without connection-level filtering, the hardened configuration exceeded 250 ms in one of three runs. The latency and availability requirements are therefore met in the runs that were made and are not established with repetitions.
 
-Future work follows from these gaps: the HTTP-flood and combined scenarios at network level with repetitions; timing of the individual verification stages; a test that TLS 1.3 early data is refused; a measurement of the interval in which audit records are not yet covered by a checkpoint; an operator procedure for payments whose outcome remains in doubt; replay state that survives a restart; independent verification of cryptocurrency transfers; and replicated deployment with hardware-protected keys.
+Future work follows from these gaps: repeated runs and the combined flood at network level, with an independent telemetry probe; timing of the individual verification stages; a test that TLS 1.3 early data is refused; a measurement of the interval in which audit records are not yet covered by a checkpoint; an operator procedure for payments whose outcome remains in doubt; replay state that survives a restart; independent verification of cryptocurrency transfers; and replicated deployment with hardware-protected keys.
 
 !references
 
@@ -507,6 +513,6 @@ Future work follows from these gaps: the HTTP-flood and combined scenarios at ne
 
 A research proposal that continues this work was drafted for the TÜBİTAK 1002-A Rapid Support Module. Its working title is "Measured Deadline and Availability Guarantees for a Zero-Trust Payment-to-Actuation Bridge between Banking IT and Smart-City OT under Distributed Denial of Service." The rules of the module require the project leader to hold a doctorate, so the proposal is prepared with the course instructor as project leader and the author as scholarship holder. At the time of writing the proposal is a prepared draft; it has not been submitted.
 
-*Proposal abstract.* Smart-city services increasingly let a public payment platform trigger physical actuation: a settled fee unlocks an EV charger or opens a transit gate. A prototype bridge between banking IT and a city controller, with five isolated zones, signed and scoped commands, and a separate priority path, met its latency and availability targets under a SYN flood in a single-host namespace testbed, but its admission control could not separate legitimate from hostile sources when a flood was spread over many addresses, and its audit witness shared a host with the service it attests. The proposed 12-month project turns the prototype into a measured multi-host reference design. Its objectives are a three-host testbed with hardware-separated audit storage; session-aware admission that refuses at most 1% of legitimate requests and keeps the 95th-percentile latency within 250 ms under a flood from at least 1,000 source addresses; at least 99.5% availability of emergency functions in every flood scenario, measured over at least ten runs and reported with confidence intervals; a machine-checked model of the command, replay, and reconciliation rules; and an open artifact with the code, scripts, and captures.
+*Proposal abstract.* Smart-city services increasingly let a public payment platform trigger physical actuation: a settled fee unlocks an EV charger or opens a transit gate. A prototype bridge between banking IT and a city controller, with five isolated zones, signed and scoped commands, and a separate priority path, met its latency and availability targets under SYN and HTTP floods in a single-host namespace testbed, but its admission control could not separate legitimate from hostile sources when a flood was spread over many addresses, and its audit witness shared a host with the service it attests. The proposed 12-month project turns the prototype into a measured multi-host reference design. Its objectives are a three-host testbed with hardware-separated audit storage; session-aware admission that refuses at most 1% of legitimate requests and keeps the 95th-percentile latency within 250 ms under a flood from at least 1,000 source addresses; at least 99.5% availability of emergency functions in every flood scenario, measured over at least ten runs and reported with confidence intervals; a machine-checked model of the command, replay, and reconciliation rules; and an open artifact with the code, scripts, and captures.
 
 !figopt: paper/final/shots/tubitak-draft.png | Fig. 10. The draft application in the TÜBİTAK project application system. | wide
