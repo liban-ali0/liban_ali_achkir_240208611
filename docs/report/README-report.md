@@ -90,7 +90,7 @@ report.
 ### E. Static analysis
 
 Nothing open in the text: the before and after runs are in `evidence/phase6/` and in Table VII
-of the report (182 findings before, 155 after; the static-analysis placeholder of the first draft is filled). Only the
+of the report (182 findings before, 156 after; the static-analysis placeholder of the first draft is filled). Only the
 screenshot S12 remains.
 
 ### F. Legacy DigiBank bonus (student)
@@ -164,7 +164,7 @@ requires every key to be read). Still open:
   a residual limit; the sandbox link is now kept warm (`CryptoClient.keepWarm`), so the report
   and `13-limitations.md` no longer list it.
 - `08-static-analysis.md` section 4 gives the suite as 43 suites and 457 tests after the fixes;
-  the suite has grown since (45 suites, 469 tests, 0 failed on 2026-12-24). The report quotes the current run.
+  the suite has grown since (47 suites, 503 tests, 0 failed on 2026-12-24). The report quotes the current run.
 - `09-network-verification.md` says in its status line that no number in the file is a
   measurement; the unprivileged rehearsal results (39 of 39 network checks, 19 of 19 cases) are
   recorded only in `network/kali-runbook.md` section 9 and have no saved output file under

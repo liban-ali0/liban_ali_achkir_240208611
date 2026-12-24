@@ -26,7 +26,7 @@ import tr.smartcity.crypto.Sanitizer;
 /**
  * Takes payments and keeps money and city actuation consistent.
  *
- * <p>Lifecycle (spec section 13). {@code RESERVED}: the amount is reserved on
+ * <p>Lifecycle (also in docs/report/03-transaction-consistency.md). {@code RESERVED}: the amount is reserved on
  * the account and the payment row exists, in one transaction that locks the
  * account row ({@code SELECT ... FOR UPDATE}), so concurrent payments can
  * never reserve more than the balance. {@code SENT}: the signed command, its
@@ -141,6 +141,9 @@ public final class PaymentService {
             + "WHERE id = ? AND state = 'RESERVED' AND refund_state = 'UNCONFIRMED'";
     private static final String UNCLAIM = "DELETE FROM payments WHERE id = ? AND state = 'RESERVED' "
             + "AND refund_state = 'UNCONFIRMED'";
+    private static final String COUNT_CRYPTO_ACTUATIONS = "SELECT COUNT(*) FROM payments WHERE user_id = ? "
+            + "AND method = 'CRYPTO' AND service <> 'UTILITY' AND created_ts > ?";
+    private static final long HOUR_MS = 3_600_000;
     private static final String REFUND_STATE = "SELECT refund_state FROM payments WHERE id = ?";
     private static final String OWNER = "SELECT user_id FROM payments WHERE id = ?";
     private static final String LOCK_PAYMENT = "SELECT service, target, amount_minor, state, cmd_id, cmd_line, "
@@ -201,6 +204,7 @@ public final class PaymentService {
     private final BankMetrics metrics;
     private final long reconcileDelayMs;
     private final SecureRandom random = new SecureRandom();
+    private volatile int cryptoMaxPerHour;
 
     /**
      * Creates the service.
@@ -220,6 +224,25 @@ public final class PaymentService {
         this.clockMs = clockMs;
         this.metrics = metrics;
         this.reconcileDelayMs = reconcileDelayMs;
+    }
+
+    /**
+     * Sets how many crypto-funded actuations (EV charging and transit paid
+     * with CRYPTO) one user may claim in any hour; 0 means no limit. A new
+     * service has no limit until this is called; BankingMain always calls it
+     * (5 unless the profile says otherwise). The bank cannot check a crypto transfer itself: it trusts
+     * the provider's CONFIRMED, so a provider that confirms anything gives a
+     * logged-in resident free actuations. The limit does not prevent that; it
+     * bounds how many of them one account gets per hour. The next request
+     * gets 429 {@code crypto_limit_reached} before the provider is called.
+     * Every claimed payment of the last hour counts, whatever became of it.
+     * Utility debt paid with crypto actuates nothing and is not counted.
+     */
+    public void setCryptoActuationLimit(int maxPerHour) {
+        if (maxPerHour < 0) {
+            throw new IllegalArgumentException("the crypto limit must be 0 (off) or positive");
+        }
+        this.cryptoMaxPerHour = maxPerHour;
     }
 
     /** A fiat or crypto payment without idempotency key; see {@link #pay(Session, PayRequest)}. */
@@ -599,6 +622,14 @@ public final class PaymentService {
         }
         try {
             tx(c -> {
+                int limit = cryptoMaxPerHour;
+                if (limit > 0 && COMMAND.containsKey(q.service())) {
+                    // The account lock makes count and insert one step for this user: parallel requests cannot pass.
+                    lockAccount(c, s.userId());
+                    if (cryptoActuationsSince(c, s.userId(), clockMs.getAsLong() - HOUR_MS) >= limit) {
+                        throw new PaymentException(429, "crypto_limit_reached");
+                    }
+                }
                 insert(c, s, q, id, RESERVED, REFUND_UNCONFIRMED, Long.MAX_VALUE);
                 return null;
             });
@@ -734,6 +765,18 @@ public final class PaymentService {
                     throw new IllegalStateException("user without account");
                 }
                 return new long[] {rs.getLong(1) - rs.getLong(2), rs.getLong(3)};
+            }
+        }
+    }
+
+    /** How many crypto payments for an actuating service the user has claimed since the given time. */
+    private static long cryptoActuationsSince(Connection c, long userId, long sinceTs) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(COUNT_CRYPTO_ACTUATIONS)) {
+            ps.setLong(1, userId);
+            ps.setLong(2, sinceTs);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
             }
         }
     }

@@ -52,7 +52,7 @@ labelled as single-host results.
    honest from hostile addresses once the flood is spread (71 % of legitimate requests refused
    in the 64-address tuning run, `06-tradeoffs.md` section 6.2 c).
 2. A witness on separate hardware, so that audit storage is independent of the city host and
-   not only of its process and OS user.
+   not only of its process (and, in the netns profile, its OS user).
 3. Keys held in hardware instead of files.
 4. A machine-checked model of the command, replay and reconciliation rules (the invariants of
    `03-transaction-consistency.md`).

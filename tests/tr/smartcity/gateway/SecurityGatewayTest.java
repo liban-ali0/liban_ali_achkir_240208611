@@ -58,7 +58,7 @@ public final class SecurityGatewayTest implements Suite {
         t.test("gateway: refuses everything before init (fails closed)", () -> {
             gw.resetForTests();
             Envelope e = env("UNLOCK_CHARGER", "charger-01", "banking", "banking-payments", good, payments);
-            T.eq(Reason.INTERNAL, rejected(() -> gw.checkToken(e, banking)));
+            T.eq(Reason.INTERNAL, rejected(() -> gw.checkToken(e, banking, System.currentTimeMillis())));
             T.eq(Reason.INTERNAL, rejected(() -> gw.checkSignature(e)));
         });
 
@@ -66,7 +66,7 @@ public final class SecurityGatewayTest implements Suite {
 
         t.test("gateway: a valid token in scope is returned", () -> {
             Envelope e = env("UNLOCK_CHARGER", "charger-01", "banking", "banking-payments", good, payments);
-            T.eq("banking-payments", gw.checkToken(e, banking).subject());
+            T.eq("banking-payments", gw.checkToken(e, banking, System.currentTimeMillis()).subject());
             gw.checkSignature(e);
         });
 
@@ -77,28 +77,38 @@ public final class SecurityGatewayTest implements Suite {
                     token("banking-delinquency", later, authority, "UNLOCK_CHARGER:charger-*"),
                     token("banking-payments", now - 1, authority, "UNLOCK_CHARGER:charger-*"))) {
                 Envelope e = env("UNLOCK_CHARGER", "charger-01", "banking", "banking-payments", cap, payments);
-                T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(e, banking)));
+                T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(e, banking, System.currentTimeMillis())));
             }
+        });
+
+        t.test("gateway: a token is valid up to, not at, its expiry on the caller's clock", () -> {
+            long exp = 1_900_000_000_000L;
+            String cap = token("banking-payments", exp, authority, "UNLOCK_CHARGER:charger-*");
+            Envelope e = env("UNLOCK_CHARGER", "charger-01", "banking", "banking-payments", cap, payments);
+            T.eq("banking-payments", gw.checkToken(e, banking, exp - 1).subject());
+            T.eq("banking-payments", gw.verifyToken(e, banking, exp - 1).subject());
+            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(e, banking, exp)));
+            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.verifyToken(e, banking, exp + 1)));
         });
 
         t.test("gateway: OUT_OF_SCOPE for another type or target; verifyToken alone ignores scope", () -> {
             Envelope type = env("EMERGENCY_OVERRIDE", "corridor-a", "banking", "banking-payments", good, payments);
-            T.eq(Reason.OUT_OF_SCOPE, rejected(() -> gw.checkToken(type, banking)));
+            T.eq(Reason.OUT_OF_SCOPE, rejected(() -> gw.checkToken(type, banking, System.currentTimeMillis())));
             Envelope target = env("UNLOCK_CHARGER", "gate-01", "banking", "banking-payments", good, payments);
-            T.eq(Reason.OUT_OF_SCOPE, rejected(() -> gw.checkToken(target, banking)));
-            T.eq("banking-payments", gw.verifyToken(type, banking).subject());
+            T.eq(Reason.OUT_OF_SCOPE, rejected(() -> gw.checkToken(target, banking, System.currentTimeMillis())));
+            T.eq("banking-payments", gw.verifyToken(type, banking, System.currentTimeMillis()).subject());
         });
 
         t.test("gateway: the key must belong to the TLS peer and the issuer must name it", () -> {
             Envelope e = env("UNLOCK_CHARGER", "charger-01", "banking", "banking-payments", good, payments);
             PeerInfo emergency = new PeerInfo(banking.address(), "emergency");
-            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(e, emergency)));
-            T.eq(Reason.BAD_SESSION, rejected(() -> gw.checkToken(e, new PeerInfo(banking.address(), null))));
+            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(e, emergency, System.currentTimeMillis())));
+            T.eq(Reason.BAD_SESSION, rejected(() -> gw.checkToken(e, new PeerInfo(banking.address(), null), System.currentTimeMillis())));
             Envelope issuer = env("UNLOCK_CHARGER", "charger-01", "emergency", "banking-payments", good, payments);
-            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(issuer, banking)));
+            T.eq(Reason.BAD_TOKEN, rejected(() -> gw.checkToken(issuer, banking, System.currentTimeMillis())));
             Envelope byKeyId = env("UNLOCK_CHARGER", "charger-01", "banking-payments", "banking-payments", good,
                     payments);
-            gw.checkToken(byKeyId, banking);
+            gw.checkToken(byKeyId, banking, System.currentTimeMillis());
         });
 
         t.test("gateway: BAD_SIGNATURE for a changed field, a wrong key and an unknown key id", () -> {

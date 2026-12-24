@@ -165,6 +165,36 @@ public final class ReplayGuardTest implements Suite {
             rejected(Reason.STALE_TIMESTAMP, g2, "nF", 7, T0 + 4000, start + 500);
         });
 
+        t.test("restart: read-only requests are answered inside the floor, state-changing commands are not", () -> {
+            Path file = tempFile();
+            ReplayGuard g1 = guard(file, 0);
+            g1.accept("bank", "n1", 5, T0, T0);
+            g1.flush();
+
+            long start = T0 + 1000;
+            ReplayGuard g2 = guard(file, start);
+            long now = start + 100;
+            // A state-changing command dated inside the floor (start .. start + W) is refused.
+            rejected(Reason.STALE_TIMESTAMP, g2, "w1", 6, now, now);
+            // A read-only request with the same date is accepted, and so is one sent just before the start.
+            g2.accept("bank", "r1", 6, now, now, true);
+            g2.accept("bank", "r2", 7, start - 50, now, true);
+            // It still goes through every other check: nonce, sequence number and the timestamp window.
+            T.eq(Reason.REPLAY_NONCE,
+                    T.throwsEx(RejectedException.class, () -> g2.accept("bank", "r1", 8, now, now, true)).reason());
+            T.eq(Reason.REPLAY_SEQUENCE,
+                    T.throwsEx(RejectedException.class, () -> g2.accept("bank", "r3", 6, now, now, true)).reason());
+            T.eq(Reason.REPLAY_SEQUENCE,
+                    T.throwsEx(RejectedException.class, () -> g2.accept("bank", "r4", 5, now, now, true)).reason());
+            T.eq(Reason.STALE_TIMESTAMP,
+                    T.throwsEx(RejectedException.class, () -> g2.accept("bank", "r5", 8, now - W - 1, now, true)).reason());
+            T.eq(Reason.STALE_TIMESTAMP,
+                    T.throwsEx(RejectedException.class, () -> g2.accept("bank", "r6", 8, now + W + 1, now, true)).reason());
+            // The floor still holds for state-changing commands until it has passed.
+            rejected(Reason.STALE_TIMESTAMP, g2, "w2", 9, start + W - 1, start + W - 1);
+            g2.accept("bank", "w3", 9, start + W, start + W);
+        });
+
         t.test("high-water marks are saved about once a second without flush", () -> {
             Path file = tempFile();
             ReplayGuard g1 = guard(file, 0);

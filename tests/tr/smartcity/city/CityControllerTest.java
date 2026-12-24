@@ -217,6 +217,21 @@ public final class CityControllerTest implements Suite {
             c.resetForTests();
         });
 
+        t.test("an override that cannot be applied to every gate changes nothing", () -> {
+            c.resetForTests();
+            Map<String, String> before = snapshot(c);
+            T.throwsEx(IllegalStateException.class,
+                    () -> c.emergencyOverride("corridor-a", List.of("gate-01", "gate-99", "gate-09")));
+            T.eq(before, snapshot(c));
+            T.eq(0L, c.actuations("corridor-a"));
+            T.eq(0L, c.holdUntil("corridor-a"));
+            T.eq(0L, c.holdUntil("gate-01"));
+            // A charger is not a gate either: the kind is checked too.
+            T.throwsEx(IllegalStateException.class,
+                    () -> c.emergencyOverride("corridor-a", List.of("gate-01", "charger-01")));
+            T.eq(before, snapshot(c));
+        });
+
         t.test("every gate belongs to exactly one corridor", () -> {
             List<String> all = new ArrayList<>();
             for (String corridor : List.of("corridor-a", "corridor-b", "corridor-c", "corridor-d")) {

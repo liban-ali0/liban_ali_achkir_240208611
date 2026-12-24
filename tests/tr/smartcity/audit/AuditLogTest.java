@@ -96,6 +96,12 @@ public final class AuditLogTest implements Suite {
         }).log;
     }
 
+    private static AuditVerifier.Result f200ok(Fixture base) {
+        AuditVerifier.Result r = base.verify();
+        T.check(r.ok(), r.toString());
+        return r;
+    }
+
     private static void bad(long wantIdx, AuditVerifier.Result r) {
         T.check(!r.ok(), "tampering was not detected: " + r);
         T.eq(wantIdx, r.firstBadIdx());
@@ -264,11 +270,156 @@ public final class AuditLogTest implements Suite {
             });
             T.throwsEx(IllegalStateException.class,
                     () -> new AuditLog(broken.log, KEYS.getPrivate(), 50, NEVER, c -> { }));
-            Path torn = tempDir().resolve("audit.log");
-            String text = Files.readString(f.log);
-            Files.writeString(torn, text.substring(0, text.length() - 1));
+        });
+
+        t.test("a torn tail (unterminated last line) is removed at open and the chain continues", () -> {
+            // A crash in the middle of the write of record 20: part of the line, no newline.
+            Fixture f = build(20, 50);
+            String good = Files.readString(f.log);
+            Files.writeString(f.log, good + "20|1798134000000|abcdef");
+            try (AuditLog log = new AuditLog(f.log, KEYS.getPrivate(), 50, NEVER, c -> c.appendTo(f.witness))) {
+                T.eq(good, Files.readString(f.log));
+                T.eq(19L, log.lastIdx());
+                T.eq(20L, log.append("{\"after\":\"torn tail\"}", false));
+            }
+            T.check(f.verify().ok(), f.verify().toString());
+            T.eq(21, Files.readAllLines(f.log).size());
+
+            // The last line is complete but its newline is missing: it was not forced, so nobody was told.
+            Fixture g = build(20, 50);
+            String text = Files.readString(g.log);
+            Files.writeString(g.log, text.substring(0, text.length() - 1));
+            try (AuditLog log = new AuditLog(g.log, KEYS.getPrivate(), 50, NEVER, c -> { })) {
+                T.eq(18L, log.lastIdx());
+                T.eq(19L, log.append("{\"after\":\"torn tail\"}", false));
+            }
+            T.check(AuditVerifier.verifyChainOnly(g.log).ok(), "chain after the cut");
+
+            // A file that is nothing but a torn first record becomes an empty log.
+            Path only = tempDir().resolve("audit.log");
+            Files.writeString(only, "0|17981340");
+            try (AuditLog log = new AuditLog(only, KEYS.getPrivate(), 50, NEVER, c -> { })) {
+                T.eq(0L, log.append("{\"first\":true}", false));
+            }
+            T.check(AuditVerifier.verifyChainOnly(only).ok(), "chain of the restarted log");
+        });
+
+        t.test("a torn line in the middle, or damage before a torn tail, still refuses to open", () -> {
+            Fixture f = build(20, 50);
+            Fixture mid = tampered(f, l -> {
+                l.set(10, l.get(10).substring(0, 30));
+                return l;
+            });
+            String before = Files.readString(mid.log);
+            IllegalStateException e = T.throwsEx(IllegalStateException.class,
+                    () -> new AuditLog(mid.log, KEYS.getPrivate(), 50, NEVER, c -> { }));
+            T.check(e.getMessage().contains("index 10"), e.getMessage());
+            T.eq(before, Files.readString(mid.log));
+
+            Fixture both = tampered(f, l -> {
+                l.remove(3);
+                return l;
+            });
+            Files.writeString(both.log, Files.readString(both.log) + "19|1798134000000|abc");
+            String untouched = Files.readString(both.log);
             T.throwsEx(IllegalStateException.class,
-                    () -> new AuditLog(torn, KEYS.getPrivate(), 50, NEVER, c -> { }));
+                    () -> new AuditLog(both.log, KEYS.getPrivate(), 50, NEVER, c -> { }));
+            T.eq(untouched, Files.readString(both.log));
+        });
+
+        t.test("a torn tail that cannot be removed refuses to open and says what the operator must do", () -> {
+            Fixture f = build(20, 50);
+            long goodBytes = Files.size(f.log);
+            Files.writeString(f.log, Files.readString(f.log) + "20|1798134000000|abcdef");
+            // Stands in for an append-only file (chattr +a), which needs root: the file cannot be opened for truncation.
+            Files.setPosixFilePermissions(f.log, java.nio.file.attribute.PosixFilePermissions.fromString("r--r--r--"));
+            IllegalStateException e = T.throwsEx(IllegalStateException.class,
+                    () -> new AuditLog(f.log, KEYS.getPrivate(), 50, NEVER, c -> { }));
+            for (String part : List.of("unterminated final record", "chattr -a " + f.log,
+                    "truncate -s " + goodBytes + " " + f.log, "chattr +a " + f.log)) {
+                T.check(e.getMessage().contains(part), "message lacks '" + part + "': " + e.getMessage());
+            }
+            T.eq(goodBytes + 23, Files.size(f.log));
+        });
+
+        t.test("the verifier reports a torn tail as an unacknowledged record, not as tampering", () -> {
+            Fixture f = build(20, 50);
+            Files.writeString(f.log, Files.readString(f.log) + "20|1798134000000|abcdef");
+            for (AuditVerifier.Result r : List.of(f.verify(), AuditVerifier.verifyChainOnly(f.log))) {
+                T.check(!r.ok(), "a log with a torn tail is not reported as verified");
+                T.eq(20L, r.firstBadIdx());
+                T.check(r.detail().startsWith("unterminated final record, not acknowledged"), r.detail());
+                T.check(r.detail().contains("20 complete records before it are consistent"), r.detail());
+            }
+            Path keys = tempDir();
+            Crypto.saveKeyPair(keys, "audit", KEYS);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            T.eq(1, AuditVerifier.run(new String[] {f.log.toString(), f.witness.toString(),
+                keys.resolve("audit.pub").toString()}, new PrintStream(text)));
+            T.check(text.toString().startsWith("AUDIT INCOMPLETE at index 20: unterminated final record, not acknowledged"),
+                    text.toString());
+            // Once the city has opened the log (and removed the tail), it verifies again.
+            new AuditLog(f.log, KEYS.getPrivate(), 50, NEVER, c -> { }).close();
+            T.check(f.verify().ok(), f.verify().toString());
+            // A damaged record is still reported as a failure.
+            ByteArrayOutputStream failed = new ByteArrayOutputStream();
+            Fixture cut = tampered(f, l -> {
+                l.remove(3);
+                return l;
+            });
+            T.eq(1, AuditVerifier.run(new String[] {"--chain-only", cut.log.toString()}, new PrintStream(failed)));
+            T.check(failed.toString().startsWith("AUDIT FAILED at index 3"), failed.toString());
+        });
+
+        t.test("a log cut below a witnessed checkpoint is reported as truncated even with a partial last line", () -> {
+            // 200 records, a checkpoint about every 50: the witness holds several beyond index 119.
+            Fixture cut = tampered(base, l -> l.subList(0, 120));
+            Files.writeString(cut.log, Files.readString(cut.log) + "120|1798134000000|abcdef");
+            AuditVerifier.Result r = cut.verify();
+            T.check(!r.ok(), "truncation was not detected");
+            T.eq(AuditVerifier.Cause.FAILED, r.cause());
+            T.eq(120L, r.firstBadIdx());
+            T.check(r.detail().startsWith("log truncated") && r.detail().contains("holds a checkpoint for index 1"),
+                    r.detail());
+            T.check(r.detail().contains("partial last line"), r.detail());
+            T.check(!r.detail().contains(AuditVerifier.TORN_TAIL), r.detail());
+            Path keys = tempDir();
+            Crypto.saveKeyPair(keys, "audit", KEYS);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            T.eq(1, AuditVerifier.run(new String[] {cut.log.toString(), cut.witness.toString(),
+                keys.resolve("audit.pub").toString()}, new PrintStream(text)));
+            T.check(text.toString().startsWith("AUDIT FAILED at index 120: log truncated"), text.toString());
+
+            // A genuine torn tail: nothing is witnessed beyond the last complete record.
+            Fixture torn = build(20, 50);
+            Files.writeString(torn.log, Files.readString(torn.log) + "20|1798134000000|abcdef");
+            AuditVerifier.Result t2 = torn.verify();
+            T.eq(AuditVerifier.Cause.TORN_TAIL, t2.cause());
+            T.check(!t2.ok() && t2.detail().startsWith(AuditVerifier.TORN_TAIL), t2.toString());
+            // The chain-only check has no witness to ask and says so.
+            AuditVerifier.Result alone = AuditVerifier.verifyChainOnly(cut.log);
+            T.eq(AuditVerifier.Cause.TORN_TAIL, alone.cause());
+            T.check(alone.detail().contains("NOT witnessed"), alone.detail());
+            // A detail text that merely begins like a torn tail does not decide the verdict.
+            T.eq(AuditVerifier.Cause.FAILED, new AuditVerifier.Result(false, 3, AuditVerifier.TORN_TAIL).cause());
+            T.eq(AuditVerifier.Cause.OK, f200ok(base).cause());
+        });
+
+        t.test("a torn tail without any witnessed checkpoint is a failure for lack of a witness, not a torn tail", () -> {
+            Fixture f = build(20, 50);
+            Files.writeString(f.log, Files.readString(f.log) + "20|1798134000000|abcdef");
+            Path missing = tempDir().resolve("no-such-witness");
+            Path empty = tempDir();
+            Files.writeString(empty.resolve(Checkpoint.FILE), "");
+            for (Path witness : List.of(missing, empty)) {
+                AuditVerifier.Result r = AuditVerifier.verify(f.log, witness, KEYS.getPublic());
+                T.check(!r.ok(), "nothing was witnessed");
+                T.eq(AuditVerifier.Cause.FAILED, r.cause());
+                T.check(r.detail().startsWith("no witnessed checkpoint found"), r.detail());
+                T.check(r.detail().contains("partial last line"), r.detail());
+            }
+            // With the real witness (one checkpoint verified against the log, none beyond): a torn tail.
+            T.eq(AuditVerifier.Cause.TORN_TAIL, f.verify().cause());
         });
 
         t.test("checkpoint every N records and a final one at close, each signed over the head", () -> {

@@ -15,7 +15,7 @@
 + mkdir -p /run/sc-netns
 
 == 1. Host guard table first: it must be in place before the bridge exists
-+ nft -f /home/luffy/net-fin/network/nftables-host-guard.nft
++ nft -f <project>/network/nftables-host-guard.nft
 + touch /run/sc-netns/host-guard
 
 == 2. Namespaces (one per zone, plus the router), loopback up, IPv6 off
@@ -45,8 +45,8 @@
 + ip netns exec sc-mgmt sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
 + ip netns exec sc-router sysctl -qw net.ipv4.ip_forward=0
 
-== 3. Router rule set, before any router link exists or is raised: /home/luffy/net-fin/network/nftables-hardened.nft
-+ ip netns exec sc-router nft -f /home/luffy/net-fin/network/nftables-hardened.nft
+== 3. Router rule set, before any router link exists or is raised: <project>/network/nftables-hardened.nft
++ ip netns exec sc-router nft -f <project>/network/nftables-hardened.nft
 + ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_loose=0
 + ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_time_wait=5 net.netfilter.nf_conntrack_tcp_timeout_close=5
 
@@ -115,7 +115,7 @@
 + ip -n sc-res link set eth0 up
 + ip -n sc-res route replace 10.50.0.0/16 via 10.50.0.1 dev eth0
 + ip netns exec sc-res sysctl -qw net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.eth0.route_localnet=1
-+ ip netns exec sc-res nft -f /home/luffy/net-fin/network/nftables-resident-nat.nft
++ ip netns exec sc-res nft -f <project>/network/nftables-resident-nat.nft
 
 == 7b. Router kernel settings other than forwarding (Layer 3 and 4)
 + ip netns exec sc-router sysctl -qw net.ipv4.tcp_syncookies=1
@@ -136,7 +136,7 @@
 + ip netns exec sc-mgmt sysctl -qw net.ipv4.tcp_syncookies=1
 
 == 9. Router QoS: tc-qos.sh apply --profile hardened
-+ /home/luffy/net-fin/network/tc-qos.sh apply --profile hardened
++ <project>/network/tc-qos.sh apply --profile hardened
 
 == tc hardened on rt-ot (rate 50mbit)
 + ip netns exec sc-router tc qdisc replace dev rt-ot root handle 1: htb default 10
@@ -327,7 +327,7 @@ class prio 10:3 parent 10: leaf 103:
 + mkdir -p /run/sc-netns
 
 == 1. Host guard table first: it must be in place before the bridge exists
-+ nft -f /home/luffy/net-fin/network/nftables-host-guard.nft
++ nft -f <project>/network/nftables-host-guard.nft
 + touch /run/sc-netns/host-guard
 
 == 2. Namespaces (one per zone, plus the router), loopback up, IPv6 off
@@ -350,8 +350,8 @@ class prio 10:3 parent 10: leaf 103:
 + ip -n sc-mgmt link set lo up
 + ip netns exec sc-mgmt sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
 
-== 3. Router rule set, before any router link exists or is raised: /home/luffy/net-fin/network/nftables-baseline.nft
-+ ip netns exec sc-router nft -f /home/luffy/net-fin/network/nftables-baseline.nft
+== 3. Router rule set, before any router link exists or is raised: <project>/network/nftables-baseline.nft
++ ip netns exec sc-router nft -f <project>/network/nftables-baseline.nft
 + ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_loose=1
 + ip netns exec sc-router sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_time_wait=5 net.netfilter.nf_conntrack_tcp_timeout_close=5
 
@@ -418,7 +418,7 @@ class prio 10:3 parent 10: leaf 103:
 + ip -n sc-res link set eth0 up
 + ip -n sc-res route replace 10.50.0.0/16 via 10.50.0.1 dev eth0
 + ip netns exec sc-res sysctl -qw net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.eth0.route_localnet=1
-+ ip netns exec sc-res nft -f /home/luffy/net-fin/network/nftables-resident-nat.nft
++ ip netns exec sc-res nft -f <project>/network/nftables-resident-nat.nft
 
 == 7b. Router kernel settings other than forwarding (Layer 3 and 4)
 + ip netns exec sc-router sysctl -qw net.ipv4.tcp_syncookies=1
@@ -439,7 +439,7 @@ class prio 10:3 parent 10: leaf 103:
 + ip netns exec sc-mgmt sysctl -qw net.ipv4.tcp_syncookies=1
 
 == 9. Router QoS: tc-qos.sh apply --profile baseline
-+ /home/luffy/net-fin/network/tc-qos.sh apply --profile baseline
++ <project>/network/tc-qos.sh apply --profile baseline
 
 == tc baseline on rt-ot (rate 50mbit)
 + ip netns exec sc-router tc qdisc del dev rt-ot root

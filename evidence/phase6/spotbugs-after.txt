@@ -1,20 +1,20 @@
 # rank	priority	category	pattern	class	method	location
 7	2	CORRECTNESS	FL_FLOATS_AS_LOOP_COUNTERS	tr.smartcity.gui.DashboardPanel	valueSize	tr/smartcity/gui/DashboardPanel.java:335
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	auth	tr/smartcity/banking/BankingMain.java:200
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	db	tr/smartcity/banking/BankingMain.java:195
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	delinquency	tr/smartcity/banking/BankingMain.java:215
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	payments	tr/smartcity/banking/BankingMain.java:205
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	port	tr/smartcity/banking/BankingMain.java:190
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	reconciler	tr/smartcity/banking/BankingMain.java:210
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	start	tr/smartcity/banking/BankingMain.java:147
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	stop	tr/smartcity/banking/BankingMain.java:160
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	auth	tr/smartcity/banking/BankingMain.java:205
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	db	tr/smartcity/banking/BankingMain.java:200
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	delinquency	tr/smartcity/banking/BankingMain.java:220
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	payments	tr/smartcity/banking/BankingMain.java:210
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	port	tr/smartcity/banking/BankingMain.java:195
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	reconciler	tr/smartcity/banking/BankingMain.java:215
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	start	tr/smartcity/banking/BankingMain.java:152
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.banking.BankingMain	stop	tr/smartcity/banking/BankingMain.java:165
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.city.CityMain	normalPort	tr/smartcity/city/CityMain.java:311
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.city.CityMain	priorityPort	tr/smartcity/city/CityMain.java:316
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.city.CityMain	start	tr/smartcity/city/CityMain.java:159
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.city.CityMain	stop	tr/smartcity/city/CityMain.java:246
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.emergency.EmergencyMain	port	tr/smartcity/emergency/EmergencyMain.java:186
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.emergency.EmergencyMain	port	tr/smartcity/emergency/EmergencyMain.java:187
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.emergency.EmergencyMain	start	tr/smartcity/emergency/EmergencyMain.java:128
-7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.emergency.EmergencyMain	stop	tr/smartcity/emergency/EmergencyMain.java:165
+7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.emergency.EmergencyMain	stop	tr/smartcity/emergency/EmergencyMain.java:166
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.monitoring.MetricEmitter	flush	tr/smartcity/monitoring/MetricEmitter.java:282
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.monitoring.MonitorMain	checkpointPort	tr/smartcity/monitoring/MonitorMain.java:285
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.monitoring.MonitorMain	metricsPort	tr/smartcity/monitoring/MonitorMain.java:280
@@ -22,69 +22,70 @@
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.monitoring.MonitorMain	stop	tr/smartcity/monitoring/MonitorMain.java:238
 7	2	SECURITY	USO_UNSAFE_METHOD_SYNCHRONIZATION	tr.smartcity.monitoring.MonitorMain	witness	tr/smartcity/monitoring/MonitorMain.java:300
 10	1	SECURITY	PATH_TRAVERSAL_IN	tr.smartcity.gui.DashboardDemo	main	tr/smartcity/gui/DashboardDemo.java:68
-12	2	CORRECTNESS	UWF_UNWRITTEN_FIELD	tr.smartcity.banking.BankingMain	-	tr/smartcity/banking/BankingMain.java:351
-12	2	CORRECTNESS	UWF_UNWRITTEN_FIELD	tr.smartcity.banking.BankingMain	-	tr/smartcity/banking/BankingMain.java:376
+12	2	CORRECTNESS	UWF_UNWRITTEN_FIELD	tr.smartcity.banking.BankingMain	-	tr/smartcity/banking/BankingMain.java:358
+12	2	CORRECTNESS	UWF_UNWRITTEN_FIELD	tr.smartcity.banking.BankingMain	-	tr/smartcity/banking/BankingMain.java:388
 12	2	SECURITY	COMMAND_INJECTION	tr.smartcity.tools.Provision	keytool	tr/smartcity/tools/Provision.java:174
-12	2	SECURITY	COMMAND_INJECTION	tr.smartcity.tools.RunExperiment	load	tr/smartcity/tools/RunExperiment.java:330
-12	2	SECURITY	COMMAND_INJECTION	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:82
+12	2	SECURITY	COMMAND_INJECTION	tr.smartcity.tools.RunExperiment	load	tr/smartcity/tools/RunExperiment.java:344
+12	2	SECURITY	COMMAND_INJECTION	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:88
 12	2	SECURITY	LDAP_INJECTION	tr.smartcity.common.LineServer	commonName	tr/smartcity/common/LineServer.java:306
 12	2	SECURITY	PREDICTABLE_RANDOM	tr.smartcity.gui.DashboardDemo$DemoModel	<init>	tr/smartcity/gui/DashboardDemo.java:169
-12	2	SECURITY	PREDICTABLE_RANDOM	tr.smartcity.tools.LoadClient	run	tr/smartcity/tools/LoadClient.java:294
+12	2	SECURITY	PREDICTABLE_RANDOM	tr.smartcity.tools.LoadClient	run	tr/smartcity/tools/LoadClient.java:317
 12	2	SECURITY	PREDICTABLE_RANDOM	tr.smartcity.tools.SigBenchmark	hmac	tr/smartcity/tools/SigBenchmark.java:168
 12	2	SECURITY	PREDICTABLE_RANDOM	tr.smartcity.tools.SigBenchmark	run	tr/smartcity/tools/SigBenchmark.java:101
 12	2	SECURITY	SQL_INJECTION_JDBC	tr.smartcity.banking.Db	migrate	tr/smartcity/banking/Db.java:121
 12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.common.LineServer	start	tr/smartcity/common/LineServer.java:93
-12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.tools.LoadClient	canBind	tr/smartcity/tools/LoadClient.java:658
-12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:280
+12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.tools.LoadClient	canBind	tr/smartcity/tools/LoadClient.java:724
+12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.tools.OfficerOverrideCall	stationAddress	tr/smartcity/tools/OfficerOverrideCall.java:115
+12	2	SECURITY	UNENCRYPTED_SERVER_SOCKET	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:294
 12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.common.LineClient	connect	tr/smartcity/common/LineClient.java:111
 12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.legacy.SmtpClient	send	tr/smartcity/legacy/SmtpClient.java:116
-12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.tools.LoadClient	flood	tr/smartcity/tools/LoadClient.java:523
-12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:300
-13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.banking.AuthService	seed	tr/smartcity/banking/AuthService.java:334
+12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.tools.LoadClient	flood	tr/smartcity/tools/LoadClient.java:547
+12	2	SECURITY	UNENCRYPTED_SOCKET	tr.smartcity.tools.RunExperiment	start	tr/smartcity/tools/RunExperiment.java:314
+13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.banking.AuthService	seed	tr/smartcity/banking/AuthService.java:352
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.banking.CityLink	reserve	tr/smartcity/banking/CityLink.java:292
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.city.OutcomeStore	<init>	tr/smartcity/city/OutcomeStore.java:56
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.common.KeyRegistry	load	tr/smartcity/common/KeyRegistry.java:30
-13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.gateway.ReplayGuard	save	tr/smartcity/gateway/ReplayGuard.java:184
+13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.gateway.ReplayGuard	save	tr/smartcity/gateway/ReplayGuard.java:208
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.legacy.EmailObserver	lambda$emlFile$0	tr/smartcity/legacy/EmailObserver.java:57
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.legacy.EmailObserver	onFile	tr/smartcity/legacy/EmailObserver.java:71
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.legacy.SmtpClient	send	tr/smartcity/legacy/SmtpClient.java:114
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.legacy.TimestampedExport	export	tr/smartcity/legacy/TimestampedExport.java:77
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.AvailabilityProbe	setCsv	tr/smartcity/tools/AvailabilityProbe.java:141
-13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.LoadClient	writeRows	tr/smartcity/tools/LoadClient.java:623
-13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.RunExperiment	lambda$readRuns$0	tr/smartcity/tools/RunExperiment.java:412
-13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.RunExperiment	readRuns	tr/smartcity/tools/RunExperiment.java:423
+13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.LoadClient	writeRows	tr/smartcity/tools/LoadClient.java:647
+13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.RunExperiment	lambda$readRuns$0	tr/smartcity/tools/RunExperiment.java:426
+13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.RunExperiment	readRuns	tr/smartcity/tools/RunExperiment.java:437
 13	2	STYLE	NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE	tr.smartcity.tools.SigBenchmark	run	tr/smartcity/tools/SigBenchmark.java:112
 14	1	BAD_PRACTICE	DMI_RANDOM_USED_ONLY_ONCE	tr.smartcity.tools.SigBenchmark	hmac	tr/smartcity/tools/SigBenchmark.java:168
 14	1	BAD_PRACTICE	DMI_RANDOM_USED_ONLY_ONCE	tr.smartcity.tools.SigBenchmark	run	tr/smartcity/tools/SigBenchmark.java:101
 15	3	SECURITY	FORMAT_STRING_MANIPULATION	tr.smartcity.gui.Figures	fmtPct	tr/smartcity/gui/Figures.java:112
 15	3	SECURITY	IMPROPER_UNICODE	tr.smartcity.common.LineServer	commonName	tr/smartcity/common/LineServer.java:307
-15	3	SECURITY	IMPROPER_UNICODE	tr.smartcity.tools.LoadClient	readAnswer	tr/smartcity/tools/LoadClient.java:560
-15	3	SECURITY	SQL_INJECTION_JDBC	tr.smartcity.banking.PaymentService	update	tr/smartcity/banking/PaymentService.java:755
+15	3	SECURITY	IMPROPER_UNICODE	tr.smartcity.tools.LoadClient	readAnswer	tr/smartcity/tools/LoadClient.java:584
+15	3	SECURITY	SQL_INJECTION_JDBC	tr.smartcity.banking.PaymentService	update	tr/smartcity/banking/PaymentService.java:798
 15	3	SECURITY	SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING	tr.smartcity.banking.Db	migrate	tr/smartcity/banking/Db.java:122
-15	3	SECURITY	SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING	tr.smartcity.banking.PaymentService	history	tr/smartcity/banking/PaymentService.java:341
-16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:241
-16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.tools.AttackClient	lambda$auditTamper$1	tr/smartcity/tools/AttackClient.java:683
-16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.tools.RunExperiment	lambda$deleteTree$0	tr/smartcity/tools/RunExperiment.java:397
+15	3	SECURITY	SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING	tr.smartcity.banking.PaymentService	history	tr/smartcity/banking/PaymentService.java:364
+16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:280
+16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.tools.AttackClient	lambda$auditTamper$1	tr/smartcity/tools/AttackClient.java:684
+16	2	BAD_PRACTICE	RV_RETURN_VALUE_IGNORED_BAD_PRACTICE	tr.smartcity.tools.RunExperiment	lambda$deleteTree$0	tr/smartcity/tools/RunExperiment.java:411
 17	2	STYLE	UC_USELESS_OBJECT	tr.smartcity.legacy.SmtpClient	writeData	tr/smartcity/legacy/SmtpClient.java:268
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:233
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:233
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:245
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:245
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:251
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:254
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:257
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:257
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:278
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:280
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:288
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:289
-17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	writeLoop	tr/smartcity/audit/AuditLog.java:218
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:272
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:272
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:284
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:284
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:290
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:293
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:296
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	awaitBatch	tr/smartcity/audit/AuditLog.java:296
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:317
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:319
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:327
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	commit	tr/smartcity/audit/AuditLog.java:328
+17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.audit.AuditLog	writeLoop	tr/smartcity/audit/AuditLog.java:257
 17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.tools.AvailabilityProbe	fire	tr/smartcity/tools/AvailabilityProbe.java:368
 17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.tools.AvailabilityProbe	sweep	tr/smartcity/tools/AvailabilityProbe.java:377
 17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.tools.AvailabilityProbe	sweep	tr/smartcity/tools/AvailabilityProbe.java:384
 17	3	MT_CORRECTNESS	AT_UNSAFE_RESOURCE_ACCESS_IN_THREAD	tr.smartcity.tools.AvailabilityProbe	timerLoop	tr/smartcity/tools/AvailabilityProbe.java:354
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.banking.BankingMain	db	tr/smartcity/banking/BankingMain.java:195
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.banking.BankingMain	payments	tr/smartcity/banking/BankingMain.java:205
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.banking.BankingMain	db	tr/smartcity/banking/BankingMain.java:200
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.banking.BankingMain	payments	tr/smartcity/banking/BankingMain.java:210
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.common.PeerInfo	address	tr/smartcity/common/PeerInfo.java:9
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.gui.DashboardPanel	alertModel	tr/smartcity/gui/DashboardPanel.java:119
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.legacy.LegacyRecords$Summary	preview	tr/smartcity/legacy/LegacyRecords.java:48
@@ -96,14 +97,14 @@
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.monitoring.MetricCollector$Snapshot	procs	tr/smartcity/monitoring/MetricCollector.java:105
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.monitoring.MetricCollector$Snapshot	rejected	tr/smartcity/monitoring/MetricCollector.java:105
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.monitoring.MonitorMain	witness	tr/smartcity/monitoring/MonitorMain.java:300
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Options	mix	tr/smartcity/tools/LoadClient.java:111
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Summary	floodStatuses	tr/smartcity/tools/LoadClient.java:152
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Summary	flows	tr/smartcity/tools/LoadClient.java:152
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Options	mix	tr/smartcity/tools/LoadClient.java:122
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Summary	floodStatuses	tr/smartcity/tools/LoadClient.java:171
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP	tr.smartcity.tools.LoadClient$Summary	flows	tr/smartcity/tools/LoadClient.java:171
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.ApiHandlers	<init>	tr/smartcity/banking/ApiHandlers.java:108
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.AuthService	<init>	tr/smartcity/banking/AuthService.java:160
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.AuthService	<init>	tr/smartcity/banking/AuthService.java:173
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.DelinquencyJob	<init>	tr/smartcity/banking/DelinquencyJob.java:68
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.PaymentService	<init>	tr/smartcity/banking/PaymentService.java:216
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.PaymentService	<init>	tr/smartcity/banking/PaymentService.java:219
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.PaymentService	<init>	tr/smartcity/banking/PaymentService.java:220
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.PaymentService	<init>	tr/smartcity/banking/PaymentService.java:223
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.Reconciler	<init>	tr/smartcity/banking/Reconciler.java:85
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.banking.Reconciler	<init>	tr/smartcity/banking/Reconciler.java:86
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.common.PeerInfo	<init>	tr/smartcity/common/PeerInfo.java:9
@@ -119,43 +120,43 @@
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.monitoring.MetricCollector$Snapshot	<init>	tr/smartcity/monitoring/MetricCollector.java:105
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.monitoring.MetricCollector$Snapshot	<init>	tr/smartcity/monitoring/MetricCollector.java:105
 18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.monitoring.MetricCollector$Snapshot	<init>	tr/smartcity/monitoring/MetricCollector.java:105
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Options	<init>	tr/smartcity/tools/LoadClient.java:111
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Summary	<init>	tr/smartcity/tools/LoadClient.java:152
-18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Summary	<init>	tr/smartcity/tools/LoadClient.java:152
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Options	<init>	tr/smartcity/tools/LoadClient.java:122
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Summary	<init>	tr/smartcity/tools/LoadClient.java:171
+18	2	MALICIOUS_CODE	EI_EXPOSE_REP2	tr.smartcity.tools.LoadClient$Summary	<init>	tr/smartcity/tools/LoadClient.java:171
 19	3	BAD_PRACTICE	DE_MIGHT_IGNORE	tr.smartcity.common.LineServer	closeQuietly	tr/smartcity/common/LineServer.java:297
 19	3	BAD_PRACTICE	SE_TRANSIENT_FIELD_NOT_RESTORED	tr.smartcity.gui.AlertTableModel	-	tr/smartcity/gui/AlertTableModel.java:?
 19	3	BAD_PRACTICE	SE_TRANSIENT_FIELD_NOT_RESTORED	tr.smartcity.gui.AlertTableModel	-	tr/smartcity/gui/AlertTableModel.java:?
 19	3	BAD_PRACTICE	SE_TRANSIENT_FIELD_NOT_RESTORED	tr.smartcity.gui.ChartPanel	-	tr/smartcity/gui/ChartPanel.java:?
 19	3	BAD_PRACTICE	SE_TRANSIENT_FIELD_NOT_RESTORED	tr.smartcity.gui.ChartPanel	-	tr/smartcity/gui/ChartPanel.java:?
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.banking.BankingMain	main	tr/smartcity/banking/BankingMain.java:225
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.banking.BankingMain	main	tr/smartcity/banking/BankingMain.java:230
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.city.CityMain	main	tr/smartcity/city/CityMain.java:326
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.crypto.CryptoMain	main	tr/smartcity/crypto/CryptoMain.java:184
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.emergency.EmergencyMain	main	tr/smartcity/emergency/EmergencyMain.java:191
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.crypto.CryptoMain	main	tr/smartcity/crypto/CryptoMain.java:218
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.emergency.EmergencyMain	main	tr/smartcity/emergency/EmergencyMain.java:192
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.gui.DashboardDemo	main	tr/smartcity/gui/DashboardDemo.java:55
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.legacy.LegacyMain	main	tr/smartcity/legacy/LegacyMain.java:68
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.monitoring.MonitorMain	main	tr/smartcity/monitoring/MonitorMain.java:395
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	auditTamper	tr/smartcity/tools/AttackClient.java:632
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	cryptoForgedMetrics	tr/smartcity/tools/AttackClient.java:595
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	cryptoToCity	tr/smartcity/tools/AttackClient.java:567
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	forgedSignature	tr/smartcity/tools/AttackClient.java:252
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	http	tr/smartcity/tools/AttackClient.java:943
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	outOfScope	tr/smartcity/tools/AttackClient.java:329
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	replay	tr/smartcity/tools/AttackClient.java:271
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	sequenceRewind	tr/smartcity/tools/AttackClient.java:307
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	stolenToken	tr/smartcity/tools/AttackClient.java:347
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	timestamp	tr/smartcity/tools/AttackClient.java:290
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	auditTamper	tr/smartcity/tools/AttackClient.java:633
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	cryptoForgedMetrics	tr/smartcity/tools/AttackClient.java:596
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	cryptoToCity	tr/smartcity/tools/AttackClient.java:568
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	forgedSignature	tr/smartcity/tools/AttackClient.java:253
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	http	tr/smartcity/tools/AttackClient.java:944
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	outOfScope	tr/smartcity/tools/AttackClient.java:330
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	replay	tr/smartcity/tools/AttackClient.java:272
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	sequenceRewind	tr/smartcity/tools/AttackClient.java:308
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	stolenToken	tr/smartcity/tools/AttackClient.java:348
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient	timestamp	tr/smartcity/tools/AttackClient.java:291
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.AttackClient$Attack	run	tr/smartcity/tools/AttackClient.java:?
 19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.Provision	main	tr/smartcity/tools/Provision.java:89
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.RunExperiment	load	tr/smartcity/tools/RunExperiment.java:319
-19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_RUNTIMEEXCEPTION	tr.smartcity.gateway.SecureCommandProcessor	audit	tr/smartcity/gateway/SecureCommandProcessor.java:380
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION	tr.smartcity.tools.RunExperiment	load	tr/smartcity/tools/RunExperiment.java:333
+19	3	BAD_PRACTICE	THROWS_METHOD_THROWS_RUNTIMEEXCEPTION	tr.smartcity.gateway.SecureCommandProcessor	audit	tr/smartcity/gateway/SecureCommandProcessor.java:392
 20	3	STYLE	BC_UNCONFIRMED_CAST	tr.smartcity.gui.DashboardPanel$LevelIcon	paintIcon	tr/smartcity/gui/DashboardPanel.java:681
 20	3	STYLE	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	tr.smartcity.common.LineClient	connect	tr/smartcity/common/LineClient.java:119
 20	3	STYLE	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	tr.smartcity.common.LineServer	handshake	tr/smartcity/common/LineServer.java:246
 20	3	STYLE	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	tr.smartcity.legacy.SmtpClient	secure	tr/smartcity/legacy/SmtpClient.java:156
-20	3	STYLE	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	tr.smartcity.tools.LoadClient	flood	tr/smartcity/tools/LoadClient.java:529
-20	3	STYLE	REC_CATCH_EXCEPTION	tr.smartcity.tools.RunExperiment	lambda$load$0	tr/smartcity/tools/RunExperiment.java:348
+20	3	STYLE	BC_UNCONFIRMED_CAST_OF_RETURN_VALUE	tr.smartcity.tools.LoadClient	flood	tr/smartcity/tools/LoadClient.java:553
+20	3	STYLE	REC_CATCH_EXCEPTION	tr.smartcity.tools.RunExperiment	lambda$load$0	tr/smartcity/tools/RunExperiment.java:362
 
-# findings: 155
+# findings: 156
 #   23  EI_EXPOSE_REP2
 #   21  USO_UNSAFE_METHOD_SYNCHRONIZATION
 #   20  THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION
@@ -164,10 +165,10 @@
 #   14  NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE
 #    4  BC_UNCONFIRMED_CAST_OF_RETURN_VALUE
 #    4  UNENCRYPTED_SOCKET
+#    4  UNENCRYPTED_SERVER_SOCKET
 #    4  SE_TRANSIENT_FIELD_NOT_RESTORED
 #    4  PREDICTABLE_RANDOM
 #    3  RV_RETURN_VALUE_IGNORED_BAD_PRACTICE
-#    3  UNENCRYPTED_SERVER_SOCKET
 #    3  COMMAND_INJECTION
 #    2  UWF_UNWRITTEN_FIELD
 #    2  SQL_INJECTION_JDBC

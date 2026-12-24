@@ -39,10 +39,16 @@ import tr.smartcity.common.Crypto;
  * <pre>
  * RunExperiment &lt;hardened|baseline&gt; &lt;normal|http-flood&gt; [--repeats 3] [--seconds 120] [--warmup 20]
  *               [--rate 200] [--users 50] [--seed 1] [--flood 256] [--flood-sources 1] [--legit-sources 0]
- *               [--port-offset 0] [--load-cpus 8-11] [--tag name] [--set key=value]...
+ *               [--port-offset 0] [--load-cpus 8-11] [--tag name] [--crypto-limit 0] [--set key=value]...
  *               [--evidence evidence/phase5] [--work out/experiments]
  * RunExperiment summary [--evidence evidence/phase5]       (only rebuilds summary.md)
  * </pre>
+ *
+ * <p>{@code --crypto-limit} sets {@code banking.crypto.maxPerHour} for the
+ * run. The profile files ship 5; the load mix sends more crypto payments
+ * than that from each user, so the experiment runs with its own value
+ * (default 0, off), prints it and records it in each run's CSV and in
+ * {@code summary.md}.
  *
  * <p>For each repeat it provisions a fresh run directory under
  * {@code --work}, writes the profile (the named file of {@code config/} plus
@@ -91,6 +97,7 @@ public final class RunExperiment {
             new Service("emergency", "tr.smartcity.emergency.EmergencyMain", null, "emergency.host",
                     "emergency.port"),
             new Service("banking", "tr.smartcity.banking.BankingMain", null, "banking.host", "banking.port"));
+    private static final String CRYPTO_LIMIT = "banking.crypto.maxPerHour";
     private static final List<String> PORT_KEYS = List.of("banking.port", "crypto.port", "city.normal.port",
             "city.priority.port", "emergency.port", "monitor.metrics.port", "monitor.checkpoint.port");
 
@@ -127,7 +134,7 @@ public final class RunExperiment {
     public static void main(String[] args) {
         Map<String, String> opts = new LinkedHashMap<>(Map.of("repeats", "3", "seconds", "120", "warmup", "20",
                 "rate", "200", "users", "50", "seed", "1", "flood", "256", "flood-sources", "1",
-                "legit-sources", "0"));
+                "legit-sources", "0", "crypto-limit", "0"));
         opts.putAll(Map.of("port-offset", "0", "tag", "", "evidence", "evidence/phase5", "work", "out/experiments",
                 "load-cpus", ""));
         Map<String, String> overrides = new TreeMap<>();
@@ -145,7 +152,8 @@ public final class RunExperiment {
                     throw new IllegalArgumentException(args[i]);
                 }
             }
-            for (String number : List.of("repeats", "seconds", "warmup", "users", "flood", "port-offset")) {
+            for (String number : List.of("repeats", "seconds", "warmup", "users", "flood", "port-offset",
+                    "crypto-limit")) {
                 Integer.parseInt(opts.get(number));
             }
             boolean summaryOnly = words.equals(List.of("summary"));
@@ -156,7 +164,7 @@ public final class RunExperiment {
         } catch (RuntimeException e) {
             System.err.println("usage: RunExperiment <hardened|baseline> <normal|http-flood> [--repeats 3] "
                     + "[--seconds 120] [--warmup 20] [--rate 200] [--users 50] [--seed 1] [--flood 256] "
-                    + "[--flood-sources 1] [--legit-sources 0] [--port-offset 0] [--load-cpus 8-11] [--tag name] "
+                    + "[--flood-sources 1] [--legit-sources 0] [--port-offset 0] [--load-cpus 8-11] [--tag name] [--crypto-limit 0] "
                     + "[--set key=value]... "
                     + "[--evidence dir] [--work dir]   |   RunExperiment summary [--evidence dir]");
             System.exit(2);
@@ -211,7 +219,7 @@ public final class RunExperiment {
         row.put("overrides", String.join(";", overrides.entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue()).toList()));
         for (String k : List.of("defence.rateLimit", "defence.prioritySplit", "ratelimit.perIp.rate",
-                "ratelimit.perIp.burst", "ratelimit.global.rate", "banking.workers", "banking.queue")) {
+                "ratelimit.perIp.burst", "ratelimit.global.rate", "banking.workers", "banking.queue", CRYPTO_LIMIT)) {
             row.put(k, cfg.get(k));
         }
         row.put("host_cores", Integer.toString(Runtime.getRuntime().availableProcessors()));
@@ -220,6 +228,9 @@ public final class RunExperiment {
         row.put("jdk", System.getProperty("java.version"));
         row.put("os", System.getProperty("os.name") + " " + System.getProperty("os.version"));
 
+        System.out.println("experiment: " + name + " runs with " + CRYPTO_LIMIT + "=" + cfg.get(CRYPTO_LIMIT)
+                + " (--crypto-limit; the profile files ship 5, 0 = off): the load mix needs more than 5 crypto"
+                + " payments per user");
         System.out.println("experiment: " + name + " starting services in " + work);
         try {
             for (Service s : SERVICES) {
@@ -266,6 +277,9 @@ public final class RunExperiment {
         if (p.getProperty(UTILITY_DUE) == null) {
             p.setProperty(UTILITY_DUE, "50000"); // the utility flow needs a debt to pay
         }
+        // The profiles ship a limit of 5 crypto-funded actuations per user and hour. The load mix sends
+        // more than that from each of its users, so the experiment states its own value (default 0, off).
+        p.setProperty(CRYPTO_LIMIT, opts.get("crypto-limit"));
         overrides.forEach(p::setProperty);
         try (Writer out = Files.newBufferedWriter(file)) {
             p.store(out, "Generated by RunExperiment from config/" + profile + ".properties");
@@ -509,6 +523,14 @@ public final class RunExperiment {
         return file;
     }
 
+    /** How a run's crypto limit is described; runs saved before the limit existed have no value. */
+    private static String cryptoLimitText(String value) {
+        if (value == null) {
+            return "none (run made before the limit existed)";
+        }
+        return value.equals("0") ? "off for the experiment (--crypto-limit 0; the profiles ship 5)" : value;
+    }
+
     /** The run conditions of one group, from its files. */
     private static String conditions(List<Map<String, String>> list) {
         Map<String, String> r = list.get(0);
@@ -522,7 +544,8 @@ public final class RunExperiment {
                         + "/s global)" : "off")
                 .append(", priority split ").append(r.get("defence.prioritySplit").equals("true") ? "on" : "off")
                 .append(", ").append(r.get("banking.workers")).append(" workers, queue ")
-                .append(r.get("banking.queue")).append("; load generator ")
+                .append(r.get("banking.queue")).append("; crypto limit per user and hour ")
+                .append(cryptoLimitText(r.get(CRYPTO_LIMIT))).append("; load generator ")
                 .append(r.getOrDefault("load_cpus", "").isEmpty() ? "not pinned"
                         : "pinned to CPUs " + r.get("load_cpus")).append(". Host: ").append(r.get("host_cores")).append(" cores, ")
                 .append(r.get("os")).append(", JDK ").append(r.get("jdk"))

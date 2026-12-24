@@ -25,7 +25,7 @@
 <ellipse cx="430" cy="680" rx="130" ry="30" fill="#DAE8FC" stroke="#6C8EBF"/>
 <text x="430" y="684" font-size="11" text-anchor="middle">Pay utility bill</text>
 <ellipse cx="430" cy="800" rx="130" ry="30" fill="#DAE8FC" stroke="#6C8EBF"/>
-<text x="430" y="797" font-size="11" text-anchor="middle">Submit payment for</text>
+<text x="430" y="797" font-size="11" text-anchor="middle">View payments made on</text>
 <text x="430" y="811" font-size="11" text-anchor="middle">assigned merchant targets</text>
 <ellipse cx="430" cy="1040" rx="130" ry="30" fill="#DAE8FC" stroke="#6C8EBF"/>
 <text x="430" y="1037" font-size="11" text-anchor="middle">Authenticate as</text>
@@ -180,12 +180,8 @@
 <text x="593" y="562" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
 <polyline points="560,680 670,680 670,440 700,440" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
 <path d="M692 436 L700 440 L692 444 " fill="#000000" stroke="#000000"/>
-<rect x="566" y="672" width="53" height="16" fill="white" opacity="0.9"/>
-<text x="593" y="682" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
-<polyline points="560,800 670,800 670,440 700,440" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
-<path d="M692 436 L700 440 L692 444 " fill="#000000" stroke="#000000"/>
-<rect x="643" y="738" width="53" height="16" fill="white" opacity="0.9"/>
-<text x="670" y="748" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
+<rect x="643" y="600" width="53" height="16" fill="white" opacity="0.9"/>
+<text x="670" y="610" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
 <polyline points="830,230 830,410" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
 <path d="M826 402 L830 410 L834 402 " fill="#000000" stroke="#000000"/>
 <rect x="805" y="276" width="48" height="16" fill="white" opacity="0.9"/>
@@ -216,8 +212,8 @@
 <text x="430" y="1102" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
 <polyline points="830,890 830,1010" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
 <path d="M826 1002 L830 1010 L834 1002 " fill="#000000" stroke="#000000"/>
-<rect x="803" y="942" width="53" height="16" fill="white" opacity="0.9"/>
-<text x="830" y="952" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
+<rect x="803" y="900" width="53" height="16" fill="white" opacity="0.9"/>
+<text x="830" y="910" font-size="9" text-anchor="middle" fill="#000000">«include»</text>
 <polyline points="960,1040 1070,1040 1070,800 1100,800" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="6 4"/>
 <path d="M1092 796 L1100 800 L1092 804 " fill="#000000" stroke="#000000"/>
 <rect x="1043" y="960" width="53" height="16" fill="white" opacity="0.9"/>
@@ -267,22 +263,22 @@
 <path d="M834 478 L830 470 L826 478 " fill="#B85450" stroke="#B85450"/>
 <rect x="1083" y="492" width="63" height="16" fill="white" opacity="0.9"/>
 <text x="1115" y="502" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
-<polyline points="1500,440 1390,440 1390,920 590,920 590,1220 430,1220 430,1190" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
+<polyline points="1500,440 1390,440 1390,740 590,740 590,1220 430,1220 430,1190" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
 <path d="M434 1198 L430 1190 L426 1198 " fill="#B85450" stroke="#B85450"/>
-<rect x="1118" y="912" width="63" height="16" fill="white" opacity="0.9"/>
-<text x="1150" y="922" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
+<rect x="1118" y="732" width="63" height="16" fill="white" opacity="0.9"/>
+<text x="1150" y="742" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
 <polyline points="1500,620 1400,620 1400,510 1000,510 1000,210 970,210 970,200 960,200" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
 <path d="M968 204 L960 200 L968 196 " fill="#B85450" stroke="#B85450"/>
 <rect x="1168" y="502" width="63" height="16" fill="white" opacity="0.9"/>
 <text x="1200" y="512" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
-<polyline points="1500,620 1400,620 1400,740 1000,740 1000,1030 970,1030 970,1040 960,1040" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
-<path d="M968 1044 L960 1040 L968 1036 " fill="#B85450" stroke="#B85450"/>
-<rect x="968" y="877" width="63" height="16" fill="white" opacity="0.9"/>
-<text x="1000" y="887" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
-<polyline points="1500,800 1400,800 1400,910 990,910 990,980 600,980 600,1150 570,1150 570,1160 560,1160" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
+<polyline points="1500,620 1400,620 1400,920 840,920 840,1000 830,1000 830,1010" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M826 1002 L830 1010 L834 1002 " fill="#B85450" stroke="#B85450"/>
+<rect x="1368" y="762" width="63" height="16" fill="white" opacity="0.9"/>
+<text x="1400" y="772" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
+<polyline points="1500,800 1390,800 1390,910 990,910 990,980 600,980 600,1150 570,1150 570,1160 560,1160" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
 <path d="M568 1164 L560 1160 L568 1156 " fill="#B85450" stroke="#B85450"/>
-<rect x="763" y="972" width="63" height="16" fill="white" opacity="0.9"/>
-<text x="795" y="982" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
+<rect x="1158" y="902" width="63" height="16" fill="white" opacity="0.9"/>
+<text x="1190" y="912" font-size="9" text-anchor="middle" fill="#B85450">«threatens»</text>
 <polyline points="1500,980 1390,980 1390,1060 980,1060 980,1040 960,1040" fill="none" stroke="#B85450" stroke-width="1.5" stroke-dasharray="6 4"/>
 <path d="M968 1044 L960 1040 L968 1036 " fill="#B85450" stroke="#B85450"/>
 <rect x="1153" y="1052" width="63" height="16" fill="white" opacity="0.9"/>

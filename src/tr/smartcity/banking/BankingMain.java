@@ -71,6 +71,11 @@ import tr.smartcity.monitoring.MetricEmitter;
  * {@code seed-users.txt}.
  */
 public final class BankingMain {
+    /** Config key of the hourly limit on crypto-funded actuations per user. */
+    public static final String CRYPTO_LIMIT_KEY = "banking.crypto.maxPerHour";
+    /** The limit used when the key is missing: a safe positive number, not "off". */
+    public static final int DEFAULT_CRYPTO_MAX_PER_HOUR = 5;
+
     private static final String PAYMENTS = "banking-payments";
     private static final String DELINQUENCY = "banking-delinquency";
     private static final int DEFAULT_INTAKE_THREADS = 8;
@@ -264,6 +269,7 @@ public final class BankingMain {
 
         payments = new PaymentService(db, payLink, crypto(tls, local), System::currentTimeMillis, metrics,
                 timeoutMs + 2000L);
+        payments.setCryptoActuationLimit(cryptoLimit(cfg, System.err));
         int seedDue = intOf("banking.seed.utilityDueMinor", 0);
         if (seedDue > 0) {
             payments.seedUtilityDue(seedDue); // demo data: a utility bill for every resident that has none
@@ -389,6 +395,32 @@ public final class BankingMain {
         emitter = new MetricEmitter("banking", key, new InetSocketAddress(
                 InetAddress.getByName(cfg.get("monitor.host")), cfg.getInt("monitor.metrics.port")), host);
         return BankMetrics.of(emitter);
+    }
+
+    /**
+     * The hourly limit on crypto-funded actuations per user from
+     * {@code banking.crypto.maxPerHour}. A missing key means
+     * {@link #DEFAULT_CRYPTO_MAX_PER_HOUR}, never "no limit". 0 switches the
+     * limit off, and that is said loudly on {@code warn}; a negative or
+     * non-numeric value stops the start.
+     */
+    static int cryptoLimit(Config cfg, java.io.PrintStream warn) {
+        String text = cfg.get(CRYPTO_LIMIT_KEY, Integer.toString(DEFAULT_CRYPTO_MAX_PER_HOUR)).trim();
+        int limit;
+        try {
+            limit = Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            limit = -1;
+        }
+        if (limit < 0) {
+            throw new IllegalArgumentException(CRYPTO_LIMIT_KEY + " must be 0 (off) or a positive number: " + text);
+        }
+        if (limit == 0) {
+            warn.println("banking: WARNING: " + CRYPTO_LIMIT_KEY + "=0, the limit on crypto-funded actuations"
+                    + " per user is OFF. A crypto provider that confirms transfers that never happened then gives"
+                    + " a resident any number of actuations. Use 0 only for load experiments.");
+        }
+        return limit;
     }
 
     private int intOf(String key, int dflt) {

@@ -23,7 +23,7 @@ import tr.smartcity.common.Receipt;
  * A crypto payment whose settlement the provider has not confirmed is never
  * touched: no command may be sent for money that was not received.
  *
- * <p>Rule per payment (spec section 13): ask the city with QUERY_OUTCOME.
+ * <p>Rule per payment (also in docs/report/03-transaction-consistency.md): ask the city with QUERY_OUTCOME.
  * <ul>
  * <li>The stored EXECUTED receipt of this payment: commit.</li>
  * <li>UNKNOWN_PAYMENT: the city never accepted a command for it. Once the

@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -100,7 +101,7 @@ public final class AttackClient {
     public record Result(String name, boolean blocked, String reply, long auditIdx) {
         /** The report line of this case. */
         public String line() {
-            return String.format("%-11s  %-25s %s%s", blocked ? "BLOCKED" : "NOT BLOCKED", name, reply,
+            return String.format(Locale.ROOT, "%-11s  %-25s %s%s", blocked ? "BLOCKED" : "NOT BLOCKED", name, reply,
                     auditIdx >= 0 ? "  [audit #" + auditIdx + "]" : "");
         }
     }

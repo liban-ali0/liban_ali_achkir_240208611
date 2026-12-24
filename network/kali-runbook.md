@@ -269,6 +269,12 @@ everything stops at T0+150 s. The first 20 s are warm-up and are discarded (spec
         --mix ev=70,transit=15,utility=10,crypto=5 --seed 1 \
         --out evidence/phase6/raw/$RUN-load.csv --summary evidence/phase6/raw/$RUN-load.txt
    ```
+   The profiles limit crypto-funded actuations to 5 per user and hour
+   (`banking.crypto.maxPerHour`); this load sends about 28 per user, and the bank answers the
+   ones over the limit with 429, which LoadClient would count as rate-limit refusals. For a
+   measurement run set `banking.crypto.maxPerHour=0` in `config/netns.properties` and
+   `config/netns-baseline.properties` before `sandbox-run.sh start` (the bank prints a warning
+   at start), note it with the run, and restore the files afterwards (`git checkout config/`).
    It logs the 50 residents in first (password hashing is slow by design), prints `MEASURE_START <epoch ms>` when the
    warm-up ends (start the attack then), and at the end the table per flow (sent, ok, p50, p95,
    p99) and the line `offered ... successful ... errors ... legitimate requests refused ...
@@ -630,7 +636,7 @@ Exploit table:
 
 Provider-independent. Any small Linux VM with a public IPv4 address works (2 vCPU, 4 GB,
 Debian 12 or Ubuntu 24.04). The cloud VM shows deployment and exposure; all flood and exploit
-measurements stay in the local lab (spec section 12).
+measurements stay in the local lab.
 
 1. **Provider firewall first, VM second.** Inbound rules of the security group / cloud firewall:
    tcp 22 from your own public address only; tcp 8443 from your own public address (or from

@@ -6,6 +6,14 @@ available while the public portal is flooded) are met by isolation at four level
 zone, operating system, network, and inside the one process that both paths must share.
 Diagrams: `diagrams/deployment.drawio`, `diagrams/sequence-emergency.drawio`.
 
+Status of the evidence. The operating-system level (own OS user per service, dropped
+capabilities, cgroup limits, `chattr +a`) and the network level (namespaces, router rules, `tc`)
+belong to the netns profile, which needs root and has not yet been run as root. The network
+level was rehearsed without root (`evidence/phase6/rehearsal-rules.txt`, `rehearsal-e2e.txt`);
+in that rehearsal and in the dev profile all services run as one OS user. Where this section
+says "is" about those two levels, read "is configured to be"; the measured results are in
+`09-network-verification.md` once the root runs exist.
+
 ## 4.1 Five processes in five zones
 
 | Process (main class) | Zone, namespace, subnet | Listens on | Holds | May open (everything else is dropped) |

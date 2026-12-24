@@ -2,15 +2,16 @@ SpotBugs 4.10.5 + FindSecBugs 1.14.0, -effort:max -low, input out/main (scripts/
 Triage and reasons: docs/report/08-static-analysis.md
 
                                         before   after
-all findings (unfiltered)                  182     155
-  priority 1 / 2 / 3                 3/119/60  3/97/55
-with scripts/spotbugs-exclude.xml          149     122
+all findings (unfiltered)                  182     156
+  priority 1 / 2 / 3                 3/119/60  3/98/55
+with scripts/spotbugs-exclude.xml          149     123
 judged real                                 21       0
 harmless, cleaned up                         6       0
-false positives / deliberate               155     155
+false positives / deliberate               155     156
 
 Patterns that changed (before -> after):
   IS2_INCONSISTENT_SYNC                 17 -> 0
+  UNENCRYPTED_SERVER_SOCKET              3 -> 4   (tools/OfficerOverrideCall.java:115, code added after the before run; false positive: a bind-only probe)
   EI_EXPOSE_REP2                        24 -> 23
   EI_EXPOSE_REP                         17 -> 16
   RV_RETURN_VALUE_IGNORED_BAD_PRACTICE   4 -> 3
@@ -37,6 +38,15 @@ Harmless, cleaned up:
   URF_UNREAD_FIELD                      gateway/ReplayGuard.java:75
   DB_DUPLICATE_BRANCHES                 gui/DashboardPanel.java:649
   EI_EXPOSE_REP, EI_EXPOSE_REP2         gui/ChartPanel.java:33 (Series.dash)
+
+The after column is the run of the final code (2026-12-24). The first after run, made directly after
+the first fixes, had 155 findings (3/97/55; 122 with the exclude file).
+
+The first locale fix was incomplete. SpotBugs reports String.format only for a non-constant format
+string, so it reported 2 of 13 locale-dependent calls; the fix changed those 2. An independent review
+found the other 11 by running the city under ar-SA (telemetry and Emergency Override failed, seeding
+failed). The fix was completed with Locale.ROOT everywhere, LocaleTest (tr-TR, ar-SA, fa-IR) and
+LocaleGuardTest, a scan of src/ for format and case calls without a Locale. Report section 5.1.
 
 Not committed (reproduce with scripts/spotbugs.sh): spotbugs-before.html (324 KB), spotbugs-before.xml, spotbugs-after.xml.
 The documented patch (section 5 of the report): DM_CONVERT_CASE; test output in locale-test-before-fix.txt and locale-test-after-fix.txt.

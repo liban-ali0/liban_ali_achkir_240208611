@@ -59,8 +59,11 @@ public final class SecurityGateway {
      * belongs to the TLS peer (key id equal to the certificate CN or starting
      * with {@code CN-}); and the issuer field names the peer or the key.
      * Throws BAD_TOKEN, or BAD_SESSION for a peer without certificate.
+     * {@code nowMs} is the caller's clock in epoch milliseconds, the one it
+     * also uses for the replay check; the gateway reads no clock of its own,
+     * so expiry is decided by one clock per command and can be tested.
      */
-    public CapabilityToken verifyToken(Envelope e, PeerInfo peer) throws RejectedException {
+    public CapabilityToken verifyToken(Envelope e, PeerInfo peer, long nowMs) throws RejectedException {
         Trust t = trust();
         if (peer == null || peer.certCn() == null) {
             throw new RejectedException(Reason.BAD_SESSION, "no client certificate");
@@ -74,7 +77,7 @@ public final class SecurityGateway {
         if (!token.verify(t.authority())) {
             throw new RejectedException(Reason.BAD_TOKEN, "token is not signed by the authority");
         }
-        if (token.exp() <= System.currentTimeMillis()) {
+        if (token.exp() <= nowMs) {
             throw new RejectedException(Reason.BAD_TOKEN, "token has expired");
         }
         if (!token.subject().equals(e.keyId())) {
@@ -95,8 +98,8 @@ public final class SecurityGateway {
      * grants the envelope's {@code type} on its {@code target}; throws
      * OUT_OF_SCOPE if none does. Returns the verified token.
      */
-    public CapabilityToken checkToken(Envelope e, PeerInfo peer) throws RejectedException {
-        CapabilityToken token = verifyToken(e, peer);
+    public CapabilityToken checkToken(Envelope e, PeerInfo peer, long nowMs) throws RejectedException {
+        CapabilityToken token = verifyToken(e, peer, nowMs);
         if (!token.permits(e.type(), e.target())) {
             throw new RejectedException(Reason.OUT_OF_SCOPE, e.type() + " on " + e.target() + " is not granted");
         }

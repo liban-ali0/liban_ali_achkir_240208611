@@ -154,7 +154,7 @@ public final class CityEndToEndTest implements Suite {
             T.check(res.ok(), res.detail());
         });
 
-        t.test("e2e: after a restart the outcome is still known and old commands are refused", () -> {
+        t.test("e2e: after a restart the outcome is still known, reads are answered and new commands wait one window", () -> {
             controller.resetForTests();
             CityMain again = CityMain.loopback(run, Map.of());
             again.setCheckpointSink(c -> c.appendTo(witness));
@@ -162,9 +162,16 @@ public final class CityEndToEndTest implements Suite {
             try (LineClient bank = client("banking", "127.0.10.1", again, again.normalPort())) {
                 Envelope q = env("banking", "banking-payments", "QUERY_OUTCOME", "outcome",
                         Map.of("paymentId", "pay-e2e-1"));
-                // Dated inside the restart floor of the replay guard, so the query itself is stale...
-                T.eq("STALE_TIMESTAMP", Receipt.fromJson(bank.request(q.toJson())).reason());
-                // ...but a resend of the payment is answered from the outcome table without touching replay state.
+                // A read-only query is answered at once although it is dated inside the restart floor...
+                Receipt known = Receipt.fromJson(bank.request(q.toJson()));
+                T.eq("EXECUTED", known.status());
+                T.eq("pay-e2e-1", known.paymentId());
+                // ...a new state-changing command dated inside the floor is refused...
+                Envelope fresh = env("banking", "banking-payments", "UNLOCK_CHARGER", "charger-08",
+                        Map.of("paymentId", "pay-e2e-in-floor"));
+                T.eq("STALE_TIMESTAMP", Receipt.fromJson(bank.request(fresh.toJson())).reason());
+                T.eq(0L, controller.actuations("charger-08"));
+                // ...and a resend of the payment is answered from the outcome table without touching replay state.
                 Envelope resend = env("banking", "banking-payments", "UNLOCK_CHARGER", "charger-07",
                         Map.of("paymentId", "pay-e2e-1"));
                 Receipt r = Receipt.fromJson(bank.request(resend.toJson()));
