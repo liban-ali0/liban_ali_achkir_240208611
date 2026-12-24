@@ -292,7 +292,7 @@ from `AvailabilityProbe`, which measures from outside the service.
 
 ## 9. Legacy DigiBank
 
-Static inspection shows `digibank.exe` is a 2005 Free Pascal Win32 console program that stores
+Static inspection shows `digibank.exe` is a Free Pascal Win32 console program (source dated 2005 by its banner, binary rebuilt with Free Pascal 3.2.2) that stores
 customer records in `C:\BANKA.TXT`. It has not been executed. It will be run only in an
 isolated Windows VM or a fresh Wine prefix with no network, and its file format recorded,
 before `LegacyFileWatcher` is written. The watcher takes the directory from configuration, so

@@ -49,7 +49,7 @@ runs the workload, stops the services and verifies the city's audit log against 
 | Condition | EV p50 / p95 / p99 ms | Successful | Refused (429 / 503) | Emergency avail. | Telemetry avail. | Flood served |
 |---|---|---|---|---|---|---|
 | hardened, normal | 13.4 / 16.2 / 19.6 | 100.00 % | 0 / 0 % | 100 % | 100 % | - |
-| baseline, normal | 13.4 / 16.3 / 19.4 | 100.00 % | 0 / 0 % | 100 % | 100 % | - |
+| baseline, normal | 13.4 / 16.3 / 20.0 | 100.00 % | 0 / 0 % | 100 % | 100 % | - |
 | hardened, http-flood | 81.0 / 212.5 / 521.0 | 100.00 % | 0 / 0 % | 100 % | 100 % | 0.49 % of 4 400 req/s |
 | baseline, http-flood | 78.1 / 155.5 / 509.6 | 94.83 % | 0 / 5.15 % | 100 % | 100 % | 79.9 % of 4 900 req/s |
 
