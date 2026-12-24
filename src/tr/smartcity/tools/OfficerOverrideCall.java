@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,10 +88,31 @@ final class OfficerOverrideCall implements Callable<Boolean>, Closeable {
         this.cityReceiptKey = Crypto.loadPublic(run.resolve("pub").resolve("city-receipt.pub"));
         Path dir = run.resolve("officer");
         char[] pass = Files.readString(dir.resolve("tls.pass")).trim().toCharArray();
-        // No source address is forced: the station's own address on the Safety LAN is used.
         this.client = new LineClient(TlsContexts.client(dir.resolve("tls.p12"), pass, dir.resolve("trust.p12"), pass),
-                null, new InetSocketAddress(InetAddress.getByName(cfg.get("emergency.host")),
+                stationAddress(cfg), new InetSocketAddress(InetAddress.getByName(cfg.get("emergency.host")),
                         cfg.getInt("emergency.port")), TIMEOUT_MS);
+    }
+
+    /**
+     * The source address of the officer station: {@code probe.host}, port
+     * chosen by the system. The emergency service serves that address only,
+     * and on a host with several addresses in the Safety LAN the system would
+     * otherwise pick the first one. Returns null (no address forced) if the
+     * key is missing or this host does not own the address.
+     */
+    static InetSocketAddress stationAddress(Config cfg) throws IOException {
+        String host = cfg.get("probe.host", null);
+        if (host == null || host.isBlank()) {
+            return null;
+        }
+        InetAddress address = InetAddress.getByName(host.trim());
+        try (ServerSocket probe = new ServerSocket()) {
+            probe.bind(new InetSocketAddress(address, 0)); // only tests that the address can be bound
+        } catch (IOException e) {
+            System.err.println("officer station: cannot bind " + host + " on this host, using the default source");
+            return null;
+        }
+        return new InetSocketAddress(address, 0);
     }
 
     /** Opens a session unless one is open; throws IOException if the service refuses or cannot be reached. */

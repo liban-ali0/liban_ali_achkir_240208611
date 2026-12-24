@@ -29,6 +29,8 @@ find src -name '*.java' > out/main.list
 if [ -s out/main.list ]; then
   javac "${JAVAC_OPTS[@]}" -cp "$H2_JAR" -d out/main @out/main.list
 fi
+# Service registrations (the resolver provider that switches reverse DNS lookups off).
+if [ -d src/META-INF ]; then cp -r src/META-INF out/main/; fi
 find tests -name '*.java' > out/test.list
 javac "${JAVAC_OPTS[@]}" -cp "out/main:$H2_JAR" -d out/test @out/test.list
 echo "Build OK"

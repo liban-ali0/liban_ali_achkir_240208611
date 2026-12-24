@@ -108,7 +108,7 @@ public final class EmergencyMain {
         m.put("runDir", runDir.toString());
         m.put("emergency.host", "127.0.20.1");
         m.put("emergency.port", "0");
-        m.put("emergency.allowedPeers", "127.0.0.1");
+        m.put("emergency.allowedPeers", "127.0.0.1,127.0.20.9"); // loopback and the dev officer station
         m.put("emergency.workers", "4");
         m.put("emergency.queue", "32");
         m.put("emergency.cityPool", "2");

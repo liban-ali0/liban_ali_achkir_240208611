@@ -87,6 +87,16 @@ public final class OfficerOverrideCallTest implements Suite {
         fake.start();
         try (OfficerOverrideCall call = new OfficerOverrideCall(Config.of(Map.of("runDir", run.toString(),
                 "emergency.host", "127.0.20.1", "emergency.port", Integer.toString(fake.port()))))) {
+            t.test("officer station: binds probe.host when this host owns it, otherwise no source is forced", () -> {
+                InetSocketAddress station = OfficerOverrideCall.stationAddress(
+                        Config.of(Map.of("probe.host", "127.0.20.9")));
+                T.eq("127.0.20.9", station.getAddress().getHostAddress());
+                T.eq(0, station.getPort());
+                // 192.0.2.0/24 is reserved for documentation: no host owns an address in it.
+                T.eq(null, OfficerOverrideCall.stationAddress(Config.of(Map.of("probe.host", "192.0.2.77"))));
+                T.eq(null, OfficerOverrideCall.stationAddress(Config.of(Map.of("runDir", "x"))));
+            });
+
             t.test("officer probe: a fresh receipt counts once; the same reply replayed does not", () -> {
                 String fresh = genuine("EMERGENCY_OVERRIDE", "corridor-a", System.currentTimeMillis());
                 synchronized (answers) {

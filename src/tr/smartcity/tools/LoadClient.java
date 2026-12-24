@@ -53,6 +53,7 @@ import tr.smartcity.common.TlsContexts;
  * LoadClient --config config/hardened.properties --rate 200 --users 50 --seconds 120 --warmup 20
  *            --mix ev=70,transit=15,utility=10,crypto=5 --seed 1 --out requests.csv
  *            [--flood 256] [--flood-sources 1] [--legit-sources 50] [--summary file]
+ *            [--legit-source 127.0.98.1] [--flood-source 127.0.99.1]
  * </pre>
  *
  * <p><b>Legitimate users.</b> The first {@code --users} residents of
@@ -62,6 +63,11 @@ import tr.smartcity.common.TlsContexts;
  * its own loopback address 127.0.98.x, so the per-address rate limiter sees
  * 50 clients and not one; {@code --legit-sources S} puts the users behind S
  * shared addresses instead (a campus NAT). Connections are kept alive.
+ * {@code --legit-source A} and {@code --flood-source A} choose other source
+ * addresses: A is the first address and the following ones count upwards
+ * ({@code 10.50.0.101} with 50 users gives .101 to .150); written as
+ * {@code A/len} the range must also stay inside that network. The host must
+ * own the addresses; if the first one cannot be bound, no source is forced.
  *
  * <p><b>Open loop.</b> Arrivals are a Poisson process of {@code --rate}
  * requests a second, drawn from the seeded generator together with the user,
@@ -105,11 +111,17 @@ public final class LoadClient {
     private static final int MAX_IN_FLIGHT = 20_000;
     private static final String USAGE = "usage: LoadClient --config <file> [--rate 200] [--users 50] [--seconds 120]"
             + " [--warmup 20] [--mix ev=70,transit=15,utility=10,crypto=5] [--seed 1] [--out requests.csv]"
-            + " [--summary file] [--flood N] [--flood-sources 1] [--legit-sources USERS]";
+            + " [--summary file] [--flood N] [--flood-sources 1] [--legit-sources USERS]"
+            + " [--legit-source ADDR[/LEN]] [--flood-source ADDR[/LEN]]";
+    /** First source address of the legitimate users unless {@code --legit-source} names another. */
+    public static final String DEFAULT_LEGIT_SOURCE = "127.0.98.1";
+    /** First source address of the flood unless {@code --flood-source} names another. */
+    public static final String DEFAULT_FLOOD_SOURCE = "127.0.99.1";
 
     /** What to run; see the class comment. {@code out} and {@code summary} may be null. */
     public record Options(Config cfg, double rate, int users, int seconds, int warmup, Map<String, Integer> mix,
-            long seed, Path out, Path summary, int flood, int floodSources, int legitSources) {
+            long seed, Path out, Path summary, int flood, int floodSources, int legitSources, String legitSource,
+            String floodSource) {
         /** The defaults of spec section 8.1 for the deployment the profile describes. */
         public static Options defaults(Config cfg) {
             Map<String, Integer> mix = new LinkedHashMap<>();
@@ -117,25 +129,32 @@ public final class LoadClient {
             mix.put("transit", 15);
             mix.put("utility", 10);
             mix.put("crypto", 5);
-            return new Options(cfg, 200, 50, 120, 20, mix, 1, null, null, 0, 1, 0);
+            return new Options(cfg, 200, 50, 120, 20, mix, 1, null, null, 0, 1, 0, DEFAULT_LEGIT_SOURCE,
+                    DEFAULT_FLOOD_SOURCE);
         }
 
         /** A copy with other load figures. */
         public Options load(double rate, int users, int seconds, int warmup) {
             return new Options(cfg, rate, users, seconds, warmup, mix, seed, out, summary, flood, floodSources,
-                    legitSources);
+                    legitSources, legitSource, floodSource);
         }
 
         /** A copy with a flood of {@code connections} attacker connections from {@code sources} addresses. */
         public Options flood(int connections, int sources) {
             return new Options(cfg, rate, users, seconds, warmup, mix, seed, out, summary, connections, sources,
-                    legitSources);
+                    legitSources, legitSource, floodSource);
+        }
+
+        /** A copy with other first source addresses ({@code ADDR} or {@code ADDR/LEN}) for the users and the flood. */
+        public Options sources(String legit, String attacker) {
+            return new Options(cfg, rate, users, seconds, warmup, mix, seed, out, summary, flood, floodSources,
+                    legitSources, legit, attacker);
         }
 
         /** A copy that writes the request rows and the summary to these files (null: not written). */
         public Options files(Path requests, Path summaryFile) {
             return new Options(cfg, rate, users, seconds, warmup, mix, seed, requests, summaryFile, flood,
-                    floodSources, legitSources);
+                    floodSources, legitSources, legitSource, floodSource);
         }
     }
 
@@ -208,6 +227,9 @@ public final class LoadClient {
                 || o.mix().values().stream().anyMatch(w -> w < 0) || o.mix().values().stream().allMatch(w -> w == 0)) {
             throw new IllegalArgumentException("bad options (users 1.." + MAX_USERS + ", flows " + FLOWS + ")");
         }
+        int legit = o.legitSources() == 0 ? o.users() : Math.min(o.legitSources(), o.users());
+        sourceAddress(o.legitSource(), legit - 1); // both ranges are checked before anything is sent
+        sourceAddress(o.floodSource(), o.floodSources() - 1);
         this.o = o;
         this.log = log;
         Path run = Path.of(o.cfg().get("runDir"));
@@ -271,7 +293,8 @@ public final class LoadClient {
                 a.containsKey("out") ? Path.of(a.remove("out")) : null,
                 a.containsKey("summary") ? Path.of(a.remove("summary")) : null,
                 Integer.parseInt(take(a, "flood", "0")), Integer.parseInt(take(a, "flood-sources", "1")),
-                Integer.parseInt(take(a, "legit-sources", "0")));
+                Integer.parseInt(take(a, "legit-sources", "0")), take(a, "legit-source", DEFAULT_LEGIT_SOURCE),
+                take(a, "flood-source", DEFAULT_FLOOD_SOURCE));
         if (!a.isEmpty()) {
             throw new IllegalArgumentException("unknown options " + a.keySet());
         }
@@ -352,16 +375,17 @@ public final class LoadClient {
             throw new IOException("seed-users.txt names only " + seeded.size() + " residents");
         }
         int sources = o.legitSources() == 0 ? o.users() : Math.min(o.legitSources(), o.users());
-        boolean bind = canBind("127.0.98.1");
+        boolean bind = canBind(sourceAddress(o.legitSource(), 0));
         if (!bind) {
-            log.println("load: cannot bind 127.0.98.x here: every user shares this host's one source address");
+            log.println("load: cannot bind " + o.legitSource()
+                    + " here: every user shares this host's one source address");
         }
         HttpClient[] clients = new HttpClient[bind ? sources : 1];
         for (int i = 0; i < clients.length; i++) {
             HttpClient.Builder b = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).sslContext(tls)
                     .connectTimeout(Duration.ofSeconds(REQUEST_TIMEOUT_S)).executor(callbacks);
             if (bind) {
-                b.localAddress(InetAddress.getByName("127.0.98." + (i + 1)));
+                b.localAddress(sourceAddress(o.legitSource(), i));
             }
             clients[i] = b.build();
         }
@@ -493,15 +517,15 @@ public final class LoadClient {
         if (o.flood() == 0) {
             return threads;
         }
-        boolean bind = canBind("127.0.99.1");
+        boolean bind = canBind(sourceAddress(o.floodSource(), 0));
         if (!bind) {
-            log.println("load: cannot bind 127.0.99.x here: the flood shares the users' source address");
+            log.println("load: cannot bind " + o.floodSource() + " here: the flood shares the users' source address");
         }
         InetSocketAddress bank = new InetSocketAddress(InetAddress.getByName(o.cfg().get("banking.host")),
                 o.cfg().getInt("banking.port"));
         flooding = true;
         for (int i = 0; i < o.flood(); i++) {
-            InetAddress from = bind ? InetAddress.getByName("127.0.99." + (1 + i % o.floodSources())) : null;
+            InetAddress from = bind ? sourceAddress(o.floodSource(), i % o.floodSources()) : null;
             int n = i;
             Thread t = new Thread(() -> flood(bank, from, n), "load-flood-" + i);
             t.setDaemon(true);
@@ -653,10 +677,52 @@ public final class LoadClient {
         }
     }
 
-    /** True if this host lets a socket use the given loopback address (Linux does for all of 127/8). */
-    private static boolean canBind(String address) {
+    /**
+     * The {@code index}-th source address of a range given as {@code ADDR} or
+     * {@code ADDR/LEN}: ADDR plus index. Only IPv4 literals are accepted (no
+     * name is ever resolved). Throws IllegalArgumentException for anything
+     * else, and when the address would leave the last octet's host range or,
+     * with a prefix length, the network of ADDR.
+     */
+    static InetAddress sourceAddress(String spec, int index) {
+        String[] parts = spec.trim().split("/");
+        String[] octets = parts[0].split("\\.");
+        if (parts.length > 2 || octets.length != 4 || index < 0) {
+            throw new IllegalArgumentException("not an IPv4 address or address/length: " + spec);
+        }
+        long first = 0;
+        for (String octet : octets) {
+            if (!octet.matches("[0-9]{1,3}") || Integer.parseInt(octet) > 255) {
+                throw new IllegalArgumentException("not an IPv4 address or address/length: " + spec);
+            }
+            first = first << 8 | Integer.parseInt(octet);
+        }
+        long address = first + index;
+        int length = 24; // without a length the range may not leave ADDR's /24
+        if (parts.length == 2) {
+            if (!parts[1].matches("[0-9]{1,2}") || Integer.parseInt(parts[1]) > 32) {
+                throw new IllegalArgumentException("bad prefix length: " + spec);
+            }
+            length = Integer.parseInt(parts[1]);
+        }
+        long mask = length == 0 ? 0 : 0xFFFFFFFFL << (32 - length) & 0xFFFFFFFFL;
+        long broadcast = (first & mask) | (~mask & 0xFFFFFFFFL);
+        if ((address & mask) != (first & mask) || (length < 31 && address >= broadcast)) {
+            throw new IllegalArgumentException("source " + index + " after " + parts[0] + " lies outside "
+                    + (parts.length == 2 ? spec : "its /24"));
+        }
+        try {
+            return InetAddress.getByAddress(new byte[] {(byte) (address >>> 24), (byte) (address >>> 16),
+                (byte) (address >>> 8), (byte) address});
+        } catch (java.net.UnknownHostException e) {
+            throw new IllegalArgumentException(e); // cannot happen: the array has four bytes
+        }
+    }
+
+    /** True if this host lets a socket use the given address (Linux does for all of 127/8). */
+    private static boolean canBind(InetAddress address) {
         try (ServerSocket s = new ServerSocket()) {
-            s.bind(new InetSocketAddress(InetAddress.getByName(address), 0));
+            s.bind(new InetSocketAddress(address, 0));
             return true;
         } catch (IOException e) {
             return false;

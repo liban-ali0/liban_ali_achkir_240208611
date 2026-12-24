@@ -85,13 +85,10 @@ public final class ConfigKeysTest implements Suite {
             }
         });
 
-        t.test("config: the two dev profiles define the same keys, and so do the two netns profiles", () -> {
+        t.test("config: all four profile files define the same keys", () -> {
             T.eq(keys("config/hardened.properties"), keys("config/baseline.properties"));
             T.eq(keys("config/netns.properties"), keys("config/netns-baseline.properties"));
-            // The netns files leave some optional banking keys to their defaults, so they are a subset.
-            Set<String> extra = keys("config/netns.properties");
-            extra.removeAll(keys("config/hardened.properties"));
-            T.check(extra.isEmpty(), "netns keys the dev profile does not have: " + extra);
+            T.eq(keys("config/hardened.properties"), keys("config/netns.properties"));
         });
     }
 }

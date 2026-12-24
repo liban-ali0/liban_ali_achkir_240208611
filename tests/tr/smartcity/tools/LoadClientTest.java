@@ -36,6 +36,22 @@ public final class LoadClientTest implements Suite {
             T.check(Double.isNaN(LoadClient.percentile(new long[0], 95)), "no samples");
         });
 
+        t.test("load: source addresses count upwards from the given one and stay inside its network", () -> {
+            T.eq("127.0.98.1", LoadClient.sourceAddress("127.0.98.1", 0).getHostAddress());
+            T.eq("127.0.98.50", LoadClient.sourceAddress("127.0.98.1", 49).getHostAddress());
+            T.eq("10.50.0.101", LoadClient.sourceAddress("10.50.0.101", 0).getHostAddress());
+            T.eq("10.50.0.150", LoadClient.sourceAddress("10.50.0.101", 49).getHostAddress());
+            T.eq("10.50.0.254", LoadClient.sourceAddress("10.50.0.101", 153).getHostAddress());
+            T.throwsEx(IllegalArgumentException.class, () -> LoadClient.sourceAddress("10.50.0.101", 154)); // .255
+            T.eq("10.50.1.4", LoadClient.sourceAddress("10.50.0.250/16", 10).getHostAddress());
+            T.eq("10.50.0.126", LoadClient.sourceAddress("10.50.0.101/25", 25).getHostAddress());
+            T.throwsEx(IllegalArgumentException.class, () -> LoadClient.sourceAddress("10.50.0.101/25", 26));
+            for (String bad : List.of("", "10.50.0", "10.50.0.256", "10.50.0.1/33", "10.50.0.1/x", "localhost",
+                    "10.50.0.1/24/1", "::1")) {
+                T.throwsEx(IllegalArgumentException.class, () -> LoadClient.sourceAddress(bad, 0));
+            }
+        });
+
         t.test("load: the command line is parsed; unknown options and bad values are refused", () -> {
             Path cfg = tmp.resolve("p.properties");
             Files.writeString(cfg, "runDir=" + d.run + "\n");
@@ -55,8 +71,20 @@ public final class LoadClientTest implements Suite {
             T.eq(120, dflt.seconds());
             T.eq(20, dflt.warmup());
             T.eq(List.of("ev", "transit", "utility", "crypto"), List.copyOf(dflt.mix().keySet()));
+            T.eq("127.0.98.1", dflt.legitSource());
+            T.eq("127.0.99.1", dflt.floodSource());
+            LoadClient.Options lab = LoadClient.parse(new String[] {"--config", cfg.toString(),
+                "--legit-source", "10.50.0.101", "--flood-source", "10.50.0.200/24"});
+            T.eq("10.50.0.101", lab.legitSource());
+            T.eq("10.50.0.200/24", lab.floodSource());
+            T.eq("10.50.0.5", dflt.sources("10.50.0.5", "10.50.0.6").legitSource());
             T.throwsEx(IllegalArgumentException.class,
                     () -> LoadClient.parse(new String[] {"--config", cfg.toString(), "--bogus", "1"}));
+            // 50 users from .230 would run past the end of the /24: refused before anything is sent.
+            T.throwsEx(IllegalArgumentException.class,
+                    () -> LoadClient.run(dflt.sources("10.50.0.230", "127.0.99.1"), System.out));
+            T.throwsEx(IllegalArgumentException.class,
+                    () -> LoadClient.run(dflt.sources("bank.example", "127.0.99.1"), System.out));
             T.throwsEx(IllegalArgumentException.class, () -> LoadClient.run(
                     dflt.load(200, 500, 1, 0), System.out)); // more users than residents with a meter
         });
