@@ -163,6 +163,7 @@ public final class ApiTest implements Suite {
         }
         try {
             rateLimit(t, run, city.normalPort());
+            unreadBodies(t, run, city.normalPort());
             overload(t, run, city.normalPort());
         } finally {
             city.stop();
@@ -530,6 +531,55 @@ public final class ApiTest implements Suite {
                         Json.write(Map.of("user", "res001", "password", PW))).status());
                 T.eq(401, callAt(other, url, "GET", "/api/balance", null, null).status());
             } finally {
+                limited.stop();
+            }
+        });
+    }
+
+    /** Opens a TLS connection from the given address and sends the head of a POST whose body never follows. */
+    private javax.net.ssl.SSLSocket bodilessPost(String from, int port) throws Exception {
+        java.net.Socket raw = new java.net.Socket();
+        raw.bind(new java.net.InetSocketAddress(InetAddress.getByName(from), 0));
+        raw.connect(new java.net.InetSocketAddress(InetAddress.getByName("127.0.10.1"), port), 5000);
+        raw.setSoTimeout(8000);
+        javax.net.ssl.SSLSocket s = (javax.net.ssl.SSLSocket) trust.getSocketFactory()
+                .createSocket(raw, "127.0.10.1", port, true);
+        s.getOutputStream().write(("POST /api/login HTTP/1.1\r\nHost: 127.0.10.1\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 4000\r\n\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        s.getOutputStream().flush();
+        return s;
+    }
+
+    private void unreadBodies(T t, Path run, int cityPort) {
+        t.test("api: rate-limited POSTs whose body never arrives are closed unread and cannot hold the intake "
+                + "threads", () -> {
+            BankingMain limited = BankingMain.loopback(run, cityPort, Map.of("defence.rateLimit", "true",
+                    "ratelimit.perIp.rate", "0.2", "ratelimit.perIp.burst", "1", "ratelimit.global.rate", "400",
+                    "ratelimit.maxTracked", "100", "banking.intake", "2"));
+            limited.start();
+            List<javax.net.ssl.SSLSocket> stalled = new ArrayList<>();
+            try {
+                String url = "https://127.0.10.1:" + limited.port();
+                T.eq(401, callAt(client("127.0.0.2"), url, "GET", "/api/balance", null, null).status()); // burst used
+                for (int i = 0; i < 6; i++) { // three times the intake threads
+                    stalled.add(bodilessPost("127.0.0.2", limited.port()));
+                }
+                Thread.sleep(300);
+                long start = System.nanoTime();
+                T.eq(401, callAt(client("127.0.0.3"), url, "GET", "/api/balance", null, null).status());
+                long ms = (System.nanoTime() - start) / 1_000_000;
+                T.check(ms < 1500, "another address is served at once, not after the stalled bodies time out: " + ms);
+                for (javax.net.ssl.SSLSocket s : stalled) {
+                    String answer = new String(s.getInputStream().readAllBytes(),
+                            java.nio.charset.StandardCharsets.ISO_8859_1); // returns because the server hangs up
+                    T.check(answer.startsWith("HTTP/1.1 429"), answer);
+                    T.check(answer.toLowerCase(java.util.Locale.ROOT).contains("connection: close"), answer);
+                }
+            } finally {
+                for (javax.net.ssl.SSLSocket s : stalled) {
+                    s.close();
+                }
                 limited.stop();
             }
         });

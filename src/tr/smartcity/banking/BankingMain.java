@@ -298,6 +298,10 @@ public final class BankingMain {
         long seconds = Math.max(1, (intOf("banking.headerTimeoutMs", 5000) + 999) / 1000);
         setIfAbsent("sun.net.httpserver.maxReqTime", Long.toString(seconds));
         setIfAbsent("sun.net.httpserver.maxRspTime", Long.toString(2 * seconds));
+        // A request refused before its body was read (429, 503, 401...) must not be drained by the server:
+        // an attacker could send large or never-arriving bodies and keep intake threads reading them.
+        // With a drain amount of 0 such a connection is closed instead.
+        setIfAbsent("sun.net.httpserver.drainAmount", "0");
         setIfAbsent("jdk.httpserver.maxConnections", Integer.toString(intOf("limit.hardMaxConnections", 10_000)));
 
         // Stage 2: the workers. A full queue throws, and the intake thread answers 503.

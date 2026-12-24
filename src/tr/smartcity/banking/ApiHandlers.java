@@ -65,6 +65,8 @@ public final class ApiHandlers implements HttpHandler {
     private static final Set<String> PAY_REQUIRED = Set.of("service", "target", "amount", "method");
     private static final Set<String> PAY_ALLOWED = Set.of("service", "target", "amount", "method", "asset", "txRef");
     private static final int MAX_FIELD = 256;
+    /** On a worker thread: the exchange whose request body this thread has read to its end, if any. */
+    private static final ThreadLocal<HttpExchange> BODY_READ = new ThreadLocal<>();
 
     /** A refusal with its HTTP status and error code. */
     private static final class ApiError extends Exception {
@@ -120,6 +122,7 @@ public final class ApiHandlers implements HttpHandler {
     public void handle(HttpExchange x) {
         boolean queued = false;
         try {
+            markEmptyBodyRead(x);
             InetAddress source = x.getRemoteAddress().getAddress();
             if (limiter != null && !limiter.allow(source)) {
                 metrics.count("ratelimit.drop");
@@ -157,6 +160,7 @@ public final class ApiHandlers implements HttpHandler {
             System.err.println("banking: request failed: " + e.getClass().getName());
             send(x, 500, Map.of("error", "internal"));
         } finally {
+            BODY_READ.remove();
             x.close();
         }
     }
@@ -283,6 +287,30 @@ public final class ApiHandlers implements HttpHandler {
 
     // ---- request parts ----
 
+    /** True if the request announces a body (a non-zero Content-Length or a Transfer-Encoding). */
+    private static boolean declaresBody(HttpExchange x) {
+        String length = x.getRequestHeaders().getFirst("Content-Length");
+        return x.getRequestHeaders().containsKey("Transfer-Encoding") || (length != null && !length.equals("0"));
+    }
+
+    /**
+     * The server runs with a drain amount of 0 (see BankingMain): when a
+     * response is written, a connection whose request body was not read to
+     * its end is closed, never read on our threads. A request without a body
+     * would count as "not read" too, so its empty body is read here, before
+     * anything is answered (this returns at once and reads nothing from the
+     * network), which keeps its connection alive.
+     */
+    private static void markEmptyBodyRead(HttpExchange x) {
+        if (!declaresBody(x)) {
+            try {
+                x.getRequestBody().read();
+            } catch (IOException | RuntimeException e) {
+                // Nothing to mark; at worst the connection is not reused.
+            }
+        }
+    }
+
     /** The session of the bearer token; 401 for a missing, repeated, malformed, unknown or expired one. */
     private Session session(HttpExchange x) throws ApiError {
         try {
@@ -321,6 +349,7 @@ public final class ApiHandlers implements HttpHandler {
         if (raw.length > maxBodyBytes) {
             throw new ApiError(413, "body_too_large");
         }
+        BODY_READ.set(x);
         try {
             return Json.parseObject(new String(raw, StandardCharsets.UTF_8));
         } catch (JsonException e) {
@@ -360,8 +389,10 @@ public final class ApiHandlers implements HttpHandler {
             h.set("Cache-Control", "no-store");
             h.set("X-Content-Type-Options", "nosniff");
             h.set("Strict-Transport-Security", "max-age=31536000");
-            if (status >= 500) {
-                h.set("Connection", "close"); // overloaded or failed: do not keep reading this connection
+            if (status >= 500 || (declaresBody(x) && BODY_READ.get() != x)) {
+                // Overloaded or failed, or refused with the body unread (429, 401, 413...): the
+                // connection will not be read any further, and the client is told so.
+                h.set("Connection", "close");
             }
             x.sendResponseHeaders(status, bytes.length);
             try (OutputStream out = x.getResponseBody()) {
