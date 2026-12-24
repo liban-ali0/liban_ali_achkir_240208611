@@ -81,6 +81,17 @@ public final class AuditLog implements AutoCloseable {
      * verified from the first record and the chain continues from its head; a
      * file that does not verify makes the constructor throw
      * IllegalStateException, because appending to it would hide the damage.
+     *
+     * <p>One kind of damage is repaired instead: bytes after the last newline
+     * when every complete record before them is good. That is a record whose
+     * write was cut off by a crash. An appender is released only after its
+     * whole batch is forced to disk, so nobody was ever told that this record
+     * exists; the file is cut back to the end of the last complete record, a
+     * warning is printed, and the chain continues from there. (Complete
+     * records of the same interrupted batch stay: they are valid and only
+     * lack an acknowledgement.) If the file cannot be cut, for example
+     * because it is append-only at OS level, the constructor throws with the
+     * commands the operator must run.
      */
     public AuditLog(Path file, PrivateKey auditKey, int checkpointEvery, long checkpointMs, Consumer<Checkpoint> sink) {
         if (checkpointEvery < 1 || checkpointMs < 1) {
@@ -94,7 +105,9 @@ public final class AuditLog implements AutoCloseable {
         try {
             if (Files.exists(file)) {
                 AuditVerifier.Chain chain = AuditVerifier.scan(file, (idx, hash) -> null);
-                if (!chain.result().ok()) {
+                if (chain.tornTail()) {
+                    removeTornTail(file, chain.goodBytes(), chain.count());
+                } else if (!chain.result().ok()) {
                     throw new IllegalStateException("audit log " + file + " is corrupt at index "
                             + chain.result().firstBadIdx() + ": " + chain.result().detail());
                 }
@@ -109,6 +122,25 @@ public final class AuditLog implements AutoCloseable {
         }
         this.writer = new Thread(this::writeLoop, "audit-writer");
         this.writer.start();
+    }
+
+    /** Cuts the file back to {@code goodBytes}, the end of its last complete record. */
+    private static void removeTornTail(Path file, long goodBytes, long records) {
+        long size = -1;
+        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.WRITE)) {
+            size = ch.size();
+            ch.truncate(goodBytes);
+            ch.force(true);
+        } catch (IOException e) {
+            throw new IllegalStateException("audit log " + file + " ends in an " + AuditVerifier.TORN_TAIL
+                    + " (the write of record " + records + " was cut off by a crash), and removing it failed: " + e
+                    + ". The " + records + " complete records are intact. If the file is append-only, run as root:"
+                    + " chattr -a " + file + " && truncate -s " + goodBytes + " " + file + " && chattr +a " + file
+                    + " and start the city again; otherwise make the file writable for the city user.", e);
+        }
+        System.err.println("audit: WARNING: " + file + " ended in an " + AuditVerifier.TORN_TAIL + " (" + (size - goodBytes)
+                + " bytes after the last complete record, cut off by a crash); removed it, the chain continues at index "
+                + records);
     }
 
     /**

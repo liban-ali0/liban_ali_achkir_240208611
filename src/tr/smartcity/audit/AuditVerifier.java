@@ -1,14 +1,13 @@
 package tr.smartcity.audit;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,8 +30,20 @@ public final class AuditVerifier {
     public record Result(boolean ok, long firstBadIdx, String detail) {
     }
 
-    /** What a chain scan found: the result, the number of good records and the hash of the last one. */
-    record Chain(Result result, long count, String head) {
+    /**
+     * Start of the detail text for a log whose last line has no newline: a
+     * record whose write was cut off by a crash. The writer releases an
+     * appender only after the whole batch, newline included, is forced to
+     * disk, so such a record was never acknowledged to anyone.
+     */
+    public static final String TORN_TAIL = "unterminated final record, not acknowledged";
+
+    /**
+     * What a chain scan found: the result, the number of good records, the
+     * hash of the last one, the number of bytes those records occupy, and
+     * whether the only problem is an unterminated last line after them.
+     */
+    record Chain(Result result, long count, String head, long goodBytes, boolean tornTail) {
     }
 
     private AuditVerifier() {
@@ -114,32 +125,56 @@ public final class AuditVerifier {
     /**
      * Walks the log once and checks every line; {@code extra} can add a check
      * per good record (index, hash) by returning a problem text or null.
-     * The file is read as ISO-8859-1 so that each char is exactly one byte on
-     * disk: hashes are then computed over the stored bytes, and a damaged
-     * byte is reported at its own record instead of as a decoding error.
+     * Lines end with a newline byte and nothing else. Each line is decoded as
+     * ISO-8859-1 so that each char is exactly one byte on disk: hashes are
+     * then computed over the stored bytes, and a damaged byte is reported at
+     * its own record instead of as a decoding error.
+     *
+     * <p>Bytes after the last newline are a torn tail (see {@link #TORN_TAIL}).
+     * They are reported only if every complete line before them is good; any
+     * other damage, including a cut-off line in the middle, is reported as
+     * such and takes precedence. A torn tail is still a failed result: the
+     * log verifies again once the city has opened it and removed the tail.
      */
     static Chain scan(Path log, BiFunction<Long, String, String> extra) {
         long idx = 0;
+        long goodBytes = 0;
         String prev = AuditLog.GENESIS;
-        try (BufferedReader in = Files.newBufferedReader(log, StandardCharsets.ISO_8859_1)) {
-            for (String line = in.readLine(); line != null; line = in.readLine(), idx++) {
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(log))) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            for (int b = in.read(); ; b = in.read()) {
+                if (b >= 0 && b != '\n') {
+                    buf.write(b);
+                    continue;
+                }
+                if (b < 0 && buf.size() == 0) {
+                    break; // the file ends after a newline (or is empty)
+                }
+                if (b < 0) {
+                    // Bytes after the last newline. Everything before them has been checked and is good.
+                    return new Chain(new Result(false, idx, TORN_TAIL + ": the last " + buf.size()
+                            + " bytes of the log are a record whose write was cut off; the " + idx
+                            + " complete records before it are consistent, and the city removes the"
+                            + " unfinished one at its next start"), idx, prev, goodBytes, true);
+                }
+                String line = buf.toString(StandardCharsets.ISO_8859_1);
                 String problem = checkLine(line, idx, prev);
                 String hash = line.substring(line.lastIndexOf('|') + 1);
                 if (problem == null) {
                     problem = extra.apply(idx, hash);
                 }
                 if (problem != null) {
-                    return new Chain(new Result(false, idx, problem), idx, prev);
+                    return new Chain(new Result(false, idx, problem), idx, prev, goodBytes, false);
                 }
                 prev = hash;
-            }
-            if (idx > 0 && !endsWithNewline(log)) {
-                return new Chain(new Result(false, idx - 1, "last record is not terminated (torn write)"), idx - 1, prev);
+                goodBytes += buf.size() + 1;
+                buf.reset();
+                idx++;
             }
         } catch (IOException e) {
-            return new Chain(new Result(false, idx, "cannot read log: " + e), idx, prev);
+            return new Chain(new Result(false, idx, "cannot read log: " + e), idx, prev, goodBytes, false);
         }
-        return new Chain(new Result(true, -1, idx + " records"), idx, prev);
+        return new Chain(new Result(true, -1, idx + " records"), idx, prev, goodBytes, false);
     }
 
     /** Checks one line {@code idx|ts|prevHash|recordJson|hash}; the JSON may itself contain '|'. */
@@ -167,13 +202,6 @@ public final class AuditVerifier {
         return line.substring(b + 1, c).equals(prev) ? null : "prevHash does not link to record " + (idx - 1);
     }
 
-    private static boolean endsWithNewline(Path log) throws IOException {
-        try (FileChannel ch = FileChannel.open(log, StandardOpenOption.READ)) {
-            ByteBuffer last = ByteBuffer.allocate(1);
-            return ch.read(last, ch.size() - 1) == 1 && last.get(0) == '\n';
-        }
-    }
-
     /** Runs the command line and returns the exit code: 0 if the log verifies, 1 otherwise. */
     static int run(String[] args, PrintStream out) {
         boolean chainOnly = args.length == 2 && args[0].equals("--chain-only");
@@ -189,7 +217,10 @@ public final class AuditVerifier {
         } catch (RuntimeException e) {
             r = new Result(false, -1, e.getMessage());
         }
-        out.println(r.ok ? "AUDIT OK: " + r.detail : "AUDIT FAILED at index " + r.firstBadIdx + ": " + r.detail);
+        // A torn tail is a crash artefact, not evidence of tampering: it gets its own word, but still exit code 1.
+        String verdict = r.ok ? "AUDIT OK: " : r.detail != null && r.detail.startsWith(TORN_TAIL)
+                ? "AUDIT INCOMPLETE at index " + r.firstBadIdx + ": " : "AUDIT FAILED at index " + r.firstBadIdx + ": ";
+        out.println(verdict + r.detail);
         return r.ok ? 0 : 1;
     }
 
