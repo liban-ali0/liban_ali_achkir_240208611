@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyStore;
 import java.security.PublicKey;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -227,6 +229,36 @@ public final class ProvisionTest implements Suite {
             T.eq(probe, Files.readString(run.resolve("monitor/metrics-keys/probe.key")));
             distinct.add(probe);
             T.eq(SERVICES.size() + 1, distinct.size());
+        });
+
+        t.test("run.sh cacert: exports the CA certificate that signed the bank's certificate, as PEM", () -> {
+            Path tmp = Files.createTempDirectory("smartcity-cacert");
+            try {
+                Path cfg = tmp.resolve("p.properties");
+                Files.writeString(cfg, "runDir=" + run + "\nlimit.heapMb=64\n");
+                Path pem = tmp.resolve("ca.pem");
+                Process p = new ProcessBuilder("bash", "run.sh", "cacert", cfg.toString(), pem.toString())
+                        .redirectErrorStream(true).redirectOutput(tmp.resolve("out.txt").toFile()).start();
+                T.check(p.waitFor(60, TimeUnit.SECONDS), "run.sh cacert did not finish");
+                T.eq("exit 0", "exit " + p.exitValue());
+                T.check(Files.readString(pem).startsWith("-----BEGIN CERTIFICATE-----"), "not a PEM file");
+                X509Certificate exported;
+                try (InputStream in = Files.newInputStream(pem)) {
+                    exported = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
+                }
+                T.eq(caCert(run.resolve("banking")), exported);
+                leaf(run.resolve("banking")).verify(exported.getPublicKey()); // throws unless it signed the leaf
+                // Without a provisioned run directory the helper says so and writes nothing.
+                Files.writeString(cfg, "runDir=" + tmp.resolve("none") + "\nlimit.heapMb=64\n");
+                Path none = tmp.resolve("none.pem");
+                p = new ProcessBuilder("bash", "run.sh", "cacert", cfg.toString(), none.toString())
+                        .redirectErrorStream(true).redirectOutput(tmp.resolve("out2.txt").toFile()).start();
+                T.check(p.waitFor(60, TimeUnit.SECONDS), "run.sh cacert did not finish");
+                T.eq("exit 1", "exit " + p.exitValue());
+                T.check(!Files.exists(none), "a file was written without keys");
+            } finally {
+                deleteTree(tmp);
+            }
         });
 
         t.test("provision: refuses to overwrite an existing run directory", () -> {
