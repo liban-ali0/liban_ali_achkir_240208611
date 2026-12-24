@@ -139,15 +139,14 @@ public final class EventBusTest implements Suite {
                 bus.publish(SecurityEvent.of("city", SecurityEvent.ALERT, "audit chain broken"));
                 publishAndWait(bus, SecurityEvent.of("city", "X", "marker"));
                 emitter.flush();
-                CollectorAuthTest.await(() -> collector.current().accepted() >= 7);
+                CollectorAuthTest.await(() -> collector.current().accepted() >= 8);
                 MetricCollector.Snapshot s = collector.current();
                 T.eq(2L, s.proc("city").counters().get("reject.bad_signature"));
                 T.eq(1L, s.proc("city").counters().get("event.started"));
                 T.eq(3, s.alerts().size());
-                T.eq("alert.bad_signature", s.alerts().get(0).name());
-                T.eq("forged command from 10.0.0.9", s.alerts().get(0).detail());
-                T.eq("alert.alert", s.alerts().get(2).name());
-                T.eq("audit chain broken", s.alerts().get(2).detail());
+                List<String> shown = s.alerts().stream().map(a -> a.name() + "|" + a.detail()).sorted().toList();
+                T.eq(List.of("alert.alert|audit chain broken", "alert.bad_signature|x1 again",
+                        "alert.bad_signature|x1 forged command from 10.0.0.9"), shown);
                 T.eq(0L, s.rejectedTotal());
             } finally {
                 emitter.close();
