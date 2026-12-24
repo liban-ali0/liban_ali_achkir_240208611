@@ -40,7 +40,7 @@ telemetry probed by the monitor. Numbers from the per-run LoadClient and probe s
 | EV-charge p95 | 18.1 ms | 20.2 ms |
 | Legitimate error rate | 0.00 % | 0.00 % |
 | Emergency Override availability | 100.00 % (1501/1501) | 100.00 % (1501/1501) |
-| Grid telemetry availability | 100.00 % | 100.00 % |
+| Grid telemetry availability (monitor-reported) | 100.00 % | 100.00 % |
 | Router SYN packets dropped (per-source limit) | 14,505,533 | 0 |
 
 Reading: the hardened profile met all four constraints under load — p95 well under 250 ms,
@@ -51,9 +51,19 @@ SYN cookies (on by default) neutralise a SYN flood independently of the applicat
 visible cost was a modestly higher tail latency (p99 65 vs 52 ms). A SYN flood therefore
 proves the hardened profile's constraints but does not, on its own, separate the two profiles.
 
-The capture sizes show where the flood was stopped: WAN interface ~1003 MB, DMZ interface
-50 MB, OT interface 17 MB — the router discarded the great majority of the flood. A 29 MB WAN
-sample (`raw/synflood-hardened-wan-sample.pcap`) and the DMZ/OT captures are kept for Wireshark.
+Note on telemetry: in the netns runs grid-telemetry availability is the monitor's own
+`telemetry_avail_pct` (a 120 s rolling window), not an independent probe — only Emergency
+Override was probed independently here (1501/1501). An independent telemetry probe exists in the
+single-host runs (`--telemetry` is a dev-profile option; one process cannot sit in two zones).
+
+Where the flood was stopped (verified): the authoritative figure is the in-kernel nftables
+counter `cnt_drop_syn_source` = 14,505,533 SYNs dropped at the router (~121,000 SYN/s over the
+120 s flood). The DMZ capture (full run) holds 1,389 SYNs to 8443, of which 1,219 are from the
+attacker — about 10 SYN/s, which matches the configured per-source limit: the token bucket held
+the attacker to ~10 SYN/s at the bank. The WAN-edge pcap is NOT a reliable count: `tcpdump`
+cannot keep up with a ~121k pps flood, so it undercounts; the kept 29 MB WAN file is only the
+first ~25 s chunk of the split capture and is illustrative, not a measurement. The DMZ (50 MB)
+and OT (17 MB) captures are kept for Wireshark.
 
 ## Not completed here
 
