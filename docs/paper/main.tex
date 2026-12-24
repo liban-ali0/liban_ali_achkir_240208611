@@ -1,0 +1,1337 @@
+% CENG 501 term project: full report in IEEE conference format.
+% Build: see README.md in this directory (latexmk -pdf main.tex, or Overleaf).
+% Rules for editing:
+%  - Every number comes from evidence/ or docs/report/ and names its run conditions.
+%  - Results that do not exist yet are \todo{Tnn: ...} or \shot{Snn}{file}{...}
+%    placeholders (red in the PDF). docs/report/README-report.md lists each one
+%    and the runbook step that produces it. Never replace one with a guess.
+%  - Keep this file ASCII (the check script enforces it).
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{listings}
+
+% Figures: the exported diagrams of the repository; "figures/" is the same
+% set of files copied for Overleaf (make overleaf).
+\graphicspath{{../../diagrams/export/}{figures/}}
+
+% --- placeholders -----------------------------------------------------------
+% \todo{Tnn: text}            a value or sentence that is still missing
+% \shot[height]{Snn}{file}{text}  a screenshot: shows shots/<file> if it exists,
+%                             otherwise a framed red placeholder
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO #1]}}}
+\newcommand{\shot}[4][3.0cm]{%
+  \IfFileExists{shots/#3}%
+    {\includegraphics[width=\linewidth]{shots/#3}}%
+    {\fbox{\parbox[c][#1][c]{0.93\linewidth}{\centering\footnotesize
+       \todo{#2: #4. Save the image as \texttt{shots/#3}}}}}}
+
+\newcommand{\tubitak}{T\"UB\.{I}TAK}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\us}{$\mu$s}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\lstset{basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
+  breaklines=true, breakatwhitespace=true, frame=single, xleftmargin=2pt,
+  xrightmargin=2pt, aboveskip=4pt, belowskip=2pt, showstringspaces=false}
+
+\begin{document}
+
+\title{A Compartmentalised IT/OT Bridge for Smart-City Payments: Design, Java
+Prototype and Adversarial Evaluation of DigiBank/CityController%
+\thanks{Term project report, CENG 501 Advanced Computer Networks, Fall
+2026--2027, OSTIM Technical University. Student ID: \todo{T04: student ID}.}}
+
+\author{\IEEEauthorblockN{\todo{T01: full name}}
+\IEEEauthorblockA{\todo{T02: department or programme}\\
+OSTIM Technical University, Ankara, T\"urkiye\\
+\todo{T03: e-mail}}}
+
+\maketitle
+
+\begin{abstract}
+Smart-city services increasingly let a public payment platform trigger physical
+actuation: a settled fee unlocks an EV charger or opens a transit gate, and an
+unpaid account throttles a meter. The bridge between the financial (IT) side
+and the city controller (OT) therefore inherits the attack surface of a public
+web API: denial of service, injection,
+cross-site request forgery, information leakage, privilege escalation,
+control-flow hijacking and confused-deputy misuse of the
+bank's authority. This work designs and implements in Java a compartmentalised bridge for DigiBank/SmartCity: five processes in five network zones
+with a default-drop flow table; commands as Ed25519-signed envelopes that carry scoped capability tokens and pass a fixed four-stage verification pipeline with time-window, nonce and sequence checks against replay; a sandboxed cryptocurrency adapter that holds no key and no
+route to the OT zone; a separate priority path for Emergency Override and grid
+telemetry; and a hash-chained audit log whose checkpoints are held by an
+independent witness. On a single development host over loopback, the
+95th-percentile latency of a paid charger actuation was 16.2\,ms at 200
+requests/s (median of three 30\,s runs), 19 of 19 scripted attacks were
+blocked, and under an HTTP flood the hardened configuration served every
+legitimate request while the baseline refused 5.2\,\%; one of three hardened
+flood runs exceeded the 250\,ms budget. \todo{T05: replace this sentence with
+the netns medians once the Kali runs exist; until then: network-level results
+from the namespace test bed are pending.} Future work covers flood admission
+for distributed sources, a witness on separate hardware, hardware-held keys and
+formal verification of the command protocol.
+\end{abstract}
+
+\begin{IEEEkeywords}
+IT/OT integration, smart city, zero trust, network segmentation, capability
+tokens, digital signatures, replay protection, denial of service, tamper-evident
+logging
+\end{IEEEkeywords}
+
+% ============================================================================
+\section{Introduction}
+
+SmartCity operates urban infrastructure through a central CityController (OT)
+that is bridged to DigiBank (IT), a payment platform reachable over the public
+WAN. A settled EV-charging or transit fee makes the bank send an actuation
+command that unlocks a charger or a gate; a delinquent utility account leads to
+meter throttling; emergency vehicles use a high-priority override channel.
+Surveys of smart-city and charging infrastructure security describe the same
+coupling of payment back ends and field devices as a growing attack surface
+\cite{cui2018smartcity,garofalaki2022ocpp}, and OT guidance stresses that
+availability and timing rank above confidentiality on the device side
+\cite{stouffer2023ot}.
+
+The project brief sets four constraints: (C1) normal actuation completes within
+250\,ms end to end at the 95th percentile under load; (C2) Emergency Override
+and grid telemetry stay at least 99.5\,\% available while the public portal is
+flooded; (C3) the public API, the cryptocurrency adapter and the OT interface
+are isolated so that a compromised adapter gains neither network reachability
+nor application authority over actuators; (C4) every state-changing command is
+authenticated, replay-resistant and recorded in a tamper-evident audit trail.
+
+This report contributes (i) a cross-layer threat model of the bridge; (ii) an
+architecture of five processes in five zones in which no single compromised
+component holds both the network path and the authority needed for the next
+step, following zero-trust and zones-and-conduits principles
+\cite{rose2020zta,iec62443-3-2}; (iii) a Java prototype in which the five design
+patterns required by the brief carry the security argument; and (iv) an
+evaluation with a scripted adversary, load and flood experiments, two
+quantified trade-offs and static analysis.
+
+\emph{Scope of the claims.} All measurements reported here come from the
+\emph{dev profile}: every process on one host, over loopback addresses. They
+show that the mechanisms work and how a hardened and a baseline configuration
+compare. Constraints C1--C3 are network properties and are claimed only from
+the namespace test bed attacked from a Kali Linux VM; those runs, the Wireshark
+captures, the Packet Tracer model and the cloud deployment are marked as open
+in Section~\ref{sec:network} and are not anticipated anywhere in the text.
+
+% ============================================================================
+\section{Threat Model}
+\label{sec:threat}
+
+The brief names five principals: Residents (and merchants), Public Safety
+Authorities, BankingService, CryptoGateway and CityController. Four trust
+boundaries separate them, plus a management plane. \textbf{B1} is the public
+WAN to BankingService, the only interface an anonymous attacker can address; it
+carries the full STRIDE range \cite{shostack2014threat} and is the entry point
+of every cross-layer attack, because the bank is the party that asks the city
+to move devices. \textbf{B2} is BankingService to the CryptoGateway, a wrapper
+around third-party code that is treated as hostile: it may return malformed or
+delayed replies, or be taken over completely. \textbf{B3} is the IT/OT bridge
+itself (bank and emergency service to CityController), where integrity and
+availability dominate: a forged or replayed command unlocks a charger that was
+never paid for, and a compromised or merely buggy bank can act as a confused
+deputy \cite{hardy1988deputy}, lending its network position and credentials to
+operations it was never meant to perform, such as an Emergency Override.
+\textbf{B4} is the Safety LAN to the emergency service; the threats are
+impersonation of an officer and, above all, loss of the override and telemetry
+path while the portal is flooded. The management plane (all zones to the
+monitor) is a target for forged metrics and for tampering with audit evidence.
+The use case diagram with these actors and their misuse cases is
+Fig.~\ref{fig:usecase}.
+
+Table~\ref{tab:threats} maps the seven attack vectors of the course text
+\cite{payer2021ss3p} to these boundaries and to the countermeasure that the
+design places there. Two threats outside that list are added because C4 names
+them. The design principle behind the table is that authority is never implied
+by network position \cite{rose2020zta}: the adapter has neither a route nor a
+key, the bank has a route and a key but only narrowly scoped tokens, and the
+city holds public keys only. Residual risks are stated in
+Section~\ref{sec:limits}.
+
+\begin{table*}[!t]
+\caption{Attack vectors, trust boundaries and countermeasures (design; what was
+measured is in Section~\ref{sec:eval})}
+\label{tab:threats}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.13\linewidth}L{0.07\linewidth}L{0.07\linewidth}L{0.27\linewidth}L{0.40\linewidth}@{}}
+\toprule
+Vector & Boundary & STRIDE (CIA) & Instance in this system & Countermeasure \\
+\midrule
+Denial of service & B1, B4 & D (A) & SYN, UDP and HTTP floods on the payment
+portal; starvation of Emergency Override and telemetry & Edge: per-source and
+global connection limits, SYN cookies \cite{rfc4987}. Application: per-address
+and global token bucket before a bounded queue (429/503). Priority path: own
+process, listener, pool, queue, audit queue, cores and top queuing band \\
+Information leakage & B1, B3 & I (C) & Another resident's history; SQL text or
+stack traces in errors; telemetry read in transit & Queries bound to the
+session's user and role; generic error bodies; TLS~1.3 \cite{rfc8446} on every
+TCP link; signed telemetry \\
+Confused deputy & B3 & E (I) & The bank is made to request
+\code{EMERGENCY\_OVERRIDE} or \code{THROTTLE\_METER} on the payment path &
+Offline-issued capability tokens bound to one key and scoped as
+\code{TYPE:target-pattern}; each listener accepts a fixed set of command types
+from a fixed peer \\
+Privilege escalation & B1--B4 & E (C,I,A) & Resident acts as officer; adapter
+reaches OT; lateral movement after one compromise & Officers authenticate on a
+separate service with a client certificate; five OS users and namespaces;
+default-drop flow table; receiver-side peer allowlists \\
+Control-flow hijacking & B1, B2 & T, E (I,A) & Malformed or deeply nested input
+diverts the parser; the adapter process is taken over & Memory-safe Java, no
+native code, no object deserialisation; strict JSON codec (4096 bytes, depth
+8); a hijacked adapter holds no key, token, accepted certificate or route \\
+Code, SQL, command injection & B1, B3 & T, I, E (C,I) & Metacharacters in
+\code{user}, \code{target} or \code{params} & \code{PreparedStatement} only;
+identifiers must match \code{[a-z0-9-]\{1,40\}}; services never start a process
+or shell \\
+XSRF & B1 & S, T (I) & A hostile page spends a logged-in resident's funds &
+Session token only in the \code{Authorization} header, never a cookie;
+\code{Origin} checked against an allowlist \\
+\midrule
+Forgery and replay & B3 & S, T (I) & Altered or recorded command re-sent, also
+after a restart & Ed25519 signature over the canonical envelope
+\cite{rfc8032}; 5\,s time window, nonce cache, 1024-entry sequence window
+\cite{rfc4303}; stored receipt returned for a repeated payment \\
+Repudiation, audit tampering & B3, mgmt. & R, T (I) & Issuer denies a command;
+log edited after the fact & Per-issuer keys, signed receipts, hash-chained log
+with signed checkpoints at a separate witness
+\cite{schneier1999logs,crosby2009logging} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% ============================================================================
+\section{Architecture}
+\label{sec:arch}
+
+\subsection{Zones and flows}
+
+The system is five operating-system processes in five network zones
+(Table~\ref{tab:zones}, Fig.~\ref{fig:deployment}). A single-JVM design with
+separate ports and thread pools was rejected: shared CPU, heap and file access
+would leave neither the availability nor the sandbox claim defensible. The
+permitted flows are: WAN to \code{banking}:8443; \code{banking} to
+\code{crypto}:9100 and to \code{city}:9443; \code{emergency} and \code{monitor}
+to \code{city}:9444; Safety LAN to \code{emergency}:9543; every zone to
+\code{monitor}:9700/udp (metrics); \code{city} to \code{monitor}:9701 (audit
+checkpoints). Everything else is dropped by the router and refused again by the
+receiver, which checks the client-certificate name and the source address. This
+is the zones-and-conduits partitioning of IEC~62443 \cite{iec62443-3-2,iec62443-3-3} applied with one conduit per rule.
+
+\begin{table}[!t]
+\caption{Processes and zones (subnets of the netns profile)}
+\label{tab:zones}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.17\linewidth}L{0.20\linewidth}L{0.23\linewidth}L{0.31\linewidth}@{}}
+\toprule
+Process & Zone & Listens on & Holds \\
+\midrule
+\code{banking} & DMZ/IT, 10.50.10.0/24 & 8443 HTTPS, public & two command keys
+and tokens (payments, delinquency); H2 database \\
+\code{crypto} & Sandbox, 10.50.30.0/24 & 9100 TLS, peer \code{banking} & TLS
+material and a metrics key only \\
+\code{city} & OT, 10.50.40.0/24 & 9443 and 9444, mutual TLS & issuers'
+\emph{public} keys; receipt and audit keys \\
+\code{emergency} & Safety, 10.50.20.0/24 & 9543 mutual TLS & one command key
+and token \\
+\code{monitor} & Mgmt., 10.50.50.0/24 & 9700 UDP, 9701 mutual TLS & metrics
+keys, witness key, read-only token \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{deployment.png}
+\caption{Deployment: five processes in five zones, the router with the flow
+table, and the attacker's position on the WAN segment.}
+\label{fig:deployment}
+\end{figure*}
+
+\subsection{Deployment profiles}
+
+The same code runs in three profiles. \emph{dev}: all processes on one host on
+distinct loopback addresses; this gives process isolation and receiver-side
+checks only. \emph{netns}: one Linux network namespace per zone joined to a
+router namespace that carries nftables rules (one accept rule per flow, policy
+drop), per-source SYN and connection limits and SYN cookies on 8443, and
+strict-priority queuing that puts ports 9444 and 9543 in the top band under a
+50\,Mbit/s shaper; each service runs as its own unprivileged user in a
+transient systemd unit with all capabilities dropped, a read-only file system
+view and CPU and memory limits. \emph{cloud}: the netns scripts on one VM with
+only 8443 published. A \emph{baseline} configuration switches off the DoS
+defences only (rate limits, edge limits, priorities, CPU pinning, the listener
+split); signatures, tokens, replay checks, SQL handling and the flow table are
+never switchable.
+
+\subsection{Sandbox and fault isolation}
+
+The brief asks for software-based fault isolation (SFI) of the adapter. Classic
+SFI confines untrusted code inside one address space by instrumenting it
+\cite{wahbe1993sfi}. The prototype reaches the same goal with a coarser and
+simpler unit, the process: the adapter has its own JVM, OS user, namespace and
+resource limits, and the claim that it cannot reach actuators is made
+separately at each layer (no accept rule towards OT; no client certificate the
+city accepts; no command key and no token; no reference from the \code{crypto}
+package to signing or city code, checked by a source-scan test). On the bank's
+side every reply field is validated again, each call has a 100\,ms deadline and
+a circuit breaker opens after five failures, so a hanging adapter degrades
+crypto payments only.
+
+\subsection{Priority isolation inside the city}
+
+\code{banking} and \code{emergency} are separate processes but both talk to one
+\code{city} JVM. Inside it the two listeners share nothing that can queue: each
+has its own acceptor, fixed worker pool (32 and 4 workers), bounded queue (64
+and 32) and replay state; a full queue answers \code{BUSY} at once. Only the
+device table (one lock per device, held for the state change only) and the
+audit writer are shared, and the writer always drains its priority queue first
+(object interactions in Fig.~\ref{fig:seq-em}).
+
+% ============================================================================
+\section{Security-Driven Design Patterns}
+\label{sec:patterns}
+
+Each pattern required by the brief \cite{gamma1994patterns} is carried by named
+classes and serves a security purpose; the class overview
+(Fig.~\ref{fig:class}) and one diagram per pattern are in
+Appendix~\ref{app:uml}.
+
+\textbf{Singleton} (Fig.~\ref{fig:pat-singleton}): \code{SecurityGateway} and
+\code{CityController}. The decision whether a command is authentic and
+authorised is taken in one place with one set of keys, and the devices have one
+owner. The gateway holds public keys only and refuses everything until it is
+initialised, so the object every command passes through can verify but never
+forge.
+
+\textbf{Command} (Fig.~\ref{fig:pat-command}): \code{ActuationCommand} with
+five concrete commands (\code{UnlockCharger}, \code{OpenTransitGate},
+\code{ThrottleMeter}, \code{ToggleStreetlight}, \code{EmergencyOverride}). The
+signed wire format (\code{Envelope}) is separate from the executable object,
+which \code{CommandFactory} builds only from a verified envelope: an unverified
+request never exists as something that can be executed.
+
+\textbf{Adapter} (Fig.~\ref{fig:pat-adapter}): \code{CryptoGatewayAdapter}
+adapts the string-typed third-party API to the typed
+\code{CryptoPaymentProvider}. Every foreign field passes one sanitiser in one
+class, and the pattern boundary coincides with the sandbox boundary.
+
+\textbf{Observer} (Fig.~\ref{fig:pat-observer}): \code{SecurityEventBus} with
+\code{MetricsObserver}, \code{AlertObserver} and \code{AuditObserver}. A refused
+command becomes a counter, a coalesced alert and an audit record without the
+gateway knowing its observers; \code{publish} only offers to a bounded queue,
+so an attack that produces events faster than they are consumed is counted and
+dropped instead of blocking a worker. The bonus part reuses the pattern
+(\code{LegacyFileWatcher}, \code{EmailObserver}).
+
+\textbf{Template Method} (Fig.~\ref{fig:pat-template}):
+\code{SecureCommandProcessor.process()} is \code{final} and fixes the order
+\code{verifyTransportSession}, strict parse, \code{checkRBAC},
+\code{validateNonceAndSignature}, \code{executeAndAudit}. The order is part of
+the security argument, so subclasses (\code{PaymentCommandProcessor} on 9443,
+\code{EmergencyCommandProcessor} on 9444) supply only what differs per
+listener and cannot skip or reorder a step.
+
+% ============================================================================
+\section{Secure Command Protocol}
+\label{sec:protocol}
+
+\subsection{Envelope and capability token}
+
+A command is one line of JSON of at most 4\,kB: version, type, target,
+parameters (with the payment identifier), issuer, key identifier, capability
+token, a 128-bit nonce, a per-issuer sequence number, a timestamp and an
+Ed25519 signature \cite{rfc8032,bernstein2012ed25519} over the canonical bytes
+of all other fields. The command identifier is the SHA-256 of those bytes. A
+capability token \code{\{id, subject, role, scopes, exp\}} is signed by an
+authority key that is used only at provisioning time; services cannot mint
+tokens. The identities are \code{banking-payments} (unlock charger, open
+gate), \code{banking-delinquency} (throttle meter only), \code{emergency}
+(override, streetlights) and \code{monitor} (telemetry reads).
+
+\subsection{Verification order}
+
+The pipeline (pseudocode in Appendix~\ref{app:pseudo}) checks, in this order:
+the mutual-TLS peer name and address; the strict form of the message; the
+token's signature, expiry, binding of subject to key and of key to peer, and
+that a scope matches \code{type:target}; the command signature; and only then
+the replay state. Because signature and token are verified first, an
+unauthenticated sender cannot consume nonces or advance a sequence window.
+
+\subsection{Replay resistance}
+
+Three conditions must all hold, and acceptance is one atomic step under a
+per-issuer lock: the timestamp lies within 5\,s of the city's clock and after
+the city's start time; the nonce is not in a cache kept for twice the window;
+and the sequence number has not been seen in a 1024-entry sliding window, the
+mechanism of the IPsec anti-replay service \cite{rfc4303}, so that concurrent
+commands arriving out of order are not falsely rejected. Sequence high-water
+marks and payment outcomes are persisted, so a restart of the city does not
+reopen the window.
+
+\subsection{Receipts, audit log and witness}
+
+The city answers every command with a receipt signed with its own key and bound
+to the command identifier, the payment identifier and the hash of the received
+line; the bank stores it. With per-issuer signatures and signed receipts
+neither side can deny its part, which a shared-key MAC \cite{rfc2104} could not
+provide (Section~\ref{sec:tradeoffs}). Before acknowledging, the city appends a
+record to a hash-chained log in which every record carries the hash of its
+predecessor \cite{schneier1999logs}. Every 50 records or 2\,s the writer signs
+the head as a checkpoint and sends it to a witness in the monitor process,
+which runs under another OS user, accepts only increasing indices, countersigns
+and stores them, and raises an alert on a conflicting hash
+\cite{crosby2009logging}. \code{AuditVerifier} recomputes the chain offline and
+compares it with the witnessed checkpoints.
+
+% ============================================================================
+\section{Implementation}
+\label{sec:impl}
+
+\subsection{Code base}
+
+The prototype is plain Java compiled with \code{javac --release 21}; at the
+time of writing it has 102 source files (about 18\,800 lines) in eleven packages
+under \code{tr.smartcity} and 50 test files (about 11\,700 lines) run by an
+in-house harness. The only third-party library is the H2 database, downloaded
+by the build script against a pinned SHA-256; JSON, TLS line transport, SMTP and
+the test harness are written in-house, which keeps the patterns visible and the
+submission small. Packages: \code{common} (strict JSON, envelope, receipt,
+token, TLS), \code{gateway}, \code{city}, \code{banking}, \code{crypto},
+\code{emergency}, \code{audit}, \code{monitoring}, \code{gui}, \code{legacy}
+and \code{tools} (\code{Provision}, \code{AttackClient}, \code{LoadClient},
+\code{AvailabilityProbe}, \code{RunExperiment}, \code{SigBenchmark}). A
+screenshot of the code and its test run is Fig.~\ref{fig:s-code}.
+
+\subsection{Public API and admission}
+
+The bank exposes \code{/api/login}, \code{/api/pay}, \code{/api/balance} and
+\code{/api/history} over HTTPS. Passwords are stored with PBKDF2-HMAC-SHA256
+\cite{rfc8018} and a per-user salt; only the SHA-256 of a session token is
+stored. Every SQL statement is a \code{PreparedStatement}, and a test scans the
+source for concatenated SQL. Admission is two-stage: a small intake pool asks a
+per-address and a global token bucket \cite{rfc2697} and answers 429; admitted
+requests are offered to a bounded worker pool, which answers 503 when full.
+Only a request that passed the limiter can occupy a queue slot.
+
+\subsection{Transaction consistency}
+
+A payment changes money in the bank and a device in the city, with no
+distributed transaction between them. The design keeps two invariants: a device
+is actuated at most once per payment, and reserved funds are released only on a
+signed proof that the city refused the command, never by timeout. A payment
+moves through \code{RESERVED}, \code{SENT} and then \code{COMMITTED} (signed
+\code{EXECUTED} receipt) or \code{RELEASED} (signed \code{REJECTED} receipt
+with a definitive reason for exactly the stored command). No reply, or a reply
+that fails verification, means \code{PENDING\_RECONCILE} with the funds still
+reserved. A reconciler queries the city every 2\,s with a signed
+\code{QUERY\_OUTCOME}; it commits on a stored receipt and, on
+\code{UNKNOWN\_PAYMENT}, resends as a new envelope once 11\,s have passed (more
+than twice the replay window, so the earlier command can no longer be
+accepted). The city writes a durable begin marker before actuating and the
+receipt afterwards; a repeat of a known payment returns the stored receipt
+without actuating, and a marker without a receipt is answered \code{IN\_DOUBT}
+and left to a manual, audited decision
+(Fig.~\ref{fig:seq-pay}; pseudocode in Appendix~\ref{app:pseudo}).
+
+\subsection{Monitoring GUI}
+
+Services aggregate counters and latency histograms in memory and send them
+once a second as UDP datagrams, each authenticated with HMAC-SHA256
+\cite{rfc2104} under a per-process key; UDP is used so that a slow or dead
+monitor can never back-pressure a service. The collector checks size, source
+address against the claimed process, the MAC, a timestamp and a strictly
+increasing counter before it believes a datagram, and accepts only
+\code{crypto.*} names from the sandbox. Availability is never taken from these
+self-reported metrics but from \code{AvailabilityProbe}, which sends an
+Emergency Override and a telemetry read at 10\,Hz on a fixed timetable with a
+250\,ms deadline; a late, failed or unsent probe is a miss. The Swing dashboard
+(mock-up in Fig.~\ref{fig:gui-mockup}; running system in
+Figs.~\ref{fig:dash-load}, \ref{fig:dash-idle} and~\ref{fig:dash-attack}) shows p50/p95/p99 latency against the 250\,ms line,
+offered and successful throughput, error and refusal rates, the two
+availability figures against 99.5\,\%, zone status, the audit witness state and
+intrusion alerts. Text received from the network is painted literally, so a
+compromised process cannot inject markup into the operator's screen.
+
+\begin{figure}[!htbp]
+\centering
+\shot{S01}{s01-dashboard-load.png}{dashboard of the running system under load
+(run.sh all, then LoadClient); README quick start}
+\caption{Dashboard of the running prototype under load (dev profile).}
+\label{fig:dash-load}
+\end{figure}
+
+% ============================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Method and conditions of the dev-profile runs}
+
+All figures in Sections~\ref{sec:adv}--\ref{sec:prio} and~\ref{sec:tradeoffs}
+were measured on one 12-core host (Linux 6.12, OpenJDK 27.0.1) with the five
+services as separate JVMs (512\,MB heap each) on loopback addresses, while
+other work was running on the machine (1-minute load average between 3 and 13
+before the runs). The legitimate workload is 50 residents on 50 source
+addresses and kept-alive connections, 200 requests/s offered as an open-loop
+Poisson process, mix 70\,\% fiat EV charging, 15\,\% transit, 10\,\% utility,
+5\,\% crypto-paid charging. Latency is taken at the client from the instant a
+request was due to the complete signed answer; percentiles are over successful
+requests. The HTTP flood is 256 connections from one further address sending
+unauthenticated requests as fast as the server answers. The measured window is
+30\,s after a 10\,s warm-up, three runs per condition; the load generator and
+flood were pinned to CPUs 8--11, the services were not pinned. At 10\,Hz a run
+has 290 probes per service, so one late probe is 0.34 percentage points and the
+99.5\,\% criterion cannot be resolved finer than ``no probe missed''.
+
+\subsection{Adversarial test matrix}
+\label{sec:adv}
+
+\code{AttackClient} runs 19 scripted attacks against the running services
+(hardened configuration) and reports for each whether the system blocked it;
+the verdict is taken from the server's reply and state, not from the client's
+intent. All 19 were blocked (Table~\ref{tab:attacks}). The regression suite
+also proves the opposite verdict: pointed at a stub city that executes whatever
+it receives, the harness reports \emph{not blocked}. The case
+\code{crypto-to-city} is stopped here by the city's certificate check; that the
+connection attempt does not reach the city at all is a network property and
+belongs to Section~\ref{sec:network}.
+
+\begin{table*}[!t]
+\caption{Adversarial test matrix: 19 AttackClient cases, dev profile, five
+separate processes, hardened configuration (run of 2026-12-24)}
+\label{tab:attacks}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.15\linewidth}L{0.13\linewidth}L{0.17\linewidth}L{0.22\linewidth}L{0.26\linewidth}@{}}
+\toprule
+Case & Vector & Attacker position & Stopped by & Observed reply \\
+\midrule
+forged-signature & forgery & DMZ insider, no command key & Ed25519 signature
+check & \code{REJECTED/BAD\_SIGNATURE}, audited \\
+replay & replay & DMZ insider, recorded command & nonce cache & first
+\code{EXECUTED}; replay \code{REJECTED/REPLAY\_NONCE}, audited \\
+stale-timestamp & replay & DMZ insider with a key & 5\,s time window &
+\code{REJECTED/STALE\_TIMESTAMP} ($-60$\,s), audited \\
+future-timestamp & replay & DMZ insider with a key & 5\,s time window &
+\code{REJECTED/STALE\_TIMESTAMP} ($+60$\,s), audited \\
+sequence-rewind & replay & DMZ insider with a key & sliding sequence window &
+\code{REJECTED/REPLAY\_SEQUENCE}, audited \\
+out-of-scope & confused deputy & compromised payment path & capability token
+scopes & override and throttle: \code{REJECTED/OUT\_OF\_SCOPE}, audited \\
+stolen-token-other-key & privilege escalation & payment key plus another
+identity's token & token bound to its key & \code{REJECTED/BAD\_TOKEN},
+audited \\
+resident-as-officer & privilege escalation & resident & fixed service list;
+officer client certificate & HTTP 400; TLS handshake refused \\
+resident-reads-other & information leakage & resident & queries bound to the
+session's user & HTTP 404; not in own history \\
+sqli-login & SQL injection & outside & prepared statements & HTTP 401
+(user and password field) \\
+sqli-target & SQL injection & resident & prepared statements, strict patterns
+& HTTP 400 (target and service field) \\
+command-injection-target & command injection & resident; DMZ insider with a
+key & identifier pattern at API and envelope & HTTP 400;
+\code{REJECTED/BAD\_INPUT}, audited \\
+oversize-body & DoS, parser abuse & resident; DMZ insider & 4096-byte limits &
+HTTP 413; city drops the connection \\
+xsrf-origin & XSRF & hostile web page & \code{Origin} check; token only in the
+header & HTTP 403; 401 for a cookie \\
+crypto-to-city & privilege escalation & crypto sandbox & listener serves peer
+\code{banking} only; no key, no token & connection dropped after the
+handshake \\
+crypto-forged-metrics & spoofing & crypto sandbox & per-process HMAC key,
+source address, name rule & 3 of 3 datagrams dropped and counted \\
+audit-tamper & tampering & city host (on a copy of the log) & hash chain;
+checkpoints at the witness & verifier fails for edit, consistent rewrite and
+truncation \\
+double-spend-retry & tampering & resident & idempotency key; one actuation per
+payment & six requests, one payment, charged once \\
+crypto-txref-reuse & tampering & two residents & transfer reference unique over
+all users & HTTP 409 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Performance and availability (dev profile)}
+\label{sec:perf}
+
+Table~\ref{tab:dev} gives the medians of three runs per condition.
+
+\begin{table*}[!t]
+\caption{Dev-profile results (single host, loopback): fiat EV charging latency
+(ms), share of legitimate requests that succeeded and that were refused with
+429 / 503, availability of Emergency Override and grid telemetry (290 probes
+per run), and share of the flood that was served; medians of three 30\,s runs
+after 10\,s warm-up, 200 requests/s offered by 50 residents}
+\label{tab:dev}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Condition & p50 / p95 / p99 & p95 per run & Succeeded & Refused & Emerg. &
+Telem. & Flood served \\
+\midrule
+hardened, normal & 13.4 / 16.2 / 19.6 & 16.2, 16.2, 16.4 & 100.00\,\% & 0 / 0\,\%
+& 100\,\% & 100\,\% & -- \\
+baseline, normal & 13.4 / 16.3 / 20.0 & 16.3, 16.3, 16.3 & 100.00\,\% & 0 / 0\,\%
+& 100\,\% & 100\,\% & -- \\
+hardened, HTTP flood & 81.0 / 212.5 / 521.0 & 412.5, 125.4, 212.5 & 100.00\,\% &
+0 / 0\,\% & 100\,\% & 100\,\% & 0.49\,\% of 4\,400/s \\
+baseline, HTTP flood & 78.1 / 155.5 / 509.6 & 155.5, 200.4, 141.1 & 94.83\,\% &
+0 / 5.15\,\% & 100\,\% & 100\,\% & 79.9\,\% of 4\,900/s \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\emph{No measurable cost of the defences under normal load.} The two
+configurations are indistinguishable (p95 16.2 against 16.3\,ms). The other
+flows of the hardened configuration had p95 of 16.4\,ms (transit), 17.3\,ms
+(crypto) and 1.2\,ms (utility, no actuation). One run with the run directory on
+\code{tmpfs} gave p50/p95 of 8.9/10.4\,ms, so the durable audit record costs
+about 4.5\,ms of the median payment on this machine's disk. The 250\,ms budget
+is met with a wide margin \emph{in this profile}.
+
+\emph{Under the HTTP flood the hardened bank served every legitimate request;
+the baseline shed one in twenty.} The limiter turned away 99.5\,\% of the
+flood before it could take a queue slot. Without it about 80\,\% of the
+attacker's requests were served and legitimate users received 503 (5.0 to
+5.3\,\% over the three runs).
+
+\emph{The hardened configuration did not reliably meet the latency budget
+under flood on a single loaded host.} The median p95 was 212.5\,ms but the
+three runs gave 412.5, 125.4 and 212.5\,ms. The time is spent in the admission
+stage, which pays a TLS handshake for every new attacker connection on cores
+shared with the other services. This is the expected limit of an
+application-level defence: the connection-level part of a flood has to be
+stopped before the process, which is the task of the edge limits of the netns
+profile.
+
+\emph{Emergency Override and telemetry were never late}: 290 of 290 probes in
+all twelve runs, in both configurations. The dev profile therefore does
+\emph{not} separate the two configurations on C2, because the bank's bounded
+pools already limit what reaches the city. In an earlier set of runs without
+CPU pinning of the load generator (same day, files not kept), the first two to
+four probes of every flood run were late and availability was 98.6 to
+99.3\,\% in five of six flood runs, which shows how strongly a single-host
+result depends on where the attacker's CPU time comes from. The audit log
+verified against the witness after all twelve runs.
+
+Two changes came out of these measurements. The limiter originally ran on a
+worker thread, after queuing; with that code only 41.5\,\% of legitimate
+requests succeeded under the same flood (three runs). Moving admission in front
+of the queue gave the 100\,\% of Table~\ref{tab:dev}. Second, with 4
+bank-to-city connections and 8 city workers one of three normal-load runs had a
+p95 of 1\,538.5\,ms when the disk slowed; the configurations now use 24
+connections and 32 workers on each side.
+
+\subsection{Priority isolation inside the city}
+\label{sec:prio}
+
+\code{PriorityIsolationTest} saturates the normal listener with valid signed
+commands while override and telemetry requests are sent at 10\,Hz on the
+priority listener (Table~\ref{tab:prio}). With the split on, all priority
+requests succeeded within the deadline while the normal listener shed most of
+its offered load. With the split off and the shared queue overflowing, 6 of 30
+overrides and 3 of 30 telemetry reads failed. This is one run per
+configuration of an in-process test, with different durations and thread
+counts: it shows the mechanism, it is not a controlled comparison, and its
+sample sizes cannot support a 99.5\,\% figure.
+
+\begin{table}[!t]
+\caption{Priority isolation in the city process (dev profile, one run each)}
+\label{tab:prio}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.25\linewidth}L{0.2\linewidth}L{0.2\linewidth}L{0.25\linewidth}@{}}
+\toprule
+Listener split, load on 9443 & Override: ok, p95 & Telemetry: ok, p95 & Normal
+listener \\
+\midrule
+on, 64 threads, 10\,s & 100/100, 35.0\,ms & 100/100, 37.0\,ms & 499 cmd/s;
+88.0\,\% dropped or timed out \\
+off, 64 threads, 5\,s & 50/50, 65.1\,ms & 50/50, 64.3\,ms & 1\,093 cmd/s; none
+refused \\
+off, 160 threads, 3\,s & 24/30, 113.6\,ms & 27/30, 119.0\,ms & 750 cmd/s;
+76.4\,\% dropped or timed out \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Network-level verification (netns profile, Kali Linux)}
+\label{sec:network}
+
+\emph{Status: the test bed, scripts and runbook are written; none of the runs
+below has been made.} They need root on the host and a Kali VM on the WAN
+bridge. Without root, the namespace and rule set were rehearsed in an
+unprivileged user namespace (both rule files load; 37 of 37 network checks of
+\code{verify-isolation.sh} pass per profile), which shows that the scripts are
+consistent, not that the deployed system is isolated.
+
+\emph{Planned method.} Attacker (10.50.0.50) and 50 emulated residents share
+the WAN segment and reach the zones only through the router. Each condition is
+run three times for 120\,s after a 20\,s warm-up with 1\,200 probes per
+service (at most 6 may miss). Scenarios: no attack; SYN flood
+(\code{hping3 -S --flood -p 8443}); UDP flood; HTTP flood (Locust, 400 users);
+SYN and HTTP combined. Baseline and hardened differ in the DoS defences only.
+Test-bed versions: \todo{T06: kernel, nftables, iproute2, Kali release, hping3,
+Nmap, Locust, Wireshark versions; runbook 0}.
+
+\emph{Isolation (C3).} \code{verify-isolation.sh}, passed/failed/skipped per
+check group, baseline and hardened: \todo{T07: runbook 0.6}. Reconnaissance
+from Kali (open and filtered ports per zone, detected service):
+\todo{T08: runbook 2.1}. Screenshots: Figs.~\ref{fig:s-iso}
+and~\ref{fig:s-nmap}.
+
+\emph{Latency and availability (C1, C2).} Table~\ref{tab:netns}.
+
+\begin{table}[!t]
+\caption{Netns-profile results under attack from Kali (not yet measured). Per
+row: fiat EV p95 (ms); legitimate requests refused (\%); Emergency and
+telemetry availability (\%); three runs and median}
+\label{tab:netns}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.3\linewidth}L{0.6\linewidth}@{}}
+\toprule
+Scenario, configuration & Result \\
+\midrule
+normal, baseline & \todo{T09: runbook 2.0} \\
+normal, hardened & \todo{T10: runbook 2.0} \\
+SYN flood, baseline & \todo{T11: runbook 2.2} \\
+SYN flood, hardened & \todo{T12: runbook 2.2} \\
+UDP flood, baseline & \todo{T13: runbook 2.3} \\
+UDP flood, hardened & \todo{T14: runbook 2.3} \\
+HTTP flood, baseline & \todo{T15: runbook 2.4} \\
+HTTP flood, hardened & \todo{T16: runbook 2.4} \\
+combined, baseline & \todo{T17: runbook 2.5} \\
+combined, hardened & \todo{T18: runbook 2.5} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Verdict on C1, C2 and C3, each with the median it rests on: \todo{T19: write
+only after Table~\ref{tab:netns} is complete}. What the router did (SYN rate at
+the WAN against the DMZ from the captures; drop counters per rule; packets and
+drops per queuing band): \todo{T20: runbook 5, counters and tc files of one
+representative run per scenario}. Captures: Figs.~\ref{fig:s-synflood}
+and~\ref{fig:s-locust}.
+
+\emph{Trust-boundary exploitation with packet traces.} Because TLS hides
+payloads, a capture shows the handshake, alerts and resets; the matching
+rejection is shown from the server log and the audit record. Results per case
+(observed answer, capture file, log line, audit index, first layer that
+blocked it):
+E1 replay (tcpreplay, HTTP replay, replayed envelope) \todo{T21: runbook 3,
+E1};
+E2 forged or modified request and command \todo{T22: E2};
+E3 privilege escalation \todo{T23: E3};
+E4 SQL and command injection, including sqlmap \todo{T24: E4};
+E5 direct connection to OT ports from the WAN and from the sandbox
+\todo{T25: E5};
+E6 TLS~1.2 downgrade \todo{T26: E6}. Capture screenshot:
+Fig.~\ref{fig:s-exploit}.
+
+\emph{Packet Tracer model.} The same zones are VLANs 10 to 50 behind a router
+with one access list per zone, QoS on the OT-facing interface, port security
+and a resident wireless segment; the build sheet defines 21 verification PDUs.
+Layer~2 to~7 risks and countermeasures follow Table~\ref{tab:threats} and the
+profile table of the build sheet. Result of the 21 PDUs (as expected or
+deviating), matches on the explicit sandbox-to-OT deny, packets in the priority
+class and commands that Packet Tracer did not accept: \todo{T27:
+packet-tracer-spec 9}. Screenshots: Figs.~\ref{fig:s-pt-topo}
+and~\ref{fig:s-pt-deny}.
+
+\subsection{Static analysis and fuzzing}
+\label{sec:static}
+
+SpotBugs 4.10.5 with FindSecBugs 1.14.0 was run over all compiled classes at
+maximum effort and the lowest confidence threshold (tools verified against
+pinned SHA-256 values). The run before any fix reported 92 findings (3 high, 52
+medium, 37 low confidence). Each was read against the source: none is an
+exploitable vulnerability; seven are real defects of low severity; six are
+harmless clean-ups; 79 are false positives for this code. The only SQL and
+command-execution reports are a constant schema array and the set-up tool's
+\code{keytool} call; there is no report in the request-handling paths. The
+analysis supports the injection claims but does not prove them; they rest on
+the tests of Section~\ref{sec:adv}.
+
+The finding chosen for the documented patch is \code{DM\_CONVERT\_CASE} in
+\code{CityController}: \code{kind.name().toLowerCase()} uses the default
+locale, so under a Turkish locale \code{"LIGHT"} becomes a string with a
+dotless~i and the rejection text for an unknown device differs by host. The fix
+is \code{toLowerCase(Locale.ROOT)} with a regression test under
+\code{tr-TR}. At the time of writing the fix is not merged. Commit of the fix,
+the regression test and its output before the fix, and the number of findings
+in the run after the fixes: \todo{T28: scripts/spotbugs.sh after;
+08-static-analysis.md section 5}. Screenshot: Fig.~\ref{fig:s-spotbugs}.
+
+Memory safety in the sense of the brief is given by the JVM. Input safety rests
+on the strict JSON codec, which a regression test feeds 10\,000 random byte
+strings and which must fail only with its own exception type; coverage-guided
+fuzzing with Jazzer has not been run.
+
+% ============================================================================
+\section{Design Trade-offs}
+\label{sec:tradeoffs}
+
+Both analyses use dev-profile measurements on the host of
+Section~\ref{sec:eval}.
+
+\subsection{Symmetric MAC or asymmetric signature for commands}
+
+\code{SigBenchmark} timed each scheme on a 300-byte message (the size of an
+envelope) with JDK providers: 5\,000 warm-up operations, then five repeats of
+20\,000, pooled (Table~\ref{tab:sig}). ``Per command'' is two signatures and
+two verifications: the bank signs and the city verifies the command, the city
+signs and the bank verifies the receipt.
+
+\begin{table}[!t]
+\caption{Signature schemes on a 300-byte message (dev host, JDK providers):
+signature size in bytes, mean time in \us\ over 100\,000 operations, and share
+of the 250\,ms budget per command}
+\label{tab:sig}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Scheme & Bytes & Sign & Verify & Per cmd. & Budget \\
+\midrule
+HMAC-SHA256 & 32 & 0.85 & 0.85 & 3.4 & 0.0014\,\% \\
+Ed25519 & 64 & 396.8 & 398.4 & 1\,590.3 & 0.64\,\% \\
+ECDSA P-256 & 72 & 150.5 & 495.0 & 1\,291.0 & 0.52\,\% \\
+RSA-2048 & 256 & 855.4 & 27.3 & 1\,765.5 & 0.71\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The asymmetric schemes cost 1.3 to 1.8\,ms per command, 370 to 520 times HMAC
+and still under 1\,\% of the budget; of the 13.4\,ms median payment, Ed25519 is
+about 1.6\,ms and the durable audit record about 4.5\,ms. Latency therefore
+does not decide. Throughput could: one core of the city verifies and signs
+about 1\,250 Ed25519 commands per second, against a target load of 200. What
+decides is what HMAC cannot give. With a shared key the verifier holds the
+signer's secret: the city could forge a command ``from the bank'', the bank
+could deny having sent one, and an attacker who reads the key on the OT host
+can issue commands. With signatures the city holds public keys only. Among the
+asymmetric schemes the totals are within 30\,\% of each other; ECDSA is the
+fastest here but needs a fresh random value per signature, whereas Ed25519
+signatures are deterministic \cite{rfc8032} and the smallest. \emph{Decision:}
+Ed25519 for commands, receipts, tokens and checkpoints at 0.64\,\% of the
+budget; HMAC-SHA256 only for the metric datagrams, where both ends are in one
+trust domain and a tag is sent unconditionally.
+
+\subsection{Rate-limit strictness against legitimate requests refused}
+
+The workload of Section~\ref{sec:eval} (4 requests/s per resident on average)
+was run with the HTTP flood while the per-address token bucket was varied
+(Table~\ref{tab:rate}); the global limit was 400/s, with 32 workers and a queue
+of 128. ``Refused'' is the share of legitimate requests answered 429 or 503,
+the false positives of the defence.
+
+\begin{table}[!t]
+\caption{Token-bucket setting against false positives under an HTTP flood (dev
+profile; one 30\,s run per row, load generator not pinned)}
+\label{tab:rate}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.47\linewidth}cc@{}}
+\toprule
+Per-address rate / burst (req/s) & Legit.\ refused & Flood served \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{One address per resident, flood from one address}} \\
+2 / 4 & 49.84\,\% & 0.03\,\% \\
+4 / 8 & 5.77\,\% & 0.08\,\% \\
+5 / 10 & 0.18\,\% & 0.12\,\% \\
+8 / 16 & 0.00\,\% & 0.20\,\% \\
+20 / 40 (chosen) & 0.00\,\% & 0.49\,\% \\
+100 / 200 & 0.00\,\% & 2.44\,\% \\
+\multicolumn{3}{@{}l}{\emph{50 residents behind 5 shared addresses}} \\
+20 / 40 & 49.71\,\% & 0.35\,\% \\
+60 / 120 & 0.00\,\% & 1.23\,\% \\
+\multicolumn{3}{@{}l}{\emph{Flood spread over 64 addresses, 20 / 40 per address}} \\
+global limit 400/s & 71.28\,\% & 6.09\,\% \\
+global limit 2\,000/s & 14.38\,\% & 29.59\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The knee lies just above the honest per-address rate: a bucket at exactly
+4/s refuses 5.8\,\% of honest requests because Poisson bursts outrun the
+refill, at 5/s the loss is 0.18\,\%, and from 8/s it is zero in these runs.
+Above the knee slack is cheap and linear: a single flooding address is served
+its allowance, about 8, 21 or 107 requests/s against 200 honest ones. Shared
+addresses decide the choice: ten residents behind one address need 40/s, and at
+20/40 half of their requests are refused. \emph{Decision:} 20/s with burst 40,
+five times one resident's average rate; no honest request was refused with one
+address per resident, and 0.5\,\% of a single-source flood was served. The
+accepted cost is that more than five active residents behind one address start
+to be refused, and that a flood from many addresses is contained only by the
+global limit at the expense of honest users: 71\,\% refused at 400/s. No
+setting of these two numbers separates honest from hostile addresses; that
+needs a signal the limiter does not have, such as per-source connection limits
+and SYN cookies at the edge \cite{rfc4987,zargar2013ddos,tripathi2021appdos}.
+The shares repeat closely between runs (0.49\,\% here against 0.48 to
+0.50\,\% in Table~\ref{tab:dev}); the latencies of these single runs do not and
+are not quoted.
+
+% ============================================================================
+\section{Cloud/VM Deployment and Risks of the Legacy DigiBank}
+\label{sec:cloud}
+
+\subsection{Cloud deployment of the prototype}
+
+The cloud profile runs the namespaces, rule set and sandbox units on one VM and
+publishes only TCP 8443; the host translates the destination address and keeps
+the client's source address, so per-source limits act per client. The VM is
+observed, not attacked. Provider, region, instance type, image and firewall
+rules: \todo{T29: runbook 8}. Ports reachable from outside, TLS versions
+offered, result of \code{verify-isolation.sh} on the VM, unsolicited
+connections to 8443 and SSH login attempts in 24\,h: \todo{T30: runbook 8}.
+Risks observed and how the design answers them (one paragraph from those
+observations): \todo{T31}. Screenshot: Fig.~\ref{fig:s-cloud}.
+
+\subsection{The legacy DigiBank program}
+
+The supplied \code{digibank.exe} was inspected statically (\code{file},
+\code{strings}, \code{objdump}) and has \emph{not} been executed. It is a
+32-bit Windows console program built with Free Pascal from a source dated
+2005: a customer register (add, list, search, delete, edit) that stores name,
+surname, balance, bank code, address and date in the fixed file
+\code{C:\textbackslash BANKA.TXT} as 1087-byte typed-file records. The binary
+imports no network library and carries no ASLR or DEP flag. The risks that
+follow from this evidence: records are unencrypted in a well-known path that
+every local user and program can read or change; there is no login, role or
+change record; the file has no checksum, so an altered balance is undetectable;
+unused bytes of the fixed-size records may leak process memory; input length
+is limited only by a printed request; and writing to the system drive pushes
+the operator to run the program elevated. Being old does not make it safe. It
+is therefore run only in an isolated environment without network, and the
+modern part only reads its file (Appendix~\ref{app:bonus}). Whether this
+executable is the whole ``DigiBank Alpha hybrid-cloud package'' of the brief is
+unconfirmed: \todo{T35: confirm with the instructor and adjust this
+paragraph}. Observations from the first real run (environment, exact file
+name, when the file is written, size after one to three records, encoding):
+\todo{T32: 12-legacy.md section 8}.
+
+% ============================================================================
+\section{Research Project Proposal}
+\label{sec:proposal}
+
+A short individual proposal targeting the \tubitak\ 1002-A short-term support
+module was prepared from this work (repository file
+\code{docs/report/11-proposal-tubitak1002.md}). Its question is whether the
+deadline and availability guarantees of an IT/OT payment bridge can be kept
+under distributed floods on commodity hardware, and at what cost in refused
+legitimate users. Four work packages over 12 months cover: a
+multi-host test bed; flood admission that separates authenticated sessions
+from anonymous traffic; an audit witness on separate hardware; and a
+machine-checked model of the command and reconciliation protocol. The
+programme limits are 150\,000\,TL and 12 months, and its project leader must hold a doctorate or be a
+doctoral candidate past the qualification exam, so who leads the application
+has to be settled first. The
+abstract of the proposal is the abstract of this report. Submission status,
+date and reference: \todo{T34: fill after the draft is saved or submitted in
+the application system}. Screenshot: Fig.~\ref{fig:s-proposal}.
+
+% ============================================================================
+\section{Limitations}
+\label{sec:limits}
+
+The prototype does not guarantee the following.
+
+\emph{Evidence.} All numbers are from one host over loopback with other work
+running; C1--C3 are not yet shown at network level. Runs were 30\,s, not the
+planned 120\,s. One of three hardened flood runs exceeded 250\,ms at p95
+(412.5, 125.4, 212.5\,ms). The tuning table (Table~\ref{tab:rate}) is from
+single runs with an unpinned load generator. The priority-isolation table is
+one in-process run per row.
+
+\emph{Denial of service.} The admission stage still pays the TLS handshake of
+every new connection; a flood that reconnects per request, comes from very many
+addresses or trickles its request head can exhaust it. Per-address limiting
+fails against distributed sources and against residents behind shared
+addresses. Login throttling is a trade-off: a user name with 30 failed
+logins in five minutes over all sources is throttled for 60\,s, which caps
+distributed guessing but lets a distributed attacker delay or lock out a real
+user.
+
+\emph{Audit.} Records after the last witnessed checkpoint (up to 50 records or
+2\,s) can be rewritten by an attacker who controls the city host. City and
+witness share one physical host, so the storage is independent at process and
+OS-user level only; root on both defeats the scheme. In the witness, a failed
+write of a conflict record is not retried, and conflicts can be acknowledged
+while the monitor is running; both are edge cases in the persistence of
+conflict evidence.
+
+\emph{Keys and platform.} Keys are files protected by directory permissions; no
+HSM and no rotation. Actuators, payment rails and the cryptocurrency provider
+are simulated; the provider has no refund or settlement-query call, so
+unconfirmed settlements become records for an operator. The database is
+embedded H2 in the banking process. An \code{IN\_DOUBT} payment needs a manual
+decision. The first crypto payment after an idle period in a cold JVM can
+exceed the 100\,ms deadline and fail cleanly.
+
+\emph{Isolation.} The dev profile gives process isolation only. The sandbox is
+a process, user and namespace boundary, not instruction-level SFI. Metric
+datagrams are authenticated but not confidential. The officer station shares
+its Layer~2 segment with the emergency service.
+
+\emph{Legacy watcher.} Two races remain against a hostile writer of the watched
+directory (a file swapped and restored during the read; a link swapped at
+start-up); they are mitigated, not removed, by running the legacy program
+under a separate user or VM.
+
+\emph{Diagrams.} The figures were exported by a project-specific renderer from
+the same model as the draw.io files, not by the draw.io application.
+
+% ============================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+The bridge was built so that no component holds both a path and an authority
+it does not need: the adapter has neither, the bank has narrowly scoped
+tokens, and the city can verify but not forge. In the dev profile all 19
+scripted attacks were blocked, the defences cost nothing measurable under
+normal load (p95 16.2\,ms), the hardened configuration served all legitimate
+requests under an HTTP flood while the baseline refused 5.2\,\%, and the
+emergency path missed no probe. The latency budget under flood was not met
+reliably on a single loaded host, and constraints C1--C3 remain to be shown at
+network level with the namespace test bed, the Kali runs and the captures.
+
+Future work, in the order of the proposal: admission that distinguishes
+authenticated sessions from anonymous traffic and moves connection-level
+filtering in front of the process \cite{zhang2025ddos}; a witness on separate
+hardware with a tree-based log that supports efficient consistency proofs
+\cite{crosby2009logging}; keys in hardware; a multi-host deployment that
+measures micro-segmentation rather than assuming it
+\cite{basta2022microseg,zanasi2022zt,syed2022zta}; and a machine-checked model
+of the replay and reconciliation rules.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+% ============================================================================
+\appendices
+
+\section{Pseudocode}
+\label{app:pseudo}
+
+Condensed from \code{docs/report/pseudocode.md} (eight blocks; each names the
+implementing class). The first listing is the Template Method of
+Section~\ref{sec:patterns}.
+
+\begin{lstlisting}[caption={Command verification pipeline
+(SecureCommandProcessor.process)},label={lst:pipeline}]
+function PROCESS(line, peer) -> signed reply   // final
+  cmdHash <- SHA256(line)
+  try
+    VERIFY_TRANSPORT_SESSION(peer)       // 1 cert CN, address
+    e <- PARSE(line)                     // 2 strict JSON
+    CHECK_RBAC(e, peer)                  // 3 token, scope
+    with lock of e.paymentId held
+      VALIDATE_NONCE_AND_SIGNATURE(e)    // 4
+      return EXECUTE_AND_AUDIT(e, cmdHash, peer)  // 5
+  on REJECTED(reason) -> return REJECT(reason, ...)
+  on other failure    -> return REJECT(INTERNAL, ...)
+
+function CHECK_RBAC(e, peer)             // SecurityGateway
+  t <- decode(e.cap)
+  if t not signed by authority or expired -> BAD_TOKEN
+  if t.subject != e.keyId                 -> BAD_TOKEN
+  if e.keyId not owned by peer.CN         -> BAD_TOKEN
+  if no scope of t matches e.type:e.target -> OUT_OF_SCOPE
+  if e.type not allowed on this listener  -> OUT_OF_SCOPE
+
+function VALIDATE_NONCE_AND_SIGNATURE(e)
+  if not Ed25519_VERIFY(pub[e.keyId], canonical(e), e.sig)
+    -> BAD_SIGNATURE       // replay state not touched yet
+  if payment of e has a stored outcome then return
+  under the lock of e.keyId              // ReplayGuard
+    if ts < cityStart or |now - ts| > 5 s -> STALE_TIMESTAMP
+    if nonce in cache                     -> REPLAY_NONCE
+    if seq seen or > 1024 below highest   -> REPLAY_SEQUENCE
+    record nonce (10 s) and seq
+
+function EXECUTE_AND_AUDIT(e, cmdHash, peer)
+  if stored receipt for e.paymentId -> return it unchanged
+  if marker without receipt         -> return IN_DOUBT
+  cmd <- COMMAND_FACTORY(e)              // else BAD_INPUT
+  durably write BEGIN(paymentId)
+  state <- cmd.execute(CityController)   // one device lock
+  idx <- AUDIT_APPEND(EXECUTED, e, state) // on disk
+  r <- SIGN(cmdId, paymentId, cmdHash, EXECUTED, idx)
+  durably write DONE(paymentId, r); return r
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Admission in front of the worker queue
+(RateLimiter, ApiHandlers) and reconciliation (Reconciler)},label={lst:admit}]
+function HANDLE(request)                 // intake pool
+  if not (TRY_TAKE(bucket[ip]) and TRY_TAKE(global))
+    answer 429; return
+  if worker queue full then answer 503; return
+  hand over to a worker: Origin, route, size, JSON,
+    session, operation
+
+function TRY_TAKE(b, now)
+  b.tokens <- min(b.burst, b.tokens + (now-b.last)*b.rate)
+  b.last <- now
+  if b.tokens >= 1 then b.tokens -= 1; return true
+  return false
+
+function RECONCILE_ONCE()                // every 2 s
+  for each payment p pending or left SENT/RESERVED
+    a <- QUERY_OUTCOME(p.id)             // signed query
+    EXECUTED for p.id -> commit p
+    UNKNOWN_PAYMENT   -> if now - p.lastSent > 11 s
+                           resend as a new envelope
+                           (new nonce, seq, ts; same p.id)
+    IN_DOUBT, no answer, unverifiable -> backoff;
+                           funds stay reserved
+\end{lstlisting}
+
+\section{UML Diagrams}
+\label{app:uml}
+
+Sources are the \code{.drawio} files under \code{diagrams/}; the complete class
+diagram (\code{class.png}) is in the submission archive.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{class-overview.png}
+\caption{Class overview: packages and the classes that carry the five
+patterns.}
+\label{fig:class}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.66\textwidth]{usecase.png}
+\caption{Use case diagram with actors and misuse cases.}
+\label{fig:usecase}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{sequence-payment.png}
+\caption{Object interactions of a payment that actuates a device, including
+the reconciliation path.}
+\label{fig:seq-pay}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{sequence-emergency.png}
+\caption{Object interactions of an Emergency Override on the priority path.}
+\label{fig:seq-em}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{pattern-singleton.png}
+\caption{Singleton: \code{SecurityGateway} and \code{CityController}.}
+\label{fig:pat-singleton}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{pattern-command.png}
+\caption{Command: \code{ActuationCommand} hierarchy.}
+\label{fig:pat-command}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{pattern-adapter.png}
+\caption{Adapter: \code{CryptoGatewayAdapter}.}
+\label{fig:pat-adapter}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{pattern-observer.png}
+\caption{Observer: \code{SecurityEventBus} and the legacy watcher.}
+\label{fig:pat-observer}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{pattern-template-method.png}
+\caption{Template Method: \code{SecureCommandProcessor}.}
+\label{fig:pat-template}
+\end{figure}
+
+\section{GUI Mock-up and Screenshots of the Running System}
+\label{app:gui}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.80\textwidth]{gui-mockup.png}
+\caption{Mock-up of the monitoring dashboard (design, not a measurement).}
+\label{fig:gui-mockup}
+\end{figure*}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S02}{s02-dashboard-idle.png}{dashboard of the running system, idle}
+\caption{Dashboard, idle.}
+\label{fig:dash-idle}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S03}{s03-dashboard-attack.png}{dashboard during AttackClient or a flood:
+intrusion alerts and rejection counters visible}
+\caption{Dashboard under attack.}
+\label{fig:dash-attack}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S14}{s14-code-tests.png}{terminal with ./test.sh summary and the
+AttackClient output (19 of 19 blocked), next to the source of
+SecureCommandProcessor.process}
+\caption{Implemented code and executed tests.}
+\label{fig:s-code}
+\end{figure}
+
+\clearpage
+\section{Network Verification Screenshots}
+\label{app:net}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S04}{s04-verify-isolation.png}{verify-isolation.sh output, hardened
+(runbook 0.6)}
+\caption{Isolation checks in the netns profile.}
+\label{fig:s-iso}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S05}{s05-nmap.png}{Nmap from Kali against the zones (runbook 2.1)}
+\caption{Reconnaissance from Kali.}
+\label{fig:s-nmap}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S06}{s06-synflood-iograph.png}{Wireshark I/O graphs of the SYN flood at
+the WAN and at the DMZ side of the router (runbook 2.2 and 4)}
+\caption{SYN flood before and after the edge filter.}
+\label{fig:s-synflood}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S08}{s08-locust.png}{Locust summary of the HTTP flood with the status
+code table (runbook 2.4)}
+\caption{HTTP flood from Locust.}
+\label{fig:s-locust}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S07}{s07-exploit-capture.png}{Wireshark capture of one blocked exploit
+(for example E6: protocol-version alert, or E5: no SYN-ACK from the OT zone)
+with the matching server log line (runbook 3)}
+\caption{Packet trace of a blocked trust-boundary exploit.}
+\label{fig:s-exploit}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S09}{s09-pt-topology.png}{Packet Tracer topology with VLANs and zones
+(packet-tracer-spec 8)}
+\caption{Packet Tracer model of the segmented topology.}
+\label{fig:s-pt-topo}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S10}{s10-pt-deny.png}{Packet Tracer simulation: PDU V6 (crypto to city)
+denied at the router, PDU information pane (packet-tracer-spec 9)}
+\caption{Sandbox-to-OT packet denied in Packet Tracer.}
+\label{fig:s-pt-deny}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S11}{s11-cloud.png}{cloud provider firewall rules and Nmap of the
+student's own VM from outside (runbook 8)}
+\caption{Cloud deployment: exposed surface.}
+\label{fig:s-cloud}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S12}{s12-spotbugs.png}{SpotBugs report summaries before and after the
+fix, with the DM\_CONVERT\_CASE entry}
+\caption{Static analysis before and after the patch.}
+\label{fig:s-spotbugs}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S13}{s13-proposal.png}{draft or submitted proposal in the funding
+application system, with date}
+\caption{Funding proposal in the application system.}
+\label{fig:s-proposal}
+\end{figure}
+
+\clearpage
+\section{Bonus: Legacy DigiBank Export by E-mail}
+\label{app:bonus}
+
+\code{LegacyFileWatcher} (Subject) watches the directory in which the legacy
+program writes \code{BANKA.TXT} and notifies its \code{FileEventObserver}s once
+a changed file has been stable for 500\,ms. \code{EmailObserver} makes a
+time-stamped copy (\code{BANKA\_yyyyMMdd\_HHmmss.txt}) and sends it as an
+attachment through an in-house SMTP client that always verifies the server
+certificate; \code{CoalescingObserver} limits this to one mail per file every
+10\,s. The watcher never follows symbolic or hard links and ignores files above
+5\,MB. Credentials come from environment variables and are never stored in the
+repository. The watcher and SMTP client pass their tests against an in-test
+TLS SMTP server; the legacy program has not been run and no real e-mail has
+been sent by the author. Times of file modification, sending and reception for
+two saves, and the delay: \todo{T33: 12-legacy.md section 7}. The three
+screenshots the brief asks for are Figs.~\ref{fig:s-legacy-run},
+\ref{fig:s-legacy-txt} and~\ref{fig:s-legacy-mail}.
+
+\begin{figure}[!htbp]
+\centering
+\shot{S15}{s15-digibank-running.png}{legacy program with the list of saved
+users next to the watcher's CHANGED and MAILED lines, clock visible}
+\caption{Legacy DigiBank running in isolation.}
+\label{fig:s-legacy-run}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S16}{s16-txt-file.png}{directory listing with full time stamps of
+BANKA.TXT and the time-stamped export, clock visible}
+\caption{Exported file with its time stamp.}
+\label{fig:s-legacy-txt}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\shot{S17}{s17-email.png}{received e-mail with attachment and received time,
+clock visible}
+\caption{E-mail received in real time.}
+\label{fig:s-legacy-mail}
+\end{figure}
+
+\end{document}
