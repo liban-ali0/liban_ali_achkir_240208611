@@ -264,6 +264,7 @@ public final class BankingMain {
 
         payments = new PaymentService(db, payLink, crypto(tls, local), System::currentTimeMillis, metrics,
                 timeoutMs + 2000L);
+        payments.setCryptoActuationLimit(intOf("banking.crypto.maxPerHour", 0));
         int seedDue = intOf("banking.seed.utilityDueMinor", 0);
         if (seedDue > 0) {
             payments.seedUtilityDue(seedDue); // demo data: a utility bill for every resident that has none

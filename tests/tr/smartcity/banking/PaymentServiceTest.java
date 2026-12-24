@@ -535,6 +535,43 @@ public final class PaymentServiceTest implements Suite {
                         + "AND NOT (method = 'CRYPTO' AND state = 'RELEASED')"));
             }
         });
+
+        t.test("crypto: at most maxPerHour crypto-funded actuations per user in any hour; the next one is 429", () -> {
+            try (Bank bank = new Bank(cityPort, null, provider, Bank.IMMEDIATE)) {
+                bank.payments.setCryptoActuationLimit(2);
+                Session s = BankFixture.user(bank.db, "res060", "RESIDENT", "", 1_000);
+                Session other = BankFixture.user(bank.db, "res061", "RESIDENT", "", 1_000);
+                T.eq("COMMITTED", bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-13", 100, "txlimit0001")).state());
+                T.eq("COMMITTED", bank.payments.pay(s, cryptoPay("TRANSIT_PASS", "gate-03", 100, "txlimit0002")).state());
+                long rows = BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments");
+                long gate = CITY.actuations("gate-04");
+
+                PaymentException e = T.throwsEx(PaymentException.class,
+                        () -> bank.payments.pay(s, cryptoPay("TRANSIT_PASS", "gate-04", 100, "txlimit0003")));
+                T.eq(429, e.status());
+                T.eq("crypto_limit_reached", e.getMessage());
+                T.eq(gate, CITY.actuations("gate-04"));
+                T.eq(rows, BankFixture.num(bank.db, "SELECT COUNT(*) FROM payments")); // nothing claimed
+                // The refused reference was not used up, fiat still works, and other users have their own count.
+                T.eq("COMMITTED", bank.payments.pay(s, "TRANSIT_PASS", "gate-04", 100, "FIAT").state());
+                T.eq("COMMITTED",
+                        bank.payments.pay(other, cryptoPay("TRANSIT_PASS", "gate-04", 100, "txlimit0003")).state());
+
+                // The window rolls: one hour after the first two, the user may pay with crypto again.
+                bank.skew.addAndGet(3_600_000 - 1000);
+                T.eq(429, status(() -> bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-14", 100, "txlimit0004"))));
+                bank.skew.addAndGet(2000);
+                T.eq("COMMITTED", bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-14", 100, "txlimit0004")).state());
+
+                // 0 switches the limit off; a negative limit is a configuration error.
+                bank.payments.setCryptoActuationLimit(0);
+                for (int i = 5; i < 9; i++) {
+                    T.eq("COMMITTED",
+                            bank.payments.pay(s, cryptoPay("EV_CHARGE", "charger-14", 100, "txlimit000" + i)).state());
+                }
+                T.throwsEx(IllegalArgumentException.class, () -> bank.payments.setCryptoActuationLimit(-1));
+            }
+        });
     }
 
     private void receiptRule(T t) {
