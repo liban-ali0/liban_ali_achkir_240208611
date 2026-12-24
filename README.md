@@ -103,7 +103,7 @@ in a file of this repository.
 | **D.5** Full report: threat model, trade-offs, cloud/VM deployment, static analysis | `docs/paper/main.tex` (the same PDF); sources `docs/report/01-threat-model.md`, `06-tradeoffs.md`, `07-results-dev.md`, `08-static-analysis.md`, `13-limitations.md` |
 | Research abstract and funding proposal (Task 2.A, 2.B) | `docs/report/10-abstract.md`, `docs/report/11-proposal-tubitak1002.md` |
 | **Bonus** legacy DigiBank export e-mailed through an Observer | `src/tr/smartcity/legacy/`, `docs/report/12-legacy.md` |
-| Evidence | `evidence/phase0`, `phase3`, `phase5` (`summary.md` is generated; do not edit) |
+| Evidence | `evidence/phase0`, `phase3`, `phase5` (`summary.md` is generated; do not edit), `phase6` (SpotBugs reports and summary, locale test output before and after the fix, output of the unprivileged namespace rehearsal) |
 
 Report and archive:
 

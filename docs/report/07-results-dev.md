@@ -17,7 +17,7 @@ further limits of these runs are stated once here and apply throughout:
   measurement definitions, so that the pipeline could be proven; the runs are to be repeated at
   full length). At 10 Hz that is 290 probes per run, so a single late probe is 0.34 percentage
   points and the 99.5 % criterion cannot be resolved finer than "no probe missed".
-- Other work was running on the machine during the runs (1-minute load average between 4 and 13
+- Other work was running on the machine during the runs (1-minute load average between 3 and 13
   before the runs; each run file records it). Latencies under flood vary accordingly between runs.
 - The load generator, with the flood inside it, was pinned to CPUs 8-11 (`taskset`); the services
   and the probes were not pinned and shared the remaining cores with the other work.

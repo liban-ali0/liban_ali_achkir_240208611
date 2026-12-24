@@ -30,6 +30,8 @@
 # ./run.sh provision done, and a run/ directory still owned by you (not yet
 # handed to the service users by "sandbox-run.sh prepare"). It adds a few
 # payments and audit records to run/.
+# To keep the output as evidence, replace the project path so that no home
+# directory is saved:   network/rehearse-rootless.sh e2e 2>&1 | sed "s#$PWD#<project>#g" > file
 # Needs: unprivileged user namespaces (kernel.unprivileged_userns_clone=1),
 # unshare, mount, ip, nft, tc, python3.
 set -euo pipefail
