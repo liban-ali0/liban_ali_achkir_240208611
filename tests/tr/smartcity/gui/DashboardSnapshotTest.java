@@ -66,9 +66,9 @@ public final class DashboardSnapshotTest implements Suite {
         t.test("alert table lists newest first with plain-text cells", () -> {
             AlertTableModel m = new AlertTableModel(java.time.ZoneOffset.UTC);
             m.setAlerts(List.of(
-                    new Alert(1000, "city", "alert.replay_nonce", "first", true),
-                    new Alert(2000, "banking", "alert.busy", "second", true),
-                    new Alert(3_723_000, "crypto", "crypto.alert.provider", "<html><b>x</b>\nline2", false)));
+                    new Alert(1000, "city", "alert.replay_nonce", "first", true, false),
+                    new Alert(2000, "banking", "alert.busy", "second", true, false),
+                    new Alert(3_723_000, "crypto", "crypto.alert.provider", "<html><b>x</b>\nline2", false, false)));
             T.eq(3, m.getRowCount());
             T.eq(5, m.getColumnCount());
             T.eq("01:02:03", m.getValueAt(0, AlertTableModel.COL_TIME));
